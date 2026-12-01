@@ -662,6 +662,13 @@ class KOCompanionApp(App):
                     # Runtime takes exclusive ownership of the prebirth audio engine.
                     self.enrollment_audio = None
 
+                    # How the owner's and AI's names sound, learned locally.
+                    try:
+                        self.ai_runtime.name_store = NameLearningStore(
+                            self.factory.storage_dir / account_id)
+                    except Exception as exc:
+                        logger.warning(f"[APP] Name pronunciation store unavailable: {exc}")
+
                     # Connect screen to AI and Runtime
                     self.companion_screen.connect_ai(self.ai_instance, self.ai_runtime)
 

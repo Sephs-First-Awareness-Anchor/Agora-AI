@@ -69,6 +69,8 @@ else:
 
 # Audio engine
 from .offline_ai_audio_engine import create_audio_engine, VoiceParams
+from .agora_voice import (ECHO_TAIL_SECONDS, apply_pronunciations,
+                          find_pronunciation_lesson, voice_settings)
 
 # Vision capture
 from .offline_ai_vision_capture import create_vision_capture, VisionFrame
@@ -408,6 +410,10 @@ class OfflineAIRuntime:
         
         # AI name
         self.ai_name = ""
+        # Local pronunciation store (NameLearningStore), set by the app.
+        self.name_store = None
+        self._session_pronunciations = {}
+        self._pending_voice = None
         
         # State tracking
         self.listening_enabled = False
@@ -1250,6 +1256,9 @@ class OfflineAIRuntime:
         """Process text input."""
         normalized = text.lower().strip()
         
+        if self._learn_pronunciation(text):
+            return
+        
         if self._check_control_phrases(normalized):
             return
         
@@ -1258,6 +1267,70 @@ class OfflineAIRuntime:
         
         self._process_user_input(text)
     
+    # ---- NAME PRONUNCIATION ----
+
+    def _owner_name(self) -> str:
+        return getattr(self.ai, "user_name", "") if self.ai else ""
+
+    def _learn_pronunciation(self, text: str) -> bool:
+        """Learn how a name sounds from the owner's words.
+
+        Returns True when the owner explicitly taught a pronunciation and
+        Agora has answered it, so the line is not processed further.
+        """
+        lesson = find_pronunciation_lesson(text, self._owner_name(), self.ai_name)
+        if not lesson:
+            return False
+        target, spelling, explicit = lesson
+        if self.name_store is not None:
+            try:
+                self.name_store.set_spoken_form(target, spelling)
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Could not save pronunciation: {e}")
+                return False
+        else:
+            # No local store (tests, legacy accounts): keep it for this run.
+            typed = self._owner_name() if target == "user_name" else self.ai_name
+            if typed:
+                self._session_pronunciations[typed] = spelling
+        logger.info(f"[RUNTIME] Learned how to say {target}: {spelling}")
+        if not explicit or self.state == AIRuntimeState.IDLE:
+            return False
+        if target == "user_name":
+            reply = f"Got it, {self._owner_name() or spelling}."
+        else:
+            reply = f"Got it, I'm {self.ai_name or spelling}."
+        self._transition_to(AIRuntimeState.THINKING)
+        self.disable_listening(discard=True)
+        self.on_response_ready(reply)
+        return True
+
+    def spoken_text(self, text: str) -> str:
+        """The text as the phone voice should say it (learned name sounds)."""
+        names = dict(getattr(self, "_session_pronunciations", {}))
+        if self.name_store is not None:
+            try:
+                names.update(self.name_store.spoken_forms())
+            except Exception:
+                pass
+        return apply_pronunciations(text, names)
+
+    def _voice_params(self, modulation=None) -> VoiceParams:
+        """Phone voice settings from the voice genome and the current mood."""
+        affect = getattr(self.ai, "affect", None) if self.ai else None
+        valence = getattr(affect, "valence", 0.0) if affect is not None else 0.0
+        arousal = getattr(affect, "arousal", 0.4) if affect is not None else 0.4
+        if modulation is None and self.ai is not None and getattr(self.ai, "governor", None):
+            try:
+                modulation = self.ai.governor.get_personalized_parameters().get("voice_gnome")
+            except Exception:
+                modulation = None
+        try:
+            pitch, rate = voice_settings(modulation, valence, arousal)
+        except Exception:
+            pitch, rate = 1.0, 0.92
+        return VoiceParams(pitch=pitch, rate=rate)
+
     def _check_control_phrases(self, text: str) -> bool:
         """Check wake/dismiss phrases."""
         for phrase in self.wake_phrases:
@@ -1279,7 +1352,7 @@ class OfflineAIRuntime:
     def _process_user_input(self, text: str) -> None:
         """Process user input through AI."""
         self._transition_to(AIRuntimeState.THINKING)
-        self.disable_listening()
+        self.disable_listening(discard=True)
         
         if not self.ai or not hasattr(self.ai, 'process_input'):
             self.on_response_ready(f"I heard: {text}")
@@ -1318,12 +1391,19 @@ class OfflineAIRuntime:
             else:
                 content = "I understand."
             
+            voice = None
             if hasattr(self.ai, 'generate_response'):
                 response = self.ai.generate_response(analysis, content)
-                text = response.get("text", content) if isinstance(response, dict) else str(response)
+                if isinstance(response, dict):
+                    text = response.get("text", content)
+                    voice = response.get("voice_modulation")
+                else:
+                    text = str(response)
             else:
                 text = content
             
+            # The voice genome's modulation for this line shapes how it sounds.
+            self._pending_voice = voice
             self.on_response_ready(text)
         except Exception as e:
             logger.error(f"[RUNTIME] Response error: {e}")
@@ -1342,7 +1422,8 @@ class OfflineAIRuntime:
         self.ui.set_speaking(text)
         
         phoneme_cb = self.process_tts_phoneme
-        self._speak_text(text, phoneme_cb=phoneme_cb)
+        voice, self._pending_voice = self._pending_voice, None
+        self._speak_text(text, phoneme_cb=phoneme_cb, voice=voice)
     
     def on_speech_complete(self) -> None:
         """Speech complete - mode-based next state."""
@@ -1393,14 +1474,18 @@ class OfflineAIRuntime:
         
         return True
     
-    def disable_listening(self) -> bool:
-        """Disable listening."""
+    def disable_listening(self, discard: bool = False) -> bool:
+        """Disable listening. discard=True drops words half-heard (before speaking)."""
         if self.listening_enabled:
-            self.audio.stop_listening()
+            try:
+                self.audio.stop_listening(discard=discard)
+            except TypeError:
+                self.audio.stop_listening()
             self.listening_enabled = False
         return True
     
-    def _speak_text(self, text: str, on_complete: Callable = None, phoneme_cb = None):
+    def _speak_text(self, text: str, on_complete: Callable = None, phoneme_cb = None,
+                    voice=None):
         """Speak text with lip sync."""
         if not text:
             if on_complete:
@@ -1437,7 +1522,7 @@ class OfflineAIRuntime:
                 user_complete()
         
         was_listening = self.listening_enabled
-        self.disable_listening()
+        self.disable_listening(discard=True)
         
         def _phoneme_wrapper(phoneme):
             self._screen_call("on_tts_phoneme", phoneme)
@@ -1452,19 +1537,20 @@ class OfflineAIRuntime:
                 if on_complete:
                     on_complete()
                 if was_listening and self.state != AIRuntimeState.IDLE:
-                    schedule_once(lambda: self.enable_listening(), 0.2)
+                    schedule_once(lambda: self.enable_listening(), ECHO_TAIL_SECONDS)
             except Exception as e:
                 logger.error(f"[RUNTIME] Speak done callback error: {e}")
         
         try:
-            self.audio.speak(text, phoneme_cb=_phoneme_wrapper, on_complete=_on_done)
+            self.audio.speak(self.spoken_text(text), params=self._voice_params(voice),
+                             phoneme_cb=_phoneme_wrapper, on_complete=_on_done)
         except Exception as e:
             logger.error(f"[RUNTIME] Audio speak error: {e}", exc_info=True)
             # If speak fails, still call on_complete and resume listening
             if on_complete:
                 on_complete()
             if was_listening and self.state != AIRuntimeState.IDLE:
-                schedule_once(lambda: self.enable_listening(), 0.2)
+                schedule_once(lambda: self.enable_listening(), ECHO_TAIL_SECONDS)
     
     # ========================================================================
     # INTRO

@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""
+Agora AI - Voice Helpers
+========================
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+Three small pieces that sit between what Agora means to say and what the
+phone's text-to-speech actually says:
+
+- Name pronunciation. The phone's voice reads a typed name by its spelling
+  ("Sunni" can come out as "Soo-nee"). The owner can teach the sound in
+  plain words ("say my name like Sunny", "my name is pronounced Sunny"),
+  and Agora also picks it up when the speech recognizer hears the owner
+  introduce themselves with a spelling that sounds the same as the typed
+  name ("my name is Sunny"). The learned spelling is used only for speech;
+  the typed name stays on screen.
+- Echo guard. Agora's speaker can reach its own microphone. A recognized
+  line that arrives while Agora is talking, just after, or that repeats
+  what Agora just said is its own voice, not the owner's.
+- Voice settings. The AI's voice genome (0..1 pitch and rate) and its
+  current mood shape the phone voice within a natural range.
+"""
+
+import re
+import time
+from typing import Mapping, Optional, Tuple
+
+# ---------------------------------------------------------------------------
+# Name pronunciation
+# ---------------------------------------------------------------------------
+
+_SOUND_GROUPS = {
+    **dict.fromkeys("bfpv", "1"), **dict.fromkeys("cgjkqsxz", "2"),
+    **dict.fromkeys("dt", "3"), "l": "4", **dict.fromkeys("mn", "5"), "r": "6",
+}
+
+
+def sound_code(word: str) -> str:
+    """A Soundex-style code: names that sound alike share it (Sunni, Sunny)."""
+    letters = [c for c in (word or "").lower() if c.isalpha()]
+    if not letters:
+        return ""
+    first = letters[0]
+    code = first.upper()
+    last = _SOUND_GROUPS.get(first, "")
+    for c in letters[1:]:
+        digit = _SOUND_GROUPS.get(c, "")
+        if digit and digit != last:
+            code += digit
+        if c not in "hw":
+            last = digit
+    return (code + "000")[:4]
+
+
+def sounds_like(a: str, b: str) -> bool:
+    return bool(a and b) and sound_code(a) == sound_code(b)
+
+
+_WORD = r"([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*)?)"
+
+# Explicit teaching: the owner says how a name sounds.
+_TEACH_PATTERNS = [
+    (re.compile(r"\b(?:say|pronounce)\s+(my|your)\s+name\s+(?:like|as)\s+" + _WORD, re.I), None),
+    (re.compile(r"\b(my|your)\s+name\s+is\s+(?:pronounced|said)\s+(?:like\s+|as\s+)?" + _WORD, re.I), None),
+    (re.compile(r"\bit'?s\s+pronounced\s+(?:like\s+|as\s+)?" + _WORD, re.I), "my"),
+]
+
+# Introductions: only learned when the heard word sounds like the typed name.
+_INTRO_PATTERN = re.compile(r"\b(?:my\s+name\s+is|my\s+name's|call\s+me|i\s+am|i'm)\s+([A-Za-z][A-Za-z'\-]*)", re.I)
+
+_STOP_WORDS = {"the", "a", "an", "it", "that", "this", "please", "okay", "ok",
+               "not", "so", "just", "really", "like", "as", "thanks", "thank",
+               "you", "again", "instead", "from", "now", "on", "and", "but",
+               "to", "is", "with", "for", "please", "right", "then"}
+
+
+def _clean_spelling(raw: str) -> Optional[str]:
+    words = [w.strip(" .,!?'\"") for w in (raw or "").split()]
+    words = [w for w in words if w]
+    if not words or words[0].lower() in _STOP_WORDS:
+        return None
+    # A second word counts only when it is part of the name ("Poe Dex"),
+    # not the rest of the sentence ("Sunny not Soonie", "Sunny please").
+    if len(words) > 1 and words[1].lower() not in _STOP_WORDS:
+        return " ".join(words[:2])
+    return words[0]
+
+
+def find_pronunciation_lesson(text: str, owner_name: str, ai_name: str
+                              ) -> Optional[Tuple[str, str, bool]]:
+    """Return (target, spelling, explicit) if the text teaches a name's sound.
+
+    target is "user_name" or "ai_name". explicit is True when the owner
+    asked directly (Agora should acknowledge it), False for a learned
+    introduction (Agora carries on with the conversation as normal).
+    """
+    if not text:
+        return None
+    for pattern, default_whose in _TEACH_PATTERNS:
+        match = pattern.search(text)
+        if not match:
+            continue
+        if default_whose is None:
+            whose, raw = match.group(1).lower(), match.group(2)
+        else:
+            whose, raw = default_whose, match.group(1)
+        spelling = _clean_spelling(raw)
+        if not spelling:
+            continue
+        target = "ai_name" if whose == "your" else "user_name"
+        return target, spelling, True
+
+    match = _INTRO_PATTERN.search(text)
+    if match and owner_name:
+        heard = _clean_spelling(match.group(1))
+        if (heard and heard.lower() != owner_name.lower()
+                and sounds_like(heard, owner_name)):
+            return "user_name", heard, False
+    return None
+
+
+def apply_pronunciations(text: str, names: Mapping[str, str]) -> str:
+    """Replace each typed name with its spoken spelling, whole words only."""
+    spoken = text or ""
+    for typed, said in names.items():
+        if not typed or not said or typed.lower() == said.lower():
+            continue
+        spoken = re.sub(r"\b" + re.escape(typed) + r"\b", said, spoken, flags=re.I)
+    return spoken
+
+
+# ---------------------------------------------------------------------------
+# Echo guard
+# ---------------------------------------------------------------------------
+
+ECHO_TAIL_SECONDS = 0.9     # speaker audio still playing after TTS says done
+ECHO_MEMORY_SECONDS = 12.0  # how long a spoken line can come back as echo
+
+
+def _words(text: str):
+    return [w for w in re.findall(r"[a-z0-9']+", (text or "").lower()) if w]
+
+
+def is_echo(heard: str, spoken: str) -> bool:
+    """True when most of what was heard is words Agora itself just said."""
+    heard_words = _words(heard)
+    spoken_words = set(_words(spoken))
+    if not heard_words or not spoken_words:
+        return False
+    shared = sum(1 for w in heard_words if w in spoken_words)
+    if len(heard_words) <= 2:
+        return shared == len(heard_words) and len(spoken_words) <= 6
+    return shared / len(heard_words) >= 0.6
+
+
+class EchoGuard:
+    """Remembers what Agora said and when, to drop its own voice coming back."""
+
+    def __init__(self, clock=time.time):
+        self._clock = clock
+        self.speaking = False
+        self.quiet_until = 0.0
+        self.last_text = ""
+        self.last_end = 0.0
+
+    def started(self, text: str):
+        self.speaking = True
+        self.last_text = text or ""
+
+    def finished(self):
+        self.speaking = False
+        now = self._clock()
+        self.last_end = now
+        self.quiet_until = now + ECHO_TAIL_SECONDS
+
+    def should_drop(self, heard: str) -> bool:
+        now = self._clock()
+        if self.speaking or now < self.quiet_until:
+            return True
+        if self.last_text and now - self.last_end < ECHO_MEMORY_SECONDS:
+            return is_echo(heard, self.last_text)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Voice settings
+# ---------------------------------------------------------------------------
+
+def voice_settings(modulation: Optional[Mapping] = None, valence: float = 0.0,
+                   arousal: float = 0.4) -> Tuple[float, float]:
+    """Android pitch and rate multipliers from the voice genome and mood.
+
+    Genome values are 0..1 with 0.5 as neutral. The result stays in a
+    natural range: pitch 0.85..1.2, rate 0.82..1.05.
+    """
+    modulation = modulation or {}
+    try:
+        g_pitch = float(modulation.get("pitch", 0.5))
+        g_rate = float(modulation.get("rate", 0.5))
+    except (TypeError, ValueError):
+        g_pitch, g_rate = 0.5, 0.5
+    g_pitch = max(0.0, min(1.0, g_pitch))
+    g_rate = max(0.0, min(1.0, g_rate))
+    valence = max(-1.0, min(1.0, float(valence or 0.0)))
+    arousal = max(0.0, min(1.0, float(arousal or 0.0)))
+    pitch = 0.85 + 0.3 * g_pitch + 0.06 * valence
+    rate = 0.82 + 0.2 * g_rate + 0.06 * (arousal - 0.4)
+    return round(max(0.85, min(1.2, pitch)), 3), round(max(0.82, min(1.05, rate)), 3)

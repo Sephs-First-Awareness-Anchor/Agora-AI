@@ -277,6 +277,33 @@ class NameLearningStore:
         _write_atomic(self.path,self.data)
         return old
 
+    def set_spoken_form(self, target, spelling):
+        """Remember how a name sounds, as a spelling the phone voice reads right.
+
+        Comes from the owner's own words (or the recognizer hearing them
+        introduce themselves); the typed name and the birth record are
+        never changed.
+        """
+        if self.data is None or target not in self.data["names"]:
+            raise ValueError("Pronunciation learning is not initialized")
+        spelling=(spelling or "").strip()
+        if not spelling:
+            raise ValueError("A spelling is required")
+        self.data["names"][target]["spoken_as"]=spelling
+        _write_atomic(self.path,self.data)
+        return spelling
+
+    def spoken_forms(self):
+        """{typed name: spoken spelling} for every name with a learned sound."""
+        if self.data is None:
+            return {}
+        forms={}
+        for entry in self.data["names"].values():
+            typed=entry.get("typed"); said=entry.get("spoken_as")
+            if typed and said:
+                forms[typed]=said
+        return forms
+
     def classify_speaker_pcm(self, pcm, sample_rate=SAMPLE_RATE):
         if self.data is None:
             return ("unknown",0.)

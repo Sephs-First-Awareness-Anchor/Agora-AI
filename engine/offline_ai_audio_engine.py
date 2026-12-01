@@ -16,6 +16,7 @@ Components:
 import logging
 
 from .agora_scheduling import schedule_once as _shared_schedule_once
+from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard
 import threading
 import time
 from typing import Callable, Optional
@@ -753,12 +754,20 @@ class AndroidSpeechEngine:
         
         if self._is_starting:
             return
+        if not self._should_listen:
+            # A restart scheduled after a result or error must not reopen
+            # the mic once listening was stopped (for example while the
+            # AI is talking), or the AI hears its own voice.
+            return
         
         self._is_starting = True
         
         @run_on_ui_thread
         def _listen():
             try:
+                if not self._should_listen:
+                    self._is_starting = False
+                    return
                 # Cancel any pending operation
                 self._recognizer.cancel()
                 
@@ -844,8 +853,12 @@ class AndroidSpeechEngine:
         logger.info(f"[SPEECH] Started (continuous={continuous})")
         return True
     
-    def stop(self):
-        """Stop listening"""
+    def stop(self, discard: bool = False):
+        """Stop listening.
+
+        discard=True drops whatever was being heard (used before the AI
+        speaks); otherwise the recognizer finishes the words in progress.
+        """
         self._should_listen = False
         self._continuous = False
         self._start_when_ready = False
@@ -854,7 +867,10 @@ class AndroidSpeechEngine:
             @run_on_ui_thread
             def _stop():
                 try:
-                    self._recognizer.stopListening()
+                    if discard:
+                        self._recognizer.cancel()
+                    else:
+                        self._recognizer.stopListening()
                     self._state = AudioEngineState.READY
                     logger.info("[SPEECH] Stopped")
                 except Exception as e:
@@ -900,6 +916,7 @@ class AudioEngine:
         # State tracking
         self._listening_active = False
         self._tts_active = False
+        self.echo_guard = EchoGuard()
         
         # Runtime callbacks
         self.on_speech_result: Optional[Callable[[str], None]] = None
@@ -1014,13 +1031,16 @@ class AudioEngine:
         self._listening_active = started
         return started
     
-    def stop_listening(self):
+    def stop_listening(self, discard: bool = False):
         """Stop listening - ONLY Runtime calls this"""
         self._listening_active = False
-        self.recognizer.stop()
+        self.recognizer.stop(discard=discard)
     
     def _handle_speech_result(self, text: str):
-        """Forward speech result to Runtime"""
+        """Forward speech result to Runtime, unless it is the AI's own voice."""
+        if self.echo_guard.should_drop(text):
+            logger.info(f"[AUDIO_ENGINE] Ignored own voice: {text[:40]}")
+            return
         if self.on_speech_result:
             self.on_speech_result(text)
     
@@ -1039,15 +1059,17 @@ class AudioEngine:
         Speak text - ONLY Runtime calls this.
         Automatically pauses recognition while speaking.
         """
-        # Pause listening while speaking
+        # Pause listening while speaking, dropping anything half-heard
         was_listening = self._listening_active
         if was_listening:
-            self.stop_listening()
+            self.stop_listening(discard=True)
         
         self._tts_active = True
+        self.echo_guard.started(text)
         
         def _on_complete():
             self._tts_active = False
+            self.echo_guard.finished()
             if self.on_speaking_complete:
                 self.on_speaking_complete()
             # Call user's callback
@@ -1055,7 +1077,7 @@ class AudioEngine:
                 on_complete()
             # Resume listening if needed
             if was_listening:
-                schedule_once(lambda dt: self.start_listening(), 0.2)
+                schedule_once(lambda dt: self.start_listening(), ECHO_TAIL_SECONDS)
         
         self.tts.speak(text, params, on_complete=_on_complete, phoneme_cb=phoneme_cb)
     
@@ -1113,7 +1135,7 @@ class MockAudioEngine:
         logger.info("[AUDIO_ENGINE] MOCK: Started listening")
         return True
     
-    def stop_listening(self):
+    def stop_listening(self, discard: bool = False):
         self._listening = False
         logger.info("[AUDIO_ENGINE] MOCK: Stopped listening")
     
