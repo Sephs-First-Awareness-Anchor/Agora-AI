@@ -1718,11 +1718,12 @@ class FaceRig(Widget):
             if not hasattr(self, 'state') or not self.state:
                 return
 
-            # Determine base scale for the face based on widget size
-            # We assume a reference design width of 400dp
+            # Determine base scale for the face based on widget size.
+            # The features span about 220dp x 140dp at scale 1, so a 260dp
+            # reference lets the full face fill its stage with a margin.
             # Ensure we don't scale to a tiny size if layout hasn't finished (default width=100)
             display_size = min(self.width, self.height)
-            base_ref = dp(400)
+            base_ref = dp(260)
 
             if display_size <= 100:
                 # If we are at default size (100px), use a neutral scale instead of 100/base_ref

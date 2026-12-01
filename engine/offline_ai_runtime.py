@@ -219,6 +219,10 @@ class SoundEvent:
 # 3. UI ADAPTER
 # ============================================================================
 
+# Size of the introvert's resting bubble, relative to the full face.
+IDLE_BUBBLE_SCALE = 0.6
+
+
 class AIRuntimeUIAdapter:
     """Interface between Runtime and UI."""
 
@@ -240,8 +244,9 @@ class AIRuntimeUIAdapter:
         if ai and hasattr(ai, 'face_animator'):
             try:
                 if is_introvert:
-                    # Introvert: Collapse to bubble overlay
-                    ai.face_animator.animate("scale", 0.35, 0.6, easing="in_out_quad")
+                    # Introvert: Collapse to a resting bubble. It stays large
+                    # enough to read as a face on the chat screen's stage.
+                    ai.face_animator.animate("scale", IDLE_BUBBLE_SCALE, 0.6, easing="in_out_quad")
                     ai.face_animator.animate("alpha", 0.7, 0.5)
                     ai.face_animator.animate("mouth_open", 0.0, 0.3)
                     ai.face_animator.animate("eye_open_l", 0.3, 0.5)
@@ -257,6 +262,13 @@ class AIRuntimeUIAdapter:
                 logger.debug(f"[UI] Idle animation error: {e}")
         logger.debug(f"[UI] IDLE (bubble={self._is_bubble})")
 
+    def _wake_face(self, ai) -> None:
+        """Expand from the resting bubble to the full, bright face."""
+        if self._is_bubble or getattr(getattr(ai, 'face_state', None), 'scale', 1.0) < 0.95:
+            ai.face_animator.animate("scale", 1.0, 0.4, easing="out_back")
+            self._is_bubble = False
+        ai.face_animator.animate("alpha", 1.0, 0.3)
+
     def set_listening(self) -> None:
         """Expand from bubble if needed and show listening state."""
         if hasattr(self.screen, '_show_speech'):
@@ -266,11 +278,7 @@ class AIRuntimeUIAdapter:
         if ai and hasattr(ai, 'face_animator'):
             try:
                 # Always expand from bubble first
-                if self._is_bubble:
-                    ai.face_animator.animate("scale", 1.0, 0.4, easing="out_back")
-                    self._is_bubble = False
-
-                ai.face_animator.animate("alpha", 1.0, 0.3)
+                self._wake_face(ai)
                 ai.face_animator.animate("eye_open_l", 0.8, 0.3)
                 ai.face_animator.animate("eye_open_r", 0.8, 0.3)
                 ai.face_animator.animate("gaze_x", 0.0, 0.3)
@@ -287,6 +295,9 @@ class AIRuntimeUIAdapter:
         ai = self.ai_instance
         if ai and hasattr(ai, 'face_animator'):
             try:
+                self._wake_face(ai)
+                ai.face_animator.animate("eye_open_l", 0.9, 0.3)
+                ai.face_animator.animate("eye_open_r", 0.9, 0.3)
                 ai.face_animator.animate("gaze_y", 0.0, 0.3)
                 ai.face_animator.animate("gaze_x", 0.08, 0.4)
                 ai.face_animator.animate("brow_raise", 0.1, 0.5)
@@ -301,6 +312,9 @@ class AIRuntimeUIAdapter:
         ai = self.ai_instance
         if ai and hasattr(ai, 'face_animator'):
             try:
+                self._wake_face(ai)
+                ai.face_animator.animate("eye_open_l", 1.0, 0.3)
+                ai.face_animator.animate("eye_open_r", 1.0, 0.3)
                 ai.face_animator.animate("gaze_y", 0.05, 0.3)
                 ai.face_animator.animate("gaze_x", 0.0, 0.3)
                 ai.face_animator.animate("brow_raise", 0.0, 0.3)
@@ -485,6 +499,13 @@ class OfflineAIRuntime:
     def prepare_for_summon(self):
         """Pre-initialize I/O engines without asserting authority."""
         logger.info("[RUNTIME] Pre-arming I/O engines for summon...")
+
+        # Start both Android audio engines now; each takes a moment to come up.
+        if hasattr(self.audio, 'warm_up'):
+            try:
+                self.audio.warm_up()
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Audio warm-up error: {e}")
 
         # Force lazy initialization of TTS
         if hasattr(self.audio, 'tts'):
@@ -1142,6 +1163,14 @@ class OfflineAIRuntime:
         
         logger.info(f"[RUNTIME] Audio: {text}")
         self._last_interaction_time = time.time()
+
+        # Show what was heard in the chat, as typed messages are shown.
+        screen = getattr(self.ui, "screen", None) if self.ui else None
+        if screen is not None and hasattr(screen, "show_heard_text"):
+            try:
+                screen.show_heard_text(text)
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Could not show heard text: {e}")
         
         if self.state == AIRuntimeState.SPEAKING:
             self._handle_interruption()
@@ -1321,13 +1350,32 @@ class OfflineAIRuntime:
     # AUDIO CONTROL
     # ========================================================================
     
+    def _audio_can(self, ability: str) -> bool:
+        """Ask the audio engine for one ability (speak or listen).
+
+        Speaking must not wait on the microphone and listening must not wait
+        on the voice, so each is checked on its own. Engines without the
+        split fall back to the combined is_ready.
+        """
+        value = getattr(self.audio, ability, None)
+        if value is None:
+            return bool(self.audio.is_ready)
+        return bool(value)
+
+    @property
+    def listen_problem(self):
+        """Why listening is unavailable, in plain words, when known."""
+        return getattr(self.audio, "listen_problem", None)
+
     def enable_listening(self) -> bool:
         """Enable listening."""
-        if not self.audio.is_ready:
+        if not self._audio_can("can_listen"):
             return False
         
         if not self.listening_enabled:
-            self.audio.start_listening(continuous=True)
+            started = self.audio.start_listening(continuous=True)
+            if started is False:
+                return False
             self.listening_enabled = True
         
         return True
@@ -1347,14 +1395,32 @@ class OfflineAIRuntime:
             return
         
         logger.info(f"[RUNTIME] Speaking: {text[:50]}...")
-        logger.info(f"[RUNTIME] Audio ready: {self.audio.is_ready}")
+        can_speak = self._audio_can("can_speak")
+        logger.info(f"[RUNTIME] Voice available: {can_speak}")
         
-        # CRITICAL: Don't try to speak if audio isn't ready - prevents crash
-        if not self.audio.is_ready:
-            logger.warning("[RUNTIME] Audio not ready, skipping speech")
+        # CRITICAL: Don't try to speak if the voice is unavailable - prevents crash
+        if not can_speak:
+            logger.warning("[RUNTIME] Voice unavailable, skipping speech")
             if on_complete:
                 on_complete()
             return
+
+        face = getattr(self.ai, "creative_face", None) if self.ai else None
+        if face is not None and hasattr(face, "on_ai_speaking_start"):
+            try:
+                face.on_ai_speaking_start(text)
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Face speaking reaction error: {e}")
+        user_complete = on_complete
+
+        def on_complete():
+            if face is not None and hasattr(face, "on_ai_speaking_end"):
+                try:
+                    face.on_ai_speaking_end()
+                except Exception as e:
+                    logger.debug(f"[RUNTIME] Face speaking-end reaction error: {e}")
+            if user_complete:
+                user_complete()
         
         was_listening = self.listening_enabled
         self.disable_listening()

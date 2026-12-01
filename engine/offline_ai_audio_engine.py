@@ -58,6 +58,7 @@ if IS_ANDROID:
         Bundle = autoclass('android.os.Bundle')
         AudioManager = autoclass('android.media.AudioManager')
         Context = autoclass('android.content.Context')
+        JavaString = autoclass('java.lang.String')
         
         JNIUS_AVAILABLE = True
         logger.info("[AUDIO_ENGINE] Android JNI bridge available")
@@ -155,6 +156,10 @@ class AndroidTTSEngine:
         self._utterance_listener = None
         self._current_callback: Optional[Callable] = None
         self._init_started = False
+        # Speech asked for while the engine is still starting up waits here
+        # and is spoken as soon as Android reports the engine ready.
+        self._pending = None
+        self._watch_token = 0
         
         # Metrics
         self._utterance_count = 0
@@ -199,6 +204,7 @@ class AndroidTTSEngine:
                         try:
                             if status == 0:  # SUCCESS == TextToSpeech.SUCCESS
                                 self.engine._on_init_success()
+                                self.engine._flush_pending()
                             else:
                                 self.engine._on_init_error(f"TTS init failed: {status}")
                         except Exception as e:
@@ -233,8 +239,12 @@ class AndroidTTSEngine:
             # Set default parameters
             self._tts.setSpeechRate(0.9)  # Slightly slower for clarity
             self._tts.setPitch(1.0)
+
+            # Speak on the media stream, so the volume buttons control it and
+            # it is heard when the ringer is on silent.
+            self._use_media_stream()
             
-            # Set up utterance progress listener
+            # Set up completion listener (optional; polling covers failures)
             self._setup_utterance_listener()
             
             self._state = AudioEngineState.READY
@@ -253,45 +263,111 @@ class AndroidTTSEngine:
         except:
             pass
     
+    def _use_media_stream(self):
+        """Route speech to the media stream (USAGE_MEDIA, CONTENT_TYPE_SPEECH)."""
+        try:
+            AudioAttributes = autoclass('android.media.AudioAttributes')
+            Builder = autoclass('android.media.AudioAttributes$Builder')
+            attributes = (Builder()
+                          .setUsage(AudioAttributes.USAGE_MEDIA)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                          .build())
+            self._tts.setAudioAttributes(attributes)
+        except Exception as e:
+            logger.warning(f"[TTS] Could not set media audio attributes: {e}")
+        try:
+            activity = PythonActivity.mActivity
+
+            @run_on_ui_thread
+            def _volume_keys():
+                try:
+                    activity.setVolumeControlStream(AudioManager.STREAM_MUSIC)
+                except Exception as exc:
+                    logger.debug(f"[TTS] Volume key stream not set: {exc}")
+            _volume_keys()
+        except Exception as e:
+            logger.debug(f"[TTS] Volume key stream not set: {e}")
+
     def _setup_utterance_listener(self):
-        """Set up listener for speech events"""
+        """Listen for the end of each utterance.
+
+        UtteranceProgressListener is an abstract class, which PyJNIus cannot
+        implement, so the interface OnUtteranceCompletedListener is used
+        instead. If even that is refused, _watch_until_done() still ends
+        every utterance by polling isSpeaking().
+        """
         engine = self
-        
-        class UtteranceListener(PythonJavaClass):
-            __javainterfaces__ = ['android/speech/tts/UtteranceProgressListener']
+
+        class UtteranceCompleted(PythonJavaClass):
+            __javainterfaces__ = ['android/speech/tts/TextToSpeech$OnUtteranceCompletedListener']
             __javacontext__ = 'app'
-            
+
             @java_method('(Ljava/lang/String;)V')
-            def onStart(self, utterance_id):
+            def onUtteranceCompleted(self, utterance_id):
                 try:
-                    logger.debug(f"[TTS] Started: {utterance_id}")
-                except:
+                    engine._finish_utterance()
+                except Exception:
                     pass
-            
-            @java_method('(Ljava/lang/String;)V')
-            def onDone(self, utterance_id):
-                try:
-                    if engine._current_callback:
-                        cb = engine._current_callback
-                        engine._current_callback = None
-                        schedule_once(lambda dt: cb(), 0)
-                except:
-                    pass
-            
-            @java_method('(Ljava/lang/String;I)V')
-            def onError(self, utterance_id, error_code=-1):
-                """Handle error - signature supports both old (1 arg) and new (2 arg) Android versions"""
-                try:
-                    if engine._current_callback:
-                        cb = engine._current_callback
-                        engine._current_callback = None
-                        schedule_once(lambda dt: cb(), 0)
-                except:
-                    pass
-        
-        self._utterance_listener = UtteranceListener()
-        self._tts.setOnUtteranceProgressListener(self._utterance_listener)
-    
+
+        try:
+            self._utterance_listener = UtteranceCompleted()
+            self._tts.setOnUtteranceCompletedListener(self._utterance_listener)
+        except Exception as e:
+            self._utterance_listener = None
+            logger.warning(f"[TTS] Completion listener unavailable, polling instead: {e}")
+
+    def _finish_utterance(self):
+        """Run the current completion callback once, on the Kivy thread."""
+        cb = self._current_callback
+        self._current_callback = None
+        self._watch_token += 1
+        if cb:
+            schedule_once(lambda dt: cb(), 0)
+
+    def _watch_until_done(self, text: str):
+        """Poll isSpeaking() so an utterance always ends, listener or not."""
+        self._watch_token += 1
+        token = self._watch_token
+        started = time.time()
+        limit = 4.0 + len(text) * 0.12
+        seen = {"speaking": False}
+
+        def check(dt=None):
+            if token != self._watch_token or self._current_callback is None:
+                return
+            speaking = False
+            try:
+                speaking = bool(self._tts.isSpeaking())
+            except Exception:
+                pass
+            if speaking:
+                seen["speaking"] = True
+            waited = time.time() - started
+            if (seen["speaking"] and not speaking) or waited > limit or (
+                    not seen["speaking"] and waited > 3.0):
+                self._finish_utterance()
+                return
+            schedule_once(check, 0.25)
+
+        schedule_once(check, 0.4)
+
+    def _flush_pending(self):
+        """Speak whatever was asked for while the engine was starting."""
+        pending, self._pending = self._pending, None
+        if pending:
+            text, params, on_complete, phoneme_cb = pending
+            schedule_once(lambda dt: self.speak(text, params, on_complete, phoneme_cb), 0)
+
+    @property
+    def available(self) -> bool:
+        """True while the engine is ready or still starting up."""
+        self._ensure_initialized()
+        return self._state in (AudioEngineState.INITIALIZING, AudioEngineState.READY)
+
+    @property
+    def last_error(self) -> Optional[str]:
+        return self._last_error
+
     @property
     def is_ready(self) -> bool:
         self._ensure_initialized()
@@ -330,6 +406,15 @@ class AndroidTTSEngine:
                 schedule_once(lambda dt: on_complete(), 0)
             return
         
+        if self._state == AudioEngineState.INITIALIZING:
+            # The engine is still starting; speak as soon as it is ready.
+            previous = self._pending
+            self._pending = (text, params, on_complete, phoneme_cb)
+            if previous and previous[2]:
+                schedule_once(lambda dt, cb=previous[2]: cb(), 0)
+            logger.info("[TTS] Engine starting; speech queued")
+            return
+
         if self._state != AudioEngineState.READY:
             logger.error(f"[TTS] Cannot speak - state is {self._state}")
             if on_complete:
@@ -357,12 +442,15 @@ class AndroidTTSEngine:
                 self._utterance_count += 1
                 utterance_id = f"tts_{self._utterance_count}_{int(time.time())}"
                 
-                # Build parameters bundle
+                # Build parameters bundle. The keys are the literal values of
+                # TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID / KEY_PARAM_VOLUME;
+                # PyJNIus cannot reach the nested Engine class as an attribute.
                 bundle = Bundle()
-                bundle.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utterance_id)
+                bundle.putString("utteranceId", utterance_id)
+                bundle.putFloat("volume", 1.0)
                 
                 # Speak with QUEUE_FLUSH (0) to interrupt any current speech
-                result = self._tts.speak(text, 0, bundle, utterance_id)
+                result = self._tts.speak(JavaString(text), 0, bundle, utterance_id)
                 
                 if result < 0:
                     logger.error("[TTS] speak() returned error")
@@ -372,6 +460,7 @@ class AndroidTTSEngine:
                     return
                 
                 logger.info(f"[TTS] Speaking: {text[:60]}...")
+                self._watch_until_done(text)
                 
                 # Simulate phoneme events for lip sync
                 if phoneme_cb:
@@ -427,6 +516,8 @@ class AndroidTTSEngine:
                     logger.error(f"[TTS] Stop error: {e}")
             _stop()
         self._current_callback = None
+        self._watch_token += 1
+        self._pending = None
     
     def shutdown(self):
         """Shutdown TTS engine"""
@@ -475,6 +566,9 @@ class AndroidSpeechEngine:
         # Error tracking
         self._consecutive_errors = 0
         self._max_consecutive_errors = 5
+        self._last_error: Optional[str] = None
+        # A start asked for while the recognizer is still being created
+        self._start_when_ready = False
         
         # Lazy initialization - don't init until needed
         # This allows permissions to be granted first
@@ -502,6 +596,9 @@ class AndroidSpeechEngine:
                 
                 if not SpeechRecognizer.isRecognitionAvailable(self._activity):
                     self._state = AudioEngineState.ERROR
+                    self._last_error = ("No speech recognition service on this phone. "
+                                        "Install or enable Speech Recognition and "
+                                        "Synthesis from Google.")
                     logger.error("[SPEECH] Recognition not available on this device")
                     return
                 
@@ -509,9 +606,13 @@ class AndroidSpeechEngine:
                 self._setup_listener()
                 self._state = AudioEngineState.READY
                 logger.info("[SPEECH] Recognizer ready")
+                if self._start_when_ready:
+                    self._start_when_ready = False
+                    self._start_internal()
                 
             except Exception as e:
                 self._state = AudioEngineState.ERROR
+                self._last_error = f"Speech recognizer could not start: {e}"
                 logger.error(f"[SPEECH] Init error: {e}")
         
         _create()
@@ -581,6 +682,12 @@ class AndroidSpeechEngine:
         }
         error_name = error_names.get(error_code, f"UNKNOWN({error_code})")
         logger.warning(f"[SPEECH] Error: {error_name}")
+        if self._state == AudioEngineState.LISTENING:
+            self._state = AudioEngineState.READY
+        if error_code == 9:
+            self._last_error = "Microphone permission is off for Agora AI"
+        elif error_code == 3:
+            self._last_error = "The microphone is in use by another app"
         
         if self.on_error:
             schedule_once(lambda dt: self.on_error(error_code), 0)
@@ -672,39 +779,66 @@ class AndroidSpeechEngine:
                 
             except Exception as e:
                 logger.error(f"[SPEECH] Start error: {e}")
+                self._last_error = f"Listening could not start: {e}"
                 self._is_starting = False
         
-        _listen()
+        try:
+            _listen()
+        except Exception as e:
+            logger.error(f"[SPEECH] Start dispatch error: {e}")
+            self._is_starting = False
     
     @property
     def is_ready(self) -> bool:
         self._ensure_initialized()
         return self._state in [AudioEngineState.READY, AudioEngineState.LISTENING]
+
+    @property
+    def available(self) -> bool:
+        """True while the recognizer is usable or still being created."""
+        self._ensure_initialized()
+        return self._state in (AudioEngineState.INITIALIZING,
+                               AudioEngineState.READY,
+                               AudioEngineState.LISTENING)
+
+    @property
+    def last_error(self) -> Optional[str]:
+        return self._last_error
     
-    def start(self, continuous: bool = True):
+    def start(self, continuous: bool = True) -> bool:
         """
         Start listening for speech.
         
         Args:
             continuous: If True, automatically restart after each result
+        Returns:
+            True when listening has started or will start as soon as the
+            recognizer finishes being created; False when it cannot.
         """
         # Ensure initialized first (lazy init)
         self._ensure_initialized()
-        
-        if self._state != AudioEngineState.READY:
+
+        if not self.available:
             logger.warning(f"[SPEECH] Cannot start - not ready (state: {self._state})")
             return False
         
         self._continuous = continuous
         self._should_listen = True
         self._consecutive_errors = 0
+        self._last_error = None
+        if self._state == AudioEngineState.INITIALIZING:
+            self._start_when_ready = True
+            logger.info("[SPEECH] Recognizer starting; will listen when ready")
+            return True
         self._start_internal()
         logger.info(f"[SPEECH] Started (continuous={continuous})")
+        return True
     
     def stop(self):
         """Stop listening"""
         self._should_listen = False
         self._continuous = False
+        self._start_when_ready = False
         
         if self._recognizer:
             @run_on_ui_thread
@@ -771,6 +905,29 @@ class AudioEngine:
     def is_ready(self) -> bool:
         """Check if both subsystems are ready"""
         return self.tts.is_ready and self.recognizer.is_ready
+
+    @property
+    def can_speak(self) -> bool:
+        """Speech output works (or is starting) without needing the mic."""
+        return self.tts.available
+
+    @property
+    def can_listen(self) -> bool:
+        """Recognition works (or is starting) without needing the voice."""
+        return self.recognizer.available
+
+    @property
+    def listen_problem(self) -> Optional[str]:
+        return self.recognizer.last_error
+
+    @property
+    def speak_problem(self) -> Optional[str]:
+        return self.tts.last_error
+
+    def warm_up(self):
+        """Start creating both Android engines ahead of first use."""
+        _ = self.tts.available
+        _ = self.recognizer.available
     
     def capture_name_pcm(self, duration_seconds: float = 1.8,
                          sample_rate: int = 16000) -> bytes:
@@ -839,13 +996,13 @@ class AudioEngine:
     
     def start_listening(self, continuous: bool = True):
         """Start listening - ONLY Runtime calls this"""
-        if not self.recognizer.is_ready:
-            logger.error("[AUDIO_ENGINE] Cannot listen - recognizer not ready")
+        if not self.recognizer.available:
+            logger.error("[AUDIO_ENGINE] Cannot listen - recognizer not available")
             return False
         
-        self._listening_active = True
-        self.recognizer.start(continuous=continuous)
-        return True
+        started = bool(self.recognizer.start(continuous=continuous))
+        self._listening_active = started
+        return started
     
     def stop_listening(self):
         """Stop listening - ONLY Runtime calls this"""
@@ -932,6 +1089,14 @@ class MockAudioEngine:
     @property
     def is_ready(self) -> bool:
         return True
+
+    can_speak = True
+    can_listen = True
+    listen_problem = None
+    speak_problem = None
+
+    def warm_up(self):
+        pass
     
     def start_listening(self, continuous: bool = True):
         self._listening = True

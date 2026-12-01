@@ -158,6 +158,11 @@ android.allow_backup = False
 # (str) XML file for custom backup rules (see official auto backup rules documentation)
 #android.backup_rules =
 
+# (str) Extra xml written directly inside the <manifest> tag of AndroidManifest.xml.
+# Agora needs <queries> for the speech recognizer and text-to-speech services,
+# or Android 11+ hides them and the mic and voice report unavailable.
+android.extra_manifest_xml = ./android/extra_manifest.xml
+
 # (str) If you need to insert variables into your AndroidManifest.xml file,
 # you can do so with the manifestplaceholders property.
 # This value will be in strings.xml resource file as @string/app_name

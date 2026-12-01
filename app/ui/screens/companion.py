@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """
-Agora AI Platform - Modern Companion Screen
-===========================================
-Creative, modern chat interface.
+Agora AI Platform - Companion Screen
+====================================
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+The live chat screen: the AI's own animated face on a clipped stage,
+a status line, chat bubbles that size to their text and wrap, typed
+input, and a microphone toggle. Everything the AI says comes from the
+one Runtime Authority; this screen only shows it.
 """
 
 import logging
@@ -13,8 +18,8 @@ from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
 from kivy.uix.button import Button
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.stencilview import StencilView
 from kivy.uix.textinput import TextInput
-from kivy.uix.gridlayout import GridLayout
 from kivy.uix.widget import Widget
 from kivy.graphics import Color, RoundedRectangle, Ellipse
 from kivy.metrics import dp
@@ -24,53 +29,117 @@ from kivy.clock import Clock
 
 logger = logging.getLogger(__name__)
 
+AI_BUBBLE = (0.15, 0.25, 0.4, 0.9)
+USER_BUBBLE = (0.2, 0.5, 0.9, 0.9)
+MIC_IDLE = (0.9, 0.3, 0.4, 1)
+MIC_ON = (0.3, 0.7, 0.4, 1)
+BUBBLE_SHARE = 0.78  # widest a bubble may be, as a share of the chat width
+
+
+class FaceStage(FloatLayout, StencilView):
+    """Holds the AI's face and clips it, so moves stay inside the stage."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        with self.canvas.before:
+            Color(1, 1, 1, 0.04)
+            self._panel = RoundedRectangle(pos=self.pos, size=self.size,
+                                           radius=[dp(24)])
+            Color(0.2, 0.6, 1.0, 0.08)
+            self._glow = Ellipse(pos=self.pos, size=(0, 0))
+        self.bind(pos=self._redraw, size=self._redraw)
+
+    def _redraw(self, *args):
+        self._panel.pos = self.pos
+        self._panel.size = self.size
+        side = min(self.width, self.height) * 0.9
+        self._glow.size = (side, side)
+        self._glow.pos = (self.center_x - side / 2, self.center_y - side / 2)
+
+
+class ChatBubble(Label):
+    """One message: a rounded bubble that hugs short text and wraps long text."""
+
+    def __init__(self, text, is_ai, **kwargs):
+        super().__init__(
+            text=text,
+            font_size=dp(15),
+            color=(1, 1, 1, 1),
+            halign='left',
+            valign='middle',
+            size_hint=(None, None),
+            padding=[dp(14), dp(10), dp(14), dp(10)],
+            **kwargs
+        )
+        self.is_ai = is_ai
+        with self.canvas.before:
+            Color(*(AI_BUBBLE if is_ai else USER_BUBBLE))
+            self._bg = RoundedRectangle(pos=self.pos, size=self.size,
+                                        radius=[dp(16)])
+        self.bind(pos=self._redraw, size=self._redraw)
+
+    def _redraw(self, *args):
+        self._bg.pos = self.pos
+        self._bg.size = self.size
+
+    def fit(self, max_width):
+        """Size to the text's natural width, wrapping once it reaches max_width."""
+        pad_x = self.padding[0] + self.padding[2]
+        self.text_size = (None, None)
+        self.texture_update()
+        if self.texture_size[0] > max_width:
+            self.text_size = (max(dp(40), max_width - pad_x), None)
+            self.texture_update()
+        self.size = self.texture_size
+
 
 class CompanionScreen(Screen):
     """Active Agora companion UI, connected through the one Runtime Authority."""
 
     is_listening = False
-    
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.ai_instance = None
         self.runtime = None
+        self._bubbles = []
         Clock.schedule_once(self._build_ui, 0)
-    
+
     def _build_ui(self, *args):
         self.clear_widgets()
-        
+
         root = FloatLayout()
-        
+
         # Background
         with root.canvas.before:
             Color(0.015, 0.015, 0.06, 1)
             self.bg = RoundedRectangle(pos=root.pos, size=root.size)
-            
+
             Color(0.3, 0.1, 0.4, 0.3)
             Ellipse(pos=(dp(-80), dp(500)), size=(dp(350), dp(350)))
-            
+
             Color(0.1, 0.3, 0.4, 0.25)
             Ellipse(pos=(dp(200), dp(-80)), size=(dp(300), dp(300)))
-        
+
         root.bind(pos=self._update_bg, size=self._update_bg)
-        
+
         # Content
         content = BoxLayout(
             orientation='vertical',
-            padding=dp(20),
-            spacing=dp(15),
+            padding=[dp(12), dp(10)],
+            spacing=dp(10),
             pos_hint={'center_x': 0.5, 'center_y': 0.5},
-            size_hint=(0.95, 0.95)
+            size_hint=(1, 1)
         )
-        
+
         # Header
         header = BoxLayout(
             orientation='horizontal',
             size_hint_y=None,
-            height=dp(60),
+            height=dp(52),
             padding=[dp(10), 0]
         )
-        
+
         with header.canvas.before:
             Color(1, 1, 1, 0.06)
             RoundedRectangle(
@@ -78,16 +147,17 @@ class CompanionScreen(Screen):
                 size=header.size,
                 radius=[dp(15)]
             )
-        
+
         header.bind(pos=self._update_header, size=self._update_header)
-        
-        header.add_widget(Label(
+
+        self.title_label = Label(
             text='AI Companion',
-            font_size=dp(22),
+            font_size=dp(20),
             bold=True,
             color=(1, 1, 1, 1)
-        ))
-        
+        )
+        header.add_widget(self.title_label)
+
         back_btn = Button(
             text='Back',
             font_size=dp(14),
@@ -98,45 +168,50 @@ class CompanionScreen(Screen):
         )
         back_btn.bind(on_release=self._go_back)
         header.add_widget(back_btn)
-        
+
         content.add_widget(header)
 
-        # Real procedural face owned by the AI (not a decorative placeholder).
-        self.face_container = FloatLayout(size_hint_y=None, height=dp(175))
+        # The AI's own procedural face (owned by the AI, not a placeholder),
+        # on a stage that keeps its moves from drawing over the chat.
+        self.face_container = FaceStage(size_hint_y=0.38)
         content.add_widget(self.face_container)
         self.status_label = Label(
-            text="Connecting...", font_size=dp(12),
+            text="Connecting...", font_size=dp(13),
             color=(0.6, 0.8, 1, 0.9),
-            size_hint_y=None, height=dp(24)
+            size_hint_y=None, height=dp(22)
         )
         content.add_widget(self.status_label)
 
         # Chat area
         self.chat_scroll = ScrollView(
-            size_hint_y=0.7
+            size_hint_y=0.62,
+            do_scroll_x=False,
+            bar_width=dp(3)
         )
-        
+
         self.chat_container = BoxLayout(
             orientation='vertical',
-            padding=dp(10),
-            spacing=dp(10),
+            padding=[dp(6), dp(6)],
+            spacing=dp(8),
             size_hint_y=None
         )
         self.chat_container.bind(minimum_height=self.chat_container.setter('height'))
-        
+        self.chat_container.bind(width=self._refit_bubbles)
+
         self.chat_scroll.add_widget(self.chat_container)
         content.add_widget(self.chat_scroll)
-        
+
         # The AI owns its greeting and all subsequent response text.
-        
+
         # Input area
         input_box = BoxLayout(
             orientation='horizontal',
             size_hint_y=None,
-            height=dp(70),
-            spacing=dp(10)
+            height=dp(56),
+            padding=[dp(8), dp(6)],
+            spacing=dp(8)
         )
-        
+
         with input_box.canvas.before:
             Color(1, 1, 1, 0.06)
             RoundedRectangle(
@@ -144,9 +219,9 @@ class CompanionScreen(Screen):
                 size=input_box.size,
                 radius=[dp(20)]
             )
-        
+
         input_box.bind(pos=self._update_input_box, size=self._update_input_box)
-        
+
         self.text_input = TextInput(
             hint_text='Type a message...',
             font_size=dp(16),
@@ -159,7 +234,7 @@ class CompanionScreen(Screen):
         )
         self.text_input.bind(on_text_validate=self._send_message)
         input_box.add_widget(self.text_input)
-        
+
         send_btn = Button(
             text='Send',
             font_size=dp(14),
@@ -170,33 +245,32 @@ class CompanionScreen(Screen):
         )
         send_btn.bind(on_release=self._send_message)
         input_box.add_widget(send_btn)
-        
+
         content.add_widget(input_box)
-        
-        # Mic button
+
+        # Mic button: tap once to start listening, tap again to stop.
         self.mic_btn = Button(
             text='Tap to Speak',
             font_size=dp(14),
             bold=True,
-            background_color=(0.9, 0.3, 0.4, 1),
+            background_color=MIC_IDLE,
             color=(1, 1, 1, 1),
             size_hint_y=None,
-            height=dp(50)
+            height=dp(48)
         )
-        self.mic_btn.bind(on_press=self._start_listening)
-        self.mic_btn.bind(on_release=self._stop_listening)
+        self.mic_btn.bind(on_release=self._toggle_listening)
         content.add_widget(self.mic_btn)
 
         erase_voice = Button(text="Delete local voice-learning data",
-                             font_size=dp(12), size_hint_y=None, height=dp(35),
+                             font_size=dp(12), size_hint_y=None, height=dp(30),
                              background_color=(0,0,0,0),
                              color=(0.7,0.7,0.8,1))
         erase_voice.bind(on_release=self._confirm_voice_erase)
         content.add_widget(erase_voice)
-        
+
         root.add_widget(content)
         self.add_widget(root)
-    
+
     def _confirm_voice_erase(self, *args):
         """Owner-confirmed deletion; birth and its specialization stay frozen."""
         from kivy.uix.popup import Popup
@@ -225,66 +299,57 @@ class CompanionScreen(Screen):
         erase.bind(on_release=confirm)
         popup.open()
 
+    # ------------------------------------------------------------------
+    # Chat bubbles
+    # ------------------------------------------------------------------
+
+    def _bubble_max_width(self):
+        width = self.chat_container.width - dp(12)
+        if width <= dp(150):
+            # Before the first layout pass the container is still 100px wide.
+            width = max(width, dp(300))
+        return width * BUBBLE_SHARE
+
     def _add_message(self, text, is_ai=False):
-        bubble = BoxLayout(
-            orientation='horizontal',
-            size_hint_y=None,
-            padding=[dp(15), dp(10)]
-        )
-        
-        label = Label(
-            text=text,
-            font_size=dp(14),
-            color=(1, 1, 1, 1),
-            halign='left' if is_ai else 'right',
-            valign='center',
-            text_size=(dp(250), None)
-        )
-        label.bind(texture_size=lambda instance, value: setattr(instance, 'size', value))
-        
-        with bubble.canvas.before:
-            if is_ai:
-                Color(0.15, 0.25, 0.4, 0.8)
-            else:
-                Color(0.2, 0.5, 0.9, 0.8)
-            RoundedRectangle(
-                pos=bubble.pos,
-                size=bubble.size,
-                radius=[dp(15)]
-            )
-        
-        bubble.bind(pos=self._make_bubble_updater(is_ai), size=self._make_bubble_updater(is_ai))
-        
+        if not hasattr(self, "chat_container"):
+            return
+        bubble = ChatBubble(text, is_ai)
+        bubble.fit(self._bubble_max_width())
+
+        row = BoxLayout(orientation='horizontal', size_hint_y=None,
+                        height=bubble.height)
+        bubble.bind(height=row.setter('height'))
         if is_ai:
-            bubble.add_widget(label)
-            bubble.add_widget(Widget())
+            row.add_widget(bubble)
+            row.add_widget(Widget())
         else:
-            bubble.add_widget(Widget())
-            bubble.add_widget(label)
-        
-        bubble.height = label.texture_size[1] + dp(20)
-        
-        self.chat_container.add_widget(bubble)
-        self.chat_scroll.scroll_y = 0
-    
-    def _make_bubble_updater(self, is_ai):
-        color = [0.15, 0.25, 0.4, 0.8] if is_ai else [0.2, 0.5, 0.9, 0.8]
-        def updater(instance, value):
-            instance.canvas.before.clear()
-            with instance.canvas.before:
-                Color(*color)
-                RoundedRectangle(
-                    pos=instance.pos,
-                    size=instance.size,
-                    radius=[dp(15)]
-                )
-        return updater
-    
+            row.add_widget(Widget())
+            row.add_widget(bubble)
+
+        self._bubbles.append(bubble)
+        self.chat_container.add_widget(row)
+        Clock.schedule_once(self._scroll_to_latest, 0)
+
+    def _refit_bubbles(self, *args):
+        max_width = self._bubble_max_width()
+        for bubble in self._bubbles:
+            bubble.fit(max_width)
+        Clock.schedule_once(self._scroll_to_latest, 0)
+
+    def _scroll_to_latest(self, *args):
+        if hasattr(self, "chat_scroll"):
+            self.chat_scroll.scroll_y = 0
+
+    def show_heard_text(self, text):
+        """Show words the microphone heard as the owner's message."""
+        if text and text.strip():
+            self._add_message(text.strip(), is_ai=False)
+
     def _update_bg(self, instance, value):
         if hasattr(self, 'bg'):
             self.bg.pos = instance.pos
             self.bg.size = instance.size
-    
+
     def _update_header(self, instance, value):
         instance.canvas.before.clear()
         with instance.canvas.before:
@@ -294,7 +359,7 @@ class CompanionScreen(Screen):
                 size=instance.size,
                 radius=[dp(15)]
             )
-    
+
     def _update_input_box(self, instance, value):
         instance.canvas.before.clear()
         with instance.canvas.before:
@@ -304,7 +369,11 @@ class CompanionScreen(Screen):
                 size=instance.size,
                 radius=[dp(20)]
             )
-    
+
+    # ------------------------------------------------------------------
+    # Runtime connection
+    # ------------------------------------------------------------------
+
     def on_enter(self, *args):
         """One activation after onboarding, then reuse the persisted instance."""
         app = App.get_running_app()
@@ -323,6 +392,13 @@ class CompanionScreen(Screen):
         self.ai_instance = ai_instance
         self.runtime = runtime
 
+        audio = getattr(runtime, "audio", None) if runtime is not None else None
+        if audio is not None and hasattr(audio, "warm_up"):
+            try:
+                audio.warm_up()
+            except Exception as exc:
+                logger.warning(f"[COMPANION] Audio warm-up failed: {exc}")
+
         def attach(dt):
             if not hasattr(self, "face_container"):
                 Clock.schedule_once(attach, 0.05)
@@ -332,7 +408,15 @@ class CompanionScreen(Screen):
             if face is not None:
                 if face.parent is not None:
                     face.parent.remove_widget(face)
+                # Fill the stage and sit at its centre. The face's own
+                # personality engine may move it later through pos_hint.
+                face.size_hint = (1, 1)
+                if not getattr(face, "pos_hint", None):
+                    face.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
                 self.face_container.add_widget(face)
+            name = getattr(ai_instance, "ai_name", None) or getattr(ai_instance, "name", None)
+            if isinstance(name, str) and name.strip():
+                self.title_label.text = name.strip()
             self.status_label.text = "Ready" if runtime is not None else "Connecting..."
         Clock.schedule_once(attach, 0)
 
@@ -366,21 +450,47 @@ class CompanionScreen(Screen):
         # Typed messages follow the same Runtime path as recognized voice.
         Clock.schedule_once(lambda dt: self.runtime._process_text_input(message), 0)
 
+    # ------------------------------------------------------------------
+    # Microphone
+    # ------------------------------------------------------------------
+
+    def _toggle_listening(self, *args):
+        if self.is_listening:
+            self._stop_listening()
+        else:
+            self._start_listening()
+
     def _start_listening(self, *args):
         if self.runtime is None:
             self.status_label.text = "Microphone not connected"
             return
         self.is_listening = bool(self.runtime.enable_listening())
-        self.mic_btn.text = "Listening..." if self.is_listening else "Microphone unavailable"
         if self.is_listening:
-            self.mic_btn.background_color = (0.3, 0.7, 0.4, 1)
+            self.mic_btn.text = "Listening... tap to stop"
+            self.mic_btn.background_color = MIC_ON
+            return
+        self.mic_btn.text = "Microphone unavailable"
+        self.mic_btn.background_color = MIC_IDLE
+        problem = getattr(self.runtime, "listen_problem", None)
+        if problem:
+            self.status_label.text = problem
+        Clock.schedule_once(self._reset_mic_label, 4.0)
 
     def _stop_listening(self, *args):
         # Runtime manages continuous ASR and the introvert/extrovert policy.
+        if self.runtime is not None and hasattr(self.runtime, "disable_listening"):
+            try:
+                self.runtime.disable_listening()
+            except Exception as exc:
+                logger.warning(f"[COMPANION] Could not stop listening: {exc}")
         self.is_listening = False
-        self.mic_btn.text = "Tap to Speak"
-        self.mic_btn.background_color = (0.9, 0.3, 0.4, 1)
-    
+        self._reset_mic_label()
+
+    def _reset_mic_label(self, *args):
+        if not self.is_listening and hasattr(self, "mic_btn"):
+            self.mic_btn.text = "Tap to Speak"
+            self.mic_btn.background_color = MIC_IDLE
+
     def _go_back(self, *args):
         app = App.get_running_app()
         app.screen_manager.current = 'platform_home'

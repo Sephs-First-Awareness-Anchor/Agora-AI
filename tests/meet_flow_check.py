@@ -7,8 +7,9 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 
 Runs the real app headless (under xvfb) through the path a new owner
 takes: six name recordings, the Meet button, activation of the born AI,
-and three typed messages. Exits non-zero if anything raises, activation
-fails, or no reply reaches the chat. Mock audio stands in for the phone's
+and four typed messages, one long enough to wrap. Exits non-zero if anything raises, activation
+fails, no reply reaches the chat, the face is off its stage, or a chat
+bubble spills or clips its text. Mock audio stands in for the phone's
 microphone and speech engines, and hard links are refused as on Android.
 
 Usage: KIVY_NO_ARGS=1 xvfb-run -a python tests/meet_flow_check.py
@@ -40,7 +41,9 @@ def _android_refuses_hard_links(*args, **kwargs):
 # Behave like the phone: Android's app sandbox refuses hard links.
 engine.agora_birth.os.link = _android_refuses_hard_links
 
-MESSAGES = ["hi, my dog Deeni loves the park",
+MESSAGES = ["how are you doing today, I wanted to tell you a long story "
+            "about my dog Deeni and the park we went to this morning",
+            "hi, my dog Deeni loves the park",
             "the park was sunny today",
             "thanks for listening"]
 UI_TEXT = ("Send", "Tap to Speak", "Delete local voice-learning data")
@@ -109,7 +112,22 @@ class MeetFlow(KOCompanionApp):
         print("Chat after Meet:", texts)
         if last_sent < 0 or not replies:
             problems.append("No AI reply reached the chat")
+        self.check_face_and_bubbles(companion)
         self.stop()
+
+    def check_face_and_bubbles(self, companion):
+        stage = companion.face_container
+        face = getattr(self.ai_instance, "face_widget", None)
+        if face is None or face.parent is not stage:
+            problems.append("The AI's face is not on the chat screen's stage")
+        elif not stage.collide_point(*face.center):
+            problems.append(f"The face sits outside its stage: {face.pos} vs {stage.pos}")
+        for bubble in companion._bubbles:
+            row = bubble.parent
+            if bubble.width > row.width + 1 or bubble.right > row.right + 1:
+                problems.append(f"A chat bubble spills past the chat: {bubble.text[:30]!r}")
+            if bubble.texture_size[1] > bubble.height + 1:
+                problems.append(f"A chat bubble clips its text: {bubble.text[:30]!r}")
 
 
 if __name__ == "__main__":
