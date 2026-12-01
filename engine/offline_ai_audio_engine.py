@@ -116,18 +116,28 @@ class RecognitionEvent(Enum):
 
 @dataclass
 class VoiceParams:
-    """Voice modulation parameters"""
+    """Voice modulation parameters.
+
+    pitch and rate are multipliers of the phone's normal voice: 1.0 is
+    normal. The defaults sit a touch slower than normal for clarity. (The
+    old mapping, 0.5 + 1.5 * value, turned the 1.0 defaults into double
+    pitch and double speed, which is what made the voice a chipmunk.)
+    """
     pitch: float = 1.0
-    rate: float = 1.0
+    rate: float = 0.92
     volume: float = 1.0
+
+    @staticmethod
+    def _clamp(value: float) -> float:
+        return max(0.5, min(2.0, float(value)))
     
     def to_android_pitch(self) -> float:
-        """Convert to Android pitch scale (0.5 - 2.0, 1.0 = normal)"""
-        return 0.5 + (self.pitch * 1.5)
+        """Android pitch multiplier (0.5 - 2.0, 1.0 = normal)"""
+        return self._clamp(self.pitch)
     
     def to_android_rate(self) -> float:
-        """Convert to Android speech rate (0.5 - 2.0, 1.0 = normal)"""
-        return 0.5 + (self.rate * 1.5)
+        """Android speech-rate multiplier (0.5 - 2.0, 1.0 = normal)"""
+        return self._clamp(self.rate)
 
 
 @dataclass  

@@ -16,6 +16,9 @@ covered here:
   and both were refused while the engines were still starting
 - bubbles took their height before the text was measured
 - the face sat at (0, 0) instead of inside its stage
+Second phone test: the voice was fast and high (pitch and rate were
+mapped to 2.0), and the face felt stiff. The chat screen now shows
+Agora's expressive face, which listens, thinks, talks and reacts.
 """
 
 import time
@@ -169,6 +172,80 @@ class TestChatBubbles(unittest.TestCase):
         narrow_height = bubble.height
         bubble.fit(900)
         self.assertLess(bubble.height, narrow_height)
+
+
+class TestNaturalVoice(unittest.TestCase):
+    def test_default_voice_is_normal_pitch_and_unhurried(self):
+        from engine.offline_ai_audio_engine import VoiceParams
+        params = VoiceParams()
+        self.assertAlmostEqual(params.to_android_pitch(), 1.0, delta=0.05)
+        self.assertLessEqual(params.to_android_rate(), 1.0)
+        self.assertGreaterEqual(params.to_android_rate(), 0.8)
+
+    def test_extremes_stay_in_android_range(self):
+        from engine.offline_ai_audio_engine import VoiceParams
+        self.assertEqual(VoiceParams(pitch=9, rate=9).to_android_pitch(), 2.0)
+        self.assertEqual(VoiceParams(pitch=0, rate=0).to_android_rate(), 0.5)
+
+
+class TestExpressiveFace(unittest.TestCase):
+    def setUp(self):
+        from app.ui.components.expressive_face import ExpressiveFace
+        self.face = ExpressiveFace(size=(400, 300))
+        self.face.start()
+
+    def tearDown(self):
+        self.face.cleanup()
+
+    def test_every_picked_expression_exists(self):
+        import random as _random
+        names = set()
+        for _ in range(400):
+            names.add(self.face._pick_expression())
+        for name in names | {"dramatic_gasp", "lean_forward", "move_to_center",
+                             "dramatic_entrance"}:
+            self.assertTrue(hasattr(self.face, f"_x_{name}"), name)
+            self.face.express(name)
+        _run_clock(0.3)
+
+    def test_introvert_rests_as_bubble_and_wakes_to_talk(self):
+        self.face.go_idle(introvert=True)
+        self.assertTrue(self.face.is_bubble)
+        self.face.start_speaking("Hello there!")
+        self.assertFalse(self.face.is_bubble)
+        self.assertTrue(self.face.is_speaking)
+        self.face.stop_speaking()
+        self.assertFalse(self.face.is_speaking)
+
+    def test_rest_waits_for_the_sentence_to_finish(self):
+        self.face.start_speaking("A sentence still being said.")
+        self.face.go_idle(introvert=True)
+        self.assertFalse(self.face.is_bubble)
+        self.face.stop_speaking()
+        _run_clock(0.8)
+        self.assertTrue(self.face.is_bubble)
+
+    def test_phonemes_shape_the_mouth(self):
+        self.face.start_speaking("ma")
+        self.face.on_phoneme("m")
+        _run_clock(0.15)
+        closed = self.face.mouth_open
+        self.face.on_phoneme("a")
+        _run_clock(0.15)
+        self.assertGreater(self.face.mouth_open, closed + 0.3)
+        self.face.stop_speaking()
+
+    def test_safety_stop_ends_speech(self):
+        self.face.start_speaking("")
+        self.assertTrue(self.face.is_speaking)
+        _run_clock(1.7)
+        self.assertFalse(self.face.is_speaking)
+
+    def test_frames_draw_without_errors(self):
+        for state in ("start_listening", "start_thinking", "stop_thinking"):
+            getattr(self.face, state)()
+            self.face._render_loop(1 / 60.0)
+        self.assertTrue(len(self.face.canvas.children) > 0)
 
 
 if __name__ == "__main__":

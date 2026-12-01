@@ -4,8 +4,8 @@ Agora AI Platform - Companion Screen
 ====================================
 Authored by Sunni (Sir) Morningstar and Cael Devo.
 
-The live chat screen: the AI's own animated face on a clipped stage,
-a status line, chat bubbles that size to their text and wrap, typed
+The live chat screen: Agora's expressive face on a clipped stage (it
+listens, thinks, talks and reacts as the conversation moves), a status line, chat bubbles that size to their text and wrap, typed
 input, and a microphone toggle. Everything the AI says comes from the
 one Runtime Authority; this screen only shows it.
 """
@@ -25,6 +25,8 @@ from kivy.graphics import Color, RoundedRectangle, Ellipse
 from kivy.metrics import dp
 from kivy.app import App
 from kivy.clock import Clock
+
+from app.ui.components.expressive_face import ExpressiveFace
 
 
 logger = logging.getLogger(__name__)
@@ -102,6 +104,7 @@ class CompanionScreen(Screen):
         super().__init__(**kwargs)
         self.ai_instance = None
         self.runtime = None
+        self.face = None
         self._bubbles = []
         Clock.schedule_once(self._build_ui, 0)
 
@@ -344,6 +347,7 @@ class CompanionScreen(Screen):
         """Show words the microphone heard as the owner's message."""
         if text and text.strip():
             self._add_message(text.strip(), is_ai=False)
+            self._face("react_to_message")
 
     def _update_bg(self, instance, value):
         if hasattr(self, 'bg'):
@@ -404,16 +408,20 @@ class CompanionScreen(Screen):
                 Clock.schedule_once(attach, 0.05)
                 return
             self.face_container.clear_widgets()
-            face = getattr(ai_instance, "face_widget", None)
-            if face is not None:
-                if face.parent is not None:
-                    face.parent.remove_widget(face)
-                # Fill the stage and sit at its centre. The face's own
-                # personality engine may move it later through pos_hint.
-                face.size_hint = (1, 1)
-                if not getattr(face, "pos_hint", None):
-                    face.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
-                self.face_container.add_widget(face)
+            # The chat face is Agora's expressive character. The AI's own
+            # face rig keeps running its logic off screen.
+            if self.face is None:
+                self.face = ExpressiveFace()
+            self.face.connect_ai(ai_instance)
+            theme = getattr(App.get_running_app(), "theme", None)
+            if theme is not None:
+                self.face.set_theme(theme)
+            if self.face.parent is not None:
+                self.face.parent.remove_widget(self.face)
+            self.face.size_hint = (1, 1)
+            self.face.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
+            self.face_container.add_widget(self.face)
+            self.face.express("dramatic_entrance")
             name = getattr(ai_instance, "ai_name", None) or getattr(ai_instance, "name", None)
             if isinstance(name, str) and name.strip():
                 self.title_label.text = name.strip()
@@ -426,15 +434,44 @@ class CompanionScreen(Screen):
             return
         if text in ("Listening...", "Thinking...", "Consolidating..."):
             self.status_label.text = text
+            if text == "Listening...":
+                self._face("start_listening")
+            else:
+                self._face("start_thinking")
         elif is_ai and text:
             self.status_label.text = "Speaking"
             self._add_message(text, is_ai=True)
+            self._face("start_speaking", text)
         elif text:
             self.status_label.text = text
 
     def _hide_speech(self):
         if hasattr(self, "status_label"):
             self.status_label.text = "Ready"
+        self._face("go_idle", self._is_introvert())
+
+    # ------------------------------------------------------------------
+    # Face hooks (the runtime calls the two on_* methods)
+    # ------------------------------------------------------------------
+
+    def _face(self, method, *args):
+        face = getattr(self, "face", None)
+        hook = getattr(face, method, None) if face is not None else None
+        if callable(hook):
+            try:
+                hook(*args)
+            except Exception as exc:
+                logger.debug(f"[COMPANION] Face {method} failed: {exc}")
+
+    def _is_introvert(self):
+        mode = getattr(self.runtime, "mode", None) if self.runtime is not None else None
+        return getattr(mode, "value", mode) != "extrovert"
+
+    def on_tts_phoneme(self, phoneme):
+        self._face("on_phoneme", phoneme)
+
+    def on_ai_speaking_end(self):
+        self._face("stop_speaking")
 
     def _send_message(self, *args):
         if not hasattr(self, "text_input"):
@@ -447,6 +484,7 @@ class CompanionScreen(Screen):
             return
         self.text_input.text = ""
         self._add_message(message, is_ai=False)
+        self._face("react_to_message")
         # Typed messages follow the same Runtime path as recognized voice.
         Clock.schedule_once(lambda dt: self.runtime._process_text_input(message), 0)
 

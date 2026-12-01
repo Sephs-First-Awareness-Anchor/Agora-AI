@@ -1124,14 +1124,27 @@ class OfflineAIRuntime:
     
     # ---- TTS/LIP SYNC ----
     
+    def _screen_call(self, name: str, *args):
+        """Call an optional hook on the chat screen, if it has one."""
+        ui = getattr(self, "ui", None)
+        screen = getattr(ui, "screen", None) if ui is not None else None
+        hook = getattr(screen, name, None) if screen is not None else None
+        if not callable(hook):
+            return
+        try:
+            hook(*args)
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Screen hook {name} error: {e}")
+
     def process_tts_phoneme(self, phoneme: str):
-        """Route TTS phonemes to lip sync."""
+        """Route TTS phonemes to lip sync and to the chat screen's face."""
+        self._screen_call("on_tts_phoneme", phoneme)
         if not self.ai or not hasattr(self.ai, 'lip_sync'):
             return
         
         try:
             self.ai.lip_sync.on_phoneme(phoneme)
-        except:
+        except Exception:
             pass
     
     def process_tts_word(self, word: str):
@@ -1414,6 +1427,7 @@ class OfflineAIRuntime:
         user_complete = on_complete
 
         def on_complete():
+            self._screen_call("on_ai_speaking_end")
             if face is not None and hasattr(face, "on_ai_speaking_end"):
                 try:
                     face.on_ai_speaking_end()
@@ -1426,6 +1440,7 @@ class OfflineAIRuntime:
         self.disable_listening()
         
         def _phoneme_wrapper(phoneme):
+            self._screen_call("on_tts_phoneme", phoneme)
             try:
                 if phoneme_cb:
                     phoneme_cb(phoneme)

@@ -117,11 +117,13 @@ class MeetFlow(KOCompanionApp):
 
     def check_face_and_bubbles(self, companion):
         stage = companion.face_container
-        face = getattr(self.ai_instance, "face_widget", None)
+        face = getattr(companion, "face", None)
         if face is None or face.parent is not stage:
-            problems.append("The AI's face is not on the chat screen's stage")
+            problems.append("Agora's expressive face is not on the chat screen's stage")
         elif not stage.collide_point(*face.center):
             problems.append(f"The face sits outside its stage: {face.pos} vs {stage.pos}")
+        elif not face._events:
+            problems.append("The face is on screen but its animation loops are not running")
         for bubble in companion._bubbles:
             row = bubble.parent
             if bubble.width > row.width + 1 or bubble.right > row.right + 1:
