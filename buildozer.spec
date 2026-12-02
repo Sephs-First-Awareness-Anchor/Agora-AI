@@ -114,6 +114,10 @@ android.accept_sdk_license = True
 # (list) Android AAR archives to add
 #android.add_aars =
 
+# (list) Gradle dependencies: Google ML Kit image labeling (free, on-device,
+# no key) so Agora can guess what a thing it sees is before asking.
+android.gradle_dependencies = com.google.mlkit:image-labeling:17.0.9
+
 # (list) Put these files or directories in the apk assets directory.
 # Either form may be used, and assets need not be in 'source.dir'.
 # 1) An asset directory, will be added as 'assets/<basename>'

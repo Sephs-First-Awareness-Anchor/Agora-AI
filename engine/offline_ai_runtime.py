@@ -1592,6 +1592,11 @@ class OfflineAIRuntime:
                     guess = lookup.identify(snapshot)
                 except Exception as e:
                     logger.warning(f"[RUNTIME] Lookup failed: {e}")
+                try:
+                    from jnius import detach
+                    detach()
+                except Exception:
+                    pass
                 schedule_once(lambda dt=None: self._put_question(label, snapshot, guess), 0)
             threading.Thread(target=work, daemon=True).start()
             return

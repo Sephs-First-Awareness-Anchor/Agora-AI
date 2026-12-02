@@ -255,18 +255,19 @@ class TestSnapshot(unittest.TestCase):
 class _FakeProvider(LookupProvider):
     name = "fake"
 
-    def __init__(self, guesses):
+    def __init__(self, guesses, needs_network=True):
         self.guesses = guesses
+        self.needs_network = needs_network
         self.calls = 0
 
-    def identify(self, png, box):
+    def identify(self, snapshot):
         self.calls += 1
-        assert png.startswith(b"\x89PNG")
+        assert snapshot.png().startswith(b"\x89PNG")
         return self.guesses
 
 
 class TestLookup(unittest.TestCase):
-    def test_only_when_set_up_and_online(self):
+    def test_online_service_only_when_online(self):
         snap = Snapshot(bytes(3 * 4), 2, 2)
         self.assertFalse(ObjectLookup(online=lambda: True).available(), "no service set up")
         provider = _FakeProvider([("Coffee mug", 0.91)])
@@ -276,7 +277,37 @@ class TestLookup(unittest.TestCase):
         online = ObjectLookup([provider], online=lambda: True)
         self.assertEqual(online.identify(snap), ("coffee mug", 0.91, "fake"))
         weak = ObjectLookup([_FakeProvider([("mug", 0.2)])], online=lambda: True)
-        self.assertIsNone(weak.identify(snap), "a weak guess is not used")
+        self.assertIsNone(weak.identify(snap), "not sure: Agora asks instead")
+
+    def test_on_device_works_offline_and_online_goes_first(self):
+        snap = Snapshot(bytes(3 * 4), 2, 2)
+        device = _FakeProvider([("Cup", 0.8)], needs_network=False)
+        lookup = ObjectLookup([device], online=lambda: False)
+        self.assertTrue(lookup.available())
+        self.assertEqual(lookup.identify(snap), ("cup", 0.8, "fake"))
+        web = _FakeProvider([("Travel mug", 0.9)])
+        both = ObjectLookup([web, device], online=lambda: True)
+        self.assertEqual(both.identify(snap)[0], "travel mug")
+        self.assertEqual(ObjectLookup([web, device], online=lambda: False).identify(snap)[0], "cup")
+        broken = _FakeProvider([], needs_network=False)
+        broken.identify = lambda s: (_ for _ in ()).throw(RuntimeError("no model"))
+        self.assertEqual(ObjectLookup([broken, device], online=lambda: False).identify(snap)[0],
+                         "cup", "a failing provider is skipped")
+
+    def test_labeler_gets_the_marked_part(self):
+        from engine.agora_naming import crop_box, default_providers, rgb_to_argb_ints
+
+        # 4x4 picture: the middle 2x2 is red, the rest black.
+        rgb = bytearray(4 * 4 * 3)
+        for y in (1, 2):
+            for x in (1, 2):
+                rgb[(y * 4 + x) * 3] = 255
+        part, w, h = crop_box(Snapshot(bytes(rgb), 4, 4))
+        self.assertEqual((w, h), (2, 2))
+        self.assertEqual(part, bytes([255, 0, 0] * 4))
+        self.assertEqual(rgb_to_argb_ints(bytes([255, 0, 0, 0, 0, 255])),
+                         [0xFFFF0000 - (1 << 32), 0xFF0000FF - (1 << 32)])
+        self.assertEqual(default_providers(), [], "no labeler off the phone")
 
 
 class TestRealCompanion(unittest.TestCase):

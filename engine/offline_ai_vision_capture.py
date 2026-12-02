@@ -160,7 +160,7 @@ SCENE_COLS, SCENE_ROWS = 16, 12
 CHROMA_COLS, CHROMA_ROWS = 8, 6
 # Face grid, upright (portrait). Width must be even for the detector.
 FACE_COLS, FACE_ROWS = 60, 80
-SNAP_LONG, SNAP_SHORT = 128, 96   # snapshot size for asking about a thing
+SNAP_LONG, SNAP_SHORT = 160, 120  # snapshot size for asking about a thing
 SCENE_INTERVAL = 0.5    # seconds between scene readings
 FACE_INTERVAL = 1.5     # seconds between face checks
 

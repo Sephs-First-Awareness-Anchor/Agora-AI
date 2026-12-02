@@ -13,9 +13,13 @@ A name comes from outside, the way a child learns one:
     1. Agora asks. It takes a snapshot, marks the part of the picture it
        means, shows it in the chat and asks what it is. The owner's
        answer (said or typed) becomes the thing's name.
-    2. Agora looks it up, when the phone is online and a lookup service
-       is set up. A looked-up name is only a guess, so Agora shows the
-       snapshot and asks the owner to confirm it ("Is that a mug?").
+    2. Agora looks it up first. The free on-device labeler (Google ML
+       Kit, no account or key, works offline, the picture stays on the
+       phone) gives a general name; an online service can be added to the
+       lookup and is used only while the phone is online. A looked-up name
+       is only a guess, so Agora shows the snapshot and asks the owner to
+       confirm it ("Is that a cup?"). With no sure guess it asks "What is
+       this?".
 
 A name is tied to the thing like any word is tied to what is seen, so
 Agora then talks about "the ball" rather than "the red thing".
@@ -263,15 +267,102 @@ class VisualNamer:
 class LookupProvider:
     """A service that names what is in a picture.
 
-    identify() gets the snapshot as PNG and the marked box, and returns
-    (name, score) guesses, best first. A provider is only used while the
-    phone is online.
+    identify() gets the snapshot (its marked box says which thing) and
+    returns (name, score) guesses, best first. needs_network says whether
+    the provider can only be used while the phone is online.
     """
 
     name = "provider"
+    needs_network = True
 
-    def identify(self, png: bytes, box: Tuple[float, float, float, float]) -> List[Tuple[str, float]]:
+    def identify(self, snapshot: Snapshot) -> List[Tuple[str, float]]:
         raise NotImplementedError
+
+
+def crop_box(snapshot: Snapshot) -> Tuple[bytes, int, int]:
+    """The marked part of a snapshot, as RGB rows and its size."""
+    left, top, bw, bh = snapshot.box
+    x0 = max(0, min(snapshot.width - 1, int(left * snapshot.width)))
+    y0 = max(0, min(snapshot.height - 1, int(top * snapshot.height)))
+    w = max(1, min(snapshot.width - x0, int(round(bw * snapshot.width))))
+    h = max(1, min(snapshot.height - y0, int(round(bh * snapshot.height))))
+    stride = snapshot.width * 3
+    rows = [snapshot.rgb[(y0 + y) * stride + x0 * 3:(y0 + y) * stride + (x0 + w) * 3]
+            for y in range(h)]
+    return b"".join(rows), w, h
+
+
+def rgb_to_argb_ints(rgb: bytes) -> List[int]:
+    """RGB rows as opaque ARGB pixels in Java's signed int form."""
+    out = []
+    for i in range(0, len(rgb) - 2, 3):
+        value = 0xFF000000 | (rgb[i] << 16) | (rgb[i + 1] << 8) | rgb[i + 2]
+        out.append(value - (1 << 32))
+    return out
+
+
+class OnDeviceLabeler(LookupProvider):
+    """Google ML Kit image labeling, running on the phone.
+
+    Free, needs no account or key, works without a network, and the
+    picture never leaves the phone. Its names are general ("Cup",
+    "Flower", "Musical instrument"), so they are guesses Agora checks with
+    the owner, never facts.
+    """
+
+    name = "on-device"
+    needs_network = False
+    INPUT_SIZE = 224        # the labeler reads pictures at about this size
+    TIMEOUT_SECONDS = 5
+    # Labels about the person or the scene, not the thing held up.
+    SKIP = {"hand", "skin", "flesh", "smile", "selfie", "room", "eyelash",
+            "beard", "ear", "nail", "team", "crowd", "fun", "cool", "event",
+            "pattern", "darkness", "sky", "interior design", "musical"}
+
+    def __init__(self):
+        from jnius import autoclass
+        options = autoclass("com.google.mlkit.vision.label.defaults.ImageLabelerOptions")
+        labeling = autoclass("com.google.mlkit.vision.label.ImageLabeling")
+        self._labeler = labeling.getClient(options.DEFAULT_OPTIONS)
+        self._InputImage = autoclass("com.google.mlkit.vision.common.InputImage")
+        self._Tasks = autoclass("com.google.android.gms.tasks.Tasks")
+        self._TimeUnit = autoclass("java.util.concurrent.TimeUnit")
+        self._Bitmap = autoclass("android.graphics.Bitmap")
+        self._ARGB = autoclass("android.graphics.Bitmap$Config").ARGB_8888
+
+    def identify(self, snapshot: Snapshot) -> List[Tuple[str, float]]:
+        rgb, w, h = crop_box(snapshot)
+        bitmap = self._Bitmap.createBitmap(rgb_to_argb_ints(rgb), w, h, self._ARGB)
+        scale = self.INPUT_SIZE / float(max(w, h))
+        if scale > 1.0:
+            bitmap = self._Bitmap.createScaledBitmap(
+                bitmap, max(1, int(w * scale)), max(1, int(h * scale)), True)
+        task = self._labeler.process(self._InputImage.fromBitmap(bitmap, 0))
+        # "await" is a Python keyword, so the Java method is fetched by name.
+        labels = getattr(self._Tasks, "await")(task, self.TIMEOUT_SECONDS,
+                                                self._TimeUnit.SECONDS)
+        guesses = []
+        for i in range(labels.size()):
+            label = labels.get(i)
+            text = str(label.getText())
+            if text.lower() in self.SKIP:
+                continue
+            guesses.append((text, float(label.getConfidence())))
+        guesses.sort(key=lambda g: -g[1])
+        logger.info(f"[NAMING] On-device labels: {guesses[:4]}")
+        return guesses
+
+
+def default_providers() -> List[LookupProvider]:
+    """Lookup services that are free and need no account: the on-device
+    labeler where the phone has it. An online service would go first in
+    this list when one is set up."""
+    providers: List[LookupProvider] = []
+    try:
+        providers.append(OnDeviceLabeler())
+    except Exception as e:
+        logger.info(f"[NAMING] On-device labeler not available: {e}")
+    return providers
 
 
 def network_available() -> bool:
@@ -297,7 +388,12 @@ def network_available() -> bool:
 
 
 class ObjectLookup:
-    """Looks up what a snapshot shows, when online and a service is set up."""
+    """Guesses what a snapshot shows before Agora asks the owner.
+
+    Online services are used only while the phone is online; the
+    on-device labeler works any time. A guess below MIN_SCORE is not
+    used, and Agora asks "What is this?" instead.
+    """
 
     MIN_SCORE = 0.55
 
@@ -310,17 +406,31 @@ class ObjectLookup:
     def configured(self) -> bool:
         return bool(self.providers)
 
+    def usable(self) -> List[LookupProvider]:
+        """Providers that can run now (online ones only with a network)."""
+        if not self.providers:
+            return []
+        online = None
+        out = []
+        for provider in self.providers:
+            if getattr(provider, "needs_network", True):
+                if online is None:
+                    online = bool(self._online())
+                if not online:
+                    continue
+            out.append(provider)
+        return out
+
     def available(self) -> bool:
-        return self.configured and bool(self._online())
+        return bool(self.usable())
 
     def identify(self, snapshot: Snapshot) -> Optional[Tuple[str, float, str]]:
         """Best guess (name, score, provider) or None."""
-        if not self.available() or snapshot is None:
+        if snapshot is None:
             return None
-        png = snapshot.png()
-        for provider in self.providers:
+        for provider in self.usable():
             try:
-                guesses = provider.identify(png, snapshot.box) or []
+                guesses = provider.identify(snapshot) or []
             except Exception as e:
                 logger.warning(f"[NAMING] Lookup with {provider.name} failed: {e}")
                 continue

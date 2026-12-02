@@ -107,7 +107,7 @@ from .offline_ai_system import (
 from .offline_ai_dynamics import OfflineAIEnergyRegulator, OfflineAIEntropicRegulator
 from .agora_competency import CompetencyLedger, stability_threshold
 from .agora_hearing import SOUND_SEEDS, SoundSense
-from .agora_naming import ObjectLookup, VisualNamer
+from .agora_naming import ObjectLookup, VisualNamer, default_providers
 from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
 
 # Pretrained library loader for first-boot data injection
@@ -501,11 +501,11 @@ class OfflineAI:
         except Exception as e:
             logger.error(f"[OFFLINE AI] Sound hearing unavailable: {e}")
             self.hearing = None
-        # Names for what it sees come from the owner, or a lookup when online
+        # Names for what it sees come from the owner, checking a looked-up guess
         self.namer = VisualNamer()
         self.namer.load(getattr(self.vision.concept_memory, "concepts", {}))
         self.response_composer.percept_namer = self.namer.display
-        self.object_lookup = ObjectLookup()
+        self.object_lookup = ObjectLookup(default_providers())
         # Personality offsets shape the voice genome once, when the AI is first created
         if is_new_profile:
             harmony = self.language.harmony
