@@ -112,7 +112,15 @@ jobs:
           # Display key settings
           grep -E "^android\.(api|minapi|ndk)" buildozer.spec || true
 
-      - name: Build Debug APK (always logs)
+      - name: Drop the packaged app from the restored cache
+        run: |
+          set -euxo pipefail
+          # Keep the compiled Python, numpy and Kivy builds, but let p4a lay
+          # out the Android project again. A packaged project saved after a
+          # good build made every later packageDebug fail (Dec 2), even after
+          # gradle clean; recreating it costs only a few seconds.
+          rm -rf .buildozer/android/platform/build-*/dists .buildozer/android/app bin
+
         run: |
           set -euxo pipefail
           echo "Starting debug build..." | tee build.log
