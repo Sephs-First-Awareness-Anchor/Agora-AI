@@ -40,6 +40,7 @@ No other module may:
 - Modify affect state directly
 """
 
+import re
 import inspect
 import threading
 import time
@@ -79,6 +80,9 @@ from .offline_ai_vision_capture import create_vision_capture, VisionFrame
 from .agora_competency import stability_threshold
 from .agora_hearing import BREAK_SECONDS, pcm16_to_floats
 from .agora_naming import with_article
+from .agora_introductions import (IntroductionSession, SAMPLES_NEEDED, cancels,
+                                  find_forget_request, find_introduction,
+                                  name_from_answer, says_no, says_yes)
 from .agora_senses import SceneMemory, read_frame, utterance_signature, word_shapes
 
 # Expression processing
@@ -425,6 +429,8 @@ class OfflineAIRuntime:
         self.name_store = None
         self._session_pronunciations = {}
         self._pending_voice = None
+        self._introduction = None
+        self._held_pcm = None
         # The companion's own voice, fixed at birth (set by the app).
         self.birth_voice = None
         
@@ -1559,8 +1565,7 @@ class OfflineAIRuntime:
         NameLearningStore.observe_speaker_pcm); the sound itself is
         dropped after reading.
         """
-        take = getattr(self.audio, "take_utterance_pcm", None)
-        pcm = take() if callable(take) else None
+        pcm = self._take_line_pcm()
         if not pcm:
             return None
         store = getattr(self, "name_store", None)
@@ -1638,6 +1643,250 @@ class OfflineAIRuntime:
         if ledger is None or not speaker or speaker == "unknown":
             return False
         return ledger.observe("audio", f"voice:{speaker}")
+
+    # ---- INTRODUCTIONS: OTHER VOICES, WITH THEIR PERMISSION ----
+
+    def _peek_line_pcm(self) -> Optional[bytes]:
+        """The sound of the line just heard, kept until the line is handled."""
+        held = getattr(self, "_held_pcm", None)
+        if held is None:
+            take = getattr(self.audio, "take_utterance_pcm", None)
+            held = (take() if callable(take) else None) or b""
+            self._held_pcm = held
+        return held or None
+
+    def _take_line_pcm(self) -> Optional[bytes]:
+        pcm = self._peek_line_pcm()
+        self._held_pcm = None
+        return pcm
+
+    def _can_hear_voices(self) -> bool:
+        """Whether this phone hands Agora the sound of what it hears."""
+        if getattr(self, "name_store", None) is None:
+            return False
+        if not callable(getattr(self.audio, "take_utterance_pcm", None)):
+            return False
+        feed = getattr(getattr(self.audio, "recognizer", None), "feed", None)
+        return bool(getattr(feed, "usable", True)) if feed is not None else True
+
+    def _speaker_of_line(self, heard: bool) -> Optional[str]:
+        """"owner", another known name, "unknown", or None (typed or no sound)."""
+        if not heard:
+            return None
+        store = getattr(self, "name_store", None)
+        pcm = self._peek_line_pcm()
+        if store is None or not pcm:
+            return None
+        try:
+            return store.who_spoke(pcm)
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Could not tell who spoke: {e}")
+            return None
+
+    def _say(self, reply: str):
+        if self.state == AIRuntimeState.IDLE:
+            self._transition_to(AIRuntimeState.LISTENING)
+        self._transition_to(AIRuntimeState.THINKING)
+        self.disable_listening(discard=True)
+        self.on_response_ready(reply)
+
+    def _keep_listening(self):
+        self._held_pcm = None
+        self._transition_to(AIRuntimeState.LISTENING)
+        self.enable_listening()
+
+    def _handle_introduction(self, text: str, heard: bool) -> bool:
+        """Introductions, the introduced person's answers, and forgetting a voice.
+
+        Returns True when the line was one of these and has been answered.
+        """
+        owner = self._owner_name()
+        forget = find_forget_request(text, self.ai_name, owner)
+        if forget and self._forget_voice(forget, heard):
+            return True
+
+        session = getattr(self, "_introduction", None)
+        if session is not None and session.expired():
+            session.clear_recordings()
+            self._introduction = session = None
+        if session is not None and self._continue_introduction(session, text, heard):
+            return True
+
+        if self.state == AIRuntimeState.IDLE:
+            return False
+        intro = find_introduction(text, self.ai_name, owner)
+        if intro is None:
+            return False
+        # Only the owner introduces people; someone else saying "this is
+        # Jo" is ordinary talk.
+        if self._speaker_of_line(heard) not in (None, "owner"):
+            return False
+        if heard:
+            self._hear_voice()          # the owner's line still counts for them
+        return self._start_introduction(intro)
+
+    def _start_introduction(self, intro) -> bool:
+        store = getattr(self, "name_store", None)
+        name = intro.name
+        old = getattr(self, "_introduction", None)
+        if old is not None:
+            old.clear_recordings()
+        self._introduction = None
+        if not self._can_hear_voices():
+            greeting = f"Nice to meet you, {name}!" if name else "Nice to meet you!"
+            self._say(f"{greeting} I can't learn voices on this phone yet.")
+            return True
+        if name and store.speaker_label(name):
+            self._say(f"Hi {name}! I already know your voice.")
+            return True
+        self._introduction = IntroductionSession(name, intro.relation)
+        logger.info(f"[RUNTIME] Introduced: {name or intro.relation}")
+        if not name:
+            self._say("Hi! What's your name?")
+        else:
+            self._say(f"Hi {name}! Is it okay if I learn your voice, so I know you "
+                      f"next time? {name}, you can tell me yes or no.")
+        return True
+
+    def _continue_introduction(self, session, text: str, heard: bool) -> bool:
+        """The next line while an introduction is under way."""
+        speaker = self._speaker_of_line(heard)
+        owner = self._owner_name()
+        name = session.name
+
+        if cancels(text) and speaker in (None, "owner"):
+            session.clear_recordings()
+            self._introduction = None
+            self._say("Okay, never mind.")
+            return True
+
+        if session.stage == "name":
+            found = name_from_answer(re.sub(r"^\s*(?:her|his|their)\s+name(?:'s| is)\s+", "",
+                                            text, flags=re.I), self.ai_name, owner)
+            if not found:
+                return False
+            session.name = found
+            session.touch()
+            if self.name_store.speaker_label(found):
+                self._introduction = None
+                self._say(f"Hi {found}! I already know your voice.")
+                return True
+            session.stage = "consent"
+            self._say(f"Nice to meet you, {found}! Is it okay if I learn your voice, "
+                      f"so I know you next time?")
+            return True
+
+        if session.stage == "consent":
+            yes, no = says_yes(text), says_no(text)
+            if not (yes or no):
+                return False
+            if speaker == "unknown":
+                session.touch()
+                if no:
+                    self._introduction = None
+                    self._say(f"Okay, {name}. I won't learn your voice.")
+                    return True
+                session.stage = "recording"
+                self._say(f"Thanks, {name}! Say your name for me, one time after "
+                          f"another. I need to hear it {SAMPLES_NEEDED} times.")
+                return True
+            if speaker == "owner" and yes:
+                session.touch()
+                self._say(f"I need to hear that from {name}.")
+                return True
+            if speaker is None and yes:
+                session.touch()
+                self._say(f"{name}, say it out loud, so I can hear it's you."
+                          if not heard else
+                          f"I couldn't tell who said that. {name}, say it again?")
+                return True
+            return False
+
+        # Recording the name, six times.
+        if speaker == "owner":
+            self._keep_listening()       # not a recording of the new person
+            return True
+        if speaker != "unknown":
+            return False
+        if says_no(text):
+            session.clear_recordings()
+            self._introduction = None
+            self._say(f"Okay, {name}. I've let go of what I heard.")
+            return True
+        pcm = self._take_line_pcm()
+        try:
+            from .agora_enrollment import extract_audio_features
+            features = extract_audio_features(pcm)
+        except Exception:
+            self._say(f"I didn't catch that. {name}, say your name again?")
+            return True
+        if not session.add_sample(pcm, features):
+            self._say(f"That sounded like someone else. {name}, say your name again?")
+            return True
+        if not session.complete:
+            self._say(f"That's {len(session.samples)}. Again, please.")
+            return True
+        return self._finish_introduction(session)
+
+    def _finish_introduction(self, session) -> bool:
+        name = session.name
+        self._introduction = None
+        try:
+            self.name_store.add_consented_other_speaker(name, list(session.samples))
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Could not keep {name}'s voice: {e}")
+            session.clear_recordings()
+            self._say(f"Sorry, {name}, I couldn't keep that.")
+            return True
+        session.clear_recordings()      # only the features are kept
+        profiles = getattr(self.ai, "voice_profiles", None) if self.ai else None
+        if profiles is not None:
+            try:
+                profiles.identify_voice(name)
+            except Exception:
+                pass
+        self._screen_call("on_voice", {"speaker": name, "status": "provisional",
+                                       "became_recognized": True})
+        self._say(f"Got it, {name}. I'll know your voice now.")
+        return True
+
+    def _forget_voice(self, request, heard: bool) -> bool:
+        """"forget my voice" from that person, or "forget Jo's voice"."""
+        store = getattr(self, "name_store", None)
+        if store is None:
+            return False
+        kind, name = request
+        speaker = self._speaker_of_line(heard)
+        if kind == "self":
+            if speaker in (None, "owner", "unknown"):
+                return False
+            label = speaker
+        else:
+            # The owner, or that person, may ask.
+            label = store.speaker_label(name)
+            if speaker not in (None, "owner") and speaker != label:
+                return False
+            if label is None:
+                self._say(f"I don't know {name}'s voice.")
+                return True
+        self._held_pcm = None
+        if not store.forget_speaker(label):
+            return False
+        ledger = getattr(self.ai, "competency", None) if self.ai else None
+        if ledger is not None:
+            try:
+                audio = ledger["audio"]
+                audio.counts.pop(f"voice:{label}", None)
+                audio.stable.discard(f"voice:{label}")
+            except Exception:
+                pass
+        profiles = getattr(self.ai, "voice_profiles", None) if self.ai else None
+        if profiles is not None:
+            getattr(profiles, "profiles", {}).pop(label, None)
+        logger.info(f"[RUNTIME] Forgot {label}'s voice")
+        self._say(f"Okay, {label}. I've forgotten your voice." if kind == "self"
+                  else f"Okay. I've forgotten {label}'s voice.")
+        return True
 
     # ---- NAMING WHAT IT SEES ----
 
@@ -1769,6 +2018,12 @@ class OfflineAIRuntime:
         # An answer to "What is this?" counts even if Agora went quiet after
         # asking, and before wake words ("okay, it's a mug" is an answer).
         if self._answer_naming(text):
+            return
+
+        # Someone being introduced, their answer, or a request to forget a
+        # voice. Comes before wake words: "okay" can be a yes.
+        self._held_pcm = None
+        if self._handle_introduction(text, heard):
             return
 
         if self._check_control_phrases(normalized):

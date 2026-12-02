@@ -357,21 +357,77 @@ class NameLearningStore:
                 record["status"]="validated"
                 became=True
             status=record.get("status","provisional")
-        elif "owner" in speakers and len(speakers)==1:
+        elif "owner" in speakers and self._nearest_speaker(vector)==("owner",True):
+            # Near the owner and nearer than anyone else: names said at
+            # birth sound unlike chat, so the reference drifts slowly
+            # toward the conversational voice.
             owner=speakers["owner"]["embedding"]
-            distance=math.sqrt(sum((a-b)**2 for a,b in zip(vector,owner))/len(vector))
-            if distance<=.20:
-                # Near the owner: names said at birth sound unlike chat, so
-                # the reference drifts slowly toward the conversational voice.
-                speakers["owner"]["embedding"]=[round(.95*a+.05*b,4)
-                                                 for a,b in zip(owner,vector)]
-                speakers["owner"]["near"]=speakers["owner"].get("near",0)+1
-                status="near"
+            speakers["owner"]["embedding"]=[round(.95*a+.05*b,4)
+                                             for a,b in zip(owner,vector)]
+            speakers["owner"]["near"]=speakers["owner"].get("near",0)+1
+            status="near"
         speakers_heard=self.data.setdefault("lines_heard",0)+1
         self.data["lines_heard"]=speakers_heard
         _write_atomic(self.path,self.data)
         return {"speaker":result,"status":status,"confidence":round(confidence,3),
                 "features":features,"became_recognized":became}
+
+    def _nearest_speaker(self, vector):
+        """(label, near) for the closest known voice; near is within .20 of it alone."""
+        distances=[]
+        for label, record in (self.data or {}).get("speakers",{}).items():
+            centroid=record.get("embedding") or []
+            if len(centroid)!=len(vector):
+                continue
+            distances.append((math.sqrt(sum((a-b)**2 for a,b in zip(vector,centroid))/len(vector)),label))
+        if not distances:
+            return (None,False)
+        distances.sort()
+        # Near only when no one else is near too: a voice between two
+        # people is not drawn toward either.
+        near=distances[0][0]<=.20 and (len(distances)==1 or distances[1][0]>.20)
+        return (distances[0][1],near)
+
+    def who_spoke(self, pcm, sample_rate=SAMPLE_RATE):
+        """Who said this line, without learning from it.
+
+        "owner" when the sound matches or is near the owner's voice,
+        another known label when it matches that person, "unknown" for
+        anyone else, None when there is no usable speech.
+        """
+        if self.data is None:
+            return None
+        try:
+            features=extract_audio_features(pcm,sample_rate)
+        except ValueError:
+            return None
+        centroids={k:v["embedding"] for k,v in self.data["speakers"].items()}
+        result,_=compare_speaker(features,centroids)
+        if result!="unknown":
+            return result
+        vector=[float(features[k]) for k in
+                ("spectral_brightness","voicing","contour","rhythm_variation")]
+        if self._nearest_speaker(vector)==("owner",True):
+            return "owner"
+        return "unknown"
+
+    def speaker_label(self, name):
+        """The stored label for a person's name, matched without case."""
+        if self.data is None or not name:
+            return None
+        for label in self.data["speakers"]:
+            if label!="owner" and label.lower()==str(name).lower():
+                return label
+        return None
+
+    def forget_speaker(self, label):
+        """Remove another person's voice features; the owner's stay."""
+        if self.data is None or not label or label=="owner":
+            return False
+        if self.data["speakers"].pop(label,None) is None:
+            return False
+        _write_atomic(self.path,self.data)
+        return True
 
     def add_consented_other_speaker(self, label, pcm_samples):
         """Explicit consenting enrollment; never learn unknown bystanders."""
