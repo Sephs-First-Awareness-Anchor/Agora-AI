@@ -127,6 +127,7 @@ class TestQuietRoomKeepsListening(unittest.TestCase):
         engine._consecutive_errors = 0
         engine._max_consecutive_errors = 5
         engine._last_error = None
+        engine._feed_session = False
         restarts = []
         engine._start_internal = lambda: restarts.append(1)
         original = ae.schedule_once

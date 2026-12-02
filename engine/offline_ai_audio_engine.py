@@ -607,6 +607,227 @@ class AndroidTTSEngine:
 # ANDROID SPEECH RECOGNITION
 # ============================================================================
 
+FEED_MIN_API = 33            # Android 13: the recognizer can take our own audio
+FEED_KEEP_SECONDS = 10.0     # sound kept for one utterance (memory only)
+FEED_LOUD_RMS = 0.03         # loud enough to be someone talking
+FEED_MISSES_BEFORE_FALLBACK = 3
+
+
+def pcm16_rms(data) -> float:
+    """Loudness (0..1) of a chunk of PCM16 bytes."""
+    count = len(data) // 2
+    if not count:
+        return 0.0
+    try:
+        import numpy as np
+        values = np.frombuffer(bytes(data[:count * 2]), dtype="<i2").astype("float64") / 32768.0
+        return float(np.sqrt(np.mean(values * values)))
+    except ImportError:
+        import struct
+        values = struct.unpack("<%dh" % count, bytes(data[:count * 2]))
+        return (sum(v * v for v in values) / count) ** 0.5 / 32768.0
+
+
+class SpeechAudioFeed:
+    """Agora records the microphone itself and passes the sound on.
+
+    The phone's recognizer normally holds the microphone and gives back
+    only words. From Android 13 it can listen to audio an app hands it
+    instead, so Agora records, gives the recognizer the same sound through
+    a pipe, and keeps the sound of what was just said (in memory, a few
+    seconds at most) to read the voice: pitch, tone and who is talking.
+
+    If the recognizer does not take the handed audio (it keeps missing
+    speech Agora clearly heard, or refuses to start), the feed switches
+    itself off and the recognizer uses the microphone as before.
+    """
+
+    def __init__(self, sample_rate: int = 16000):
+        self.sample_rate = sample_rate
+        self.failed = False
+        self._lock = threading.Lock()
+        self._running = False
+        self._thread = None
+        self._out = None
+        self._write_pfd = None
+        self._read_pfd = None
+        self._session = bytearray()
+        self._loud_seconds = 0.0
+        self._misses = 0
+        self._setup_errors = 0
+        self.sessions_with_results = 0
+
+    @staticmethod
+    def supported() -> bool:
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            return False
+        try:
+            from jnius import autoclass
+            return int(autoclass("android.os.Build$VERSION").SDK_INT) >= FEED_MIN_API
+        except Exception:
+            return False
+
+    @property
+    def usable(self) -> bool:
+        return not self.failed and self.supported()
+
+    # -- one recognizer session ------------------------------------------
+    def new_session(self):
+        """A fresh pipe for the next recognizer session; returns its read end."""
+        from jnius import autoclass
+        PFD = autoclass("android.os.ParcelFileDescriptor")
+        Stream = autoclass("android.os.ParcelFileDescriptor$AutoCloseOutputStream")
+        read_end, write_end = PFD.createPipe()
+        with self._lock:
+            self._close_session_locked()
+            self._read_pfd = read_end
+            self._write_pfd = write_end
+            self._out = Stream(write_end)
+            self._session = bytearray()
+            self._loud_seconds = 0.0
+        self._ensure_recording()
+        return read_end
+
+    def _close_session_locked(self):
+        out, self._out = self._out, None
+        if out is not None:
+            try:
+                out.close()
+            except Exception:
+                pass
+        self._write_pfd = None
+        read_end, self._read_pfd = self._read_pfd, None
+        if read_end is not None:
+            try:
+                read_end.close()
+            except Exception:
+                pass
+
+    def take_session(self) -> Optional[bytes]:
+        """The sound of the session just finished (then forgotten)."""
+        with self._lock:
+            data, self._session = bytes(self._session), bytearray()
+        return data or None
+
+    # -- deciding whether the recognizer takes our audio -------------------
+    def note_result(self):
+        self._misses = 0
+        self._setup_errors = 0
+        self.sessions_with_results += 1
+
+    def note_quiet(self) -> bool:
+        """The recognizer heard nobody. If Agora clearly heard talking, that
+        is a miss; after a few misses the feed switches off. Returns True
+        when it just switched off."""
+        if self._loud_seconds >= 0.6:
+            self._misses += 1
+        if self._misses >= FEED_MISSES_BEFORE_FALLBACK:
+            self.fail("the recognizer kept missing speech it was handed")
+            return True
+        return False
+
+    def note_error(self) -> bool:
+        """A non-quiet error before the feed ever worked."""
+        if self.sessions_with_results:
+            return False
+        self._setup_errors += 1
+        if self._setup_errors >= 2:
+            self.fail("the recognizer would not take handed audio")
+            return True
+        return False
+
+    def fail(self, why: str):
+        logger.warning(f"[SPEECH] Own-audio feed off ({why}); using the microphone directly")
+        self.failed = True
+        self.stop()
+
+    # -- recording -------------------------------------------------------
+    def _ensure_recording(self):
+        if self._running:
+            return
+        old = self._thread
+        if old is not None and old.is_alive():
+            # The last recording lets go of the microphone after one read.
+            old.join(timeout=0.6)
+            if old.is_alive():
+                return
+        self._running = True
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._running = False
+        with self._lock:
+            self._close_session_locked()
+
+    def _run(self):
+        recorder = None
+        try:
+            from jnius import autoclass
+            AudioRecord = autoclass("android.media.AudioRecord")
+            AudioFormat = autoclass("android.media.AudioFormat")
+            Source = autoclass("android.media.MediaRecorder$AudioSource")
+            ByteBuffer = autoclass("java.nio.ByteBuffer")
+            rate = self.sample_rate
+            minimum = AudioRecord.getMinBufferSize(
+                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            chunk = max(int(minimum), 3200)
+            chunk += chunk % 2
+            recorder = AudioRecord(Source.VOICE_RECOGNITION, rate,
+                                   AudioFormat.CHANNEL_IN_MONO,
+                                   AudioFormat.ENCODING_PCM_16BIT, chunk * 4)
+            if recorder.getState() != AudioRecord.STATE_INITIALIZED:
+                raise RuntimeError("microphone unavailable")
+            recorder.startRecording()
+            buffer = ByteBuffer.allocateDirect(chunk)
+            keep = int(FEED_KEEP_SECONDS * rate) * 2
+            while self._running:
+                buffer.clear()
+                amount = int(recorder.read(buffer, chunk, AudioRecord.READ_BLOCKING))
+                if amount <= 0:
+                    raise RuntimeError(f"microphone stopped ({amount})")
+                buffer.position(0)
+                data = bytearray(amount)
+                buffer.get(data, 0, amount)
+                loud = pcm16_rms(data) >= FEED_LOUD_RMS
+                with self._lock:
+                    out = self._out
+                    self._session.extend(data)
+                    if len(self._session) > keep:
+                        del self._session[:len(self._session) - keep]
+                    if loud:
+                        self._loud_seconds += amount / 2.0 / rate
+                if out is not None:
+                    try:
+                        out.write(data, 0, amount)
+                        out.flush()
+                    except Exception:
+                        # The recognizer finished with this session's pipe.
+                        with self._lock:
+                            if self._out is out:
+                                self._out = None
+        except Exception as e:
+            logger.warning(f"[SPEECH] Own-audio recording stopped: {e}")
+            if not self.sessions_with_results:
+                self.failed = True
+        finally:
+            self._running = False
+            if recorder is not None:
+                try:
+                    recorder.stop()
+                except Exception:
+                    pass
+                try:
+                    recorder.release()
+                except Exception:
+                    pass
+            try:
+                from jnius import detach
+                detach()
+            except Exception:
+                pass
+
+
 class AndroidSpeechEngine:
     """
     Native Android Speech Recognition.
@@ -635,6 +856,12 @@ class AndroidSpeechEngine:
         self._continuous = False
         self._should_listen = False
         self._is_starting = False
+
+        # Agora's own recording handed to the recognizer (Android 13+), so
+        # the sound of what was said can be read for the voice.
+        self.feed = SpeechAudioFeed()
+        self._feed_session = False
+        self.last_utterance_pcm = None
         
         # Error tracking
         self._consecutive_errors = 0
@@ -764,6 +991,13 @@ class AndroidSpeechEngine:
         elif error_code == 3:
             self._last_error = "The microphone is in use by another app"
         
+        if self._feed_session:
+            if error_code in QUIET_ERRORS:
+                self.feed.note_quiet()
+            elif error_code not in (3, 9):
+                self.feed.note_error()
+            self.feed.take_session()
+
         if self.on_error:
             schedule_once(lambda dt: self.on_error(error_code), 0)
         
@@ -791,9 +1025,14 @@ class AndroidSpeechEngine:
                 text = matches.get(0)
                 logger.info(f"[SPEECH] Result: {text}")
                 prosody = self.meter.finish(text)
+                pcm = None
+                if self._feed_session:
+                    self.feed.note_result()
+                    pcm = self.feed.take_session()
                 
                 if self.on_result:
-                    schedule_once(lambda dt, t=text, p=prosody: self._deliver_result(t, p), 0)
+                    schedule_once(lambda dt, t=text, p=prosody, a=pcm:
+                                  self._deliver_result(t, p, a), 0)
             
             # Restart if continuous
             if self._continuous and self._should_listen:
@@ -802,9 +1041,10 @@ class AndroidSpeechEngine:
         except Exception as e:
             logger.error(f"[SPEECH] Results error: {e}")
     
-    def _deliver_result(self, text, prosody):
+    def _deliver_result(self, text, prosody, pcm=None):
         """Hand a result on with the loudness and pace it was said with."""
         self.last_prosody = prosody
+        self.last_utterance_pcm = pcm
         if self.on_result:
             self.on_result(text)
 
@@ -864,6 +1104,25 @@ class AndroidSpeechEngine:
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
                     2000
                 )
+
+                # Android 13+: hand the recognizer Agora's own recording,
+                # so the sound of what is said can be read for the voice.
+                self._feed_session = False
+                if self.feed.usable:
+                    try:
+                        AudioFormat = autoclass("android.media.AudioFormat")
+                        source = self.feed.new_session()
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING,
+                                        AudioFormat.ENCODING_PCM_16BIT)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,
+                                        self.feed.sample_rate)
+                        self._feed_session = True
+                    except Exception as e:
+                        self.feed.fail(f"could not hand audio: {e}")
+                elif self.feed.failed:
+                    self.feed.stop()
                 
                 self._recognizer.startListening(intent)
                 self._state = AudioEngineState.LISTENING
@@ -936,6 +1195,9 @@ class AndroidSpeechEngine:
         self._should_listen = False
         self._continuous = False
         self._start_when_ready = False
+        # Let go of the microphone while Agora talks or listens to the room.
+        self.feed.stop()
+        self._feed_session = False
         
         if self._recognizer:
             @run_on_ui_thread
@@ -1035,6 +1297,11 @@ class AudioEngine:
     def choose_voice(self, timbre: float):
         """Speak with the phone voice this companion's birth timbre selects."""
         self.tts.choose_voice(timbre)
+
+    def take_utterance_pcm(self) -> Optional[bytes]:
+        """The sound of the line just heard (Android 13+), then forgotten."""
+        pcm, self.recognizer.last_utterance_pcm = self.recognizer.last_utterance_pcm, None
+        return pcm
 
     def warm_up(self):
         """Start creating both Android engines ahead of first use."""
@@ -1268,6 +1535,9 @@ class MockAudioEngine:
 
     def listen_to_room(self, seconds, on_done, sample_rate: int = 16000) -> bool:
         return False
+
+    def take_utterance_pcm(self):
+        return None
     
     @property
     def is_ready(self) -> bool:

@@ -532,6 +532,9 @@ class CompanionScreen(Screen):
     def on_sound(self, sound):
         self._face("on_sound", sound)
 
+    def on_voice(self, voice):
+        self._face("on_voice", voice)
+
     def on_snapshot_question(self, info):
         """Show the picture Agora is asking about; the question follows as speech."""
         snapshot = (info or {}).get("snapshot")

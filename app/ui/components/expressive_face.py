@@ -809,6 +809,19 @@ class ExpressiveFace(Widget):
             else:
                 self.express("head_tilt")
 
+    def on_voice(self, voice):
+        """Who is talking: a voice it has come to know, or one it does not."""
+        voice = voice or {}
+        if self.is_speaking:
+            return
+        if voice.get("became_recognized"):
+            self.wake()
+            self.express("big_grin")
+        elif voice.get("speaker") == "unknown" and voice.get("status") == "unknown" \
+                and self._can_react(gap=6.0):
+            self.express("head_tilt" if self.personality.get("curiosity", 0.5) >= 0.5
+                         else "raised_brow")
+
     def on_intent(self, intent):
         """React to what kind of thing the owner said."""
         reactions = {

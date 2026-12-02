@@ -769,6 +769,10 @@ class OfflineAIRuntime:
                     self._consolidate_sound(update)
                     total_processed += 1
                     continue
+                if update.get("action") == "voice":
+                    self._consolidate_voice(update)
+                    total_processed += 1
+                    continue
                 if hasattr(self.ai, 'audio') and self.ai.audio:
                     self.ai.audio.record_audio_interaction(
                         audio_features=update.get("features", {}),
@@ -1235,9 +1239,11 @@ class OfflineAIRuntime:
         if self.state == AIRuntimeState.SPEAKING:
             self._handle_interruption()
         
-        # Android SpeechRecognizer supplies a transcript and loudness, NOT raw
-        # PCM. Never fabricate pitch, phonemes, or a speaker fingerprint from
-        # a text hash or the current time; what is measured is passed on.
+        # The recognizer supplies a transcript and loudness. On Android 13+
+        # Agora also keeps the sound of the line (its own recording, handed to
+        # the recognizer), read in _hear_voice. Never fabricate pitch,
+        # phonemes, or a speaker fingerprint from a text hash or the time;
+        # only what is measured is passed on.
         self._process_text_input(text, heard=True)
 
     def _extract_phonetic_signature(self, text: str):
@@ -1544,6 +1550,95 @@ class OfflineAIRuntime:
                 known += 1
         return known
 
+    # ---- KNOWING VOICES ----
+
+    def _hear_voice(self) -> Optional[dict]:
+        """Read who said the line just heard, from its sound (Android 13+).
+
+        The owner's voice is learned by recurrence (see
+        NameLearningStore.observe_speaker_pcm); the sound itself is
+        dropped after reading.
+        """
+        take = getattr(self.audio, "take_utterance_pcm", None)
+        pcm = take() if callable(take) else None
+        if not pcm:
+            return None
+        store = getattr(self, "name_store", None)
+        ledger = getattr(self.ai, "competency", None) if self.ai else None
+        threshold = ledger["audio"].threshold if ledger is not None else 5
+        heard = None
+        if store is not None:
+            try:
+                heard = store.observe_speaker_pcm(pcm, threshold=threshold)
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Could not read the voice: {e}")
+        if heard is None:
+            try:
+                from .agora_enrollment import extract_audio_features
+                heard = {"speaker": "unknown", "status": "unknown", "confidence": 0.0,
+                         "features": extract_audio_features(pcm), "became_recognized": False}
+            except Exception:
+                return None
+        features = heard.get("features") or {}
+        voice = {
+            "speaker": heard.get("speaker", "unknown"),
+            "status": heard.get("status", "unknown"),
+            "confidence": heard.get("confidence", 0.0),
+            "became_recognized": bool(heard.get("became_recognized")),
+            "pitch": self._relative_pitch(features.get("pitch_hz")),
+            "acoustic": {k: features[k] for k in
+                         ("spectral_brightness", "stress_position", "rhythm_variation",
+                          "voicing", "contour", "pitch_hz") if k in features},
+        }
+        self._learn_from_voice(voice)
+        return voice
+
+    def _relative_pitch(self, hz) -> Optional[float]:
+        """Pitch against how this voice usually sounds (0.5 = as usual)."""
+        try:
+            hz = float(hz or 0.0)
+        except (TypeError, ValueError):
+            return None
+        if hz <= 0:
+            return None
+        usual = getattr(self, "_usual_pitch", None) or hz
+        self._usual_pitch = 0.9 * usual + 0.1 * hz
+        return round(max(0.0, min(1.0, 0.5 + (hz - usual) / (usual * 0.6))), 3)
+
+    def _learn_from_voice(self, voice: dict):
+        """React to who is talking now; count the voice at consolidation."""
+        speaker = voice.get("speaker", "unknown")
+        logger.info(f"[RUNTIME] Voice: {speaker} ({voice.get('status')}, "
+                    f"{voice.get('confidence')})")
+        self.queue_evolution("audio", {"action": "voice", "speaker": speaker,
+                                       "status": voice.get("status")})
+        affect = getattr(self.ai, "affect", None) if self.ai else None
+        if affect is not None:
+            try:
+                if speaker == "owner" and voice.get("status") == "validated":
+                    affect.valence = min(1.0, affect.valence + 0.02)
+                elif speaker == "unknown" and voice.get("status") == "unknown":
+                    affect.arousal = min(1.0, affect.arousal + 0.05)
+            except Exception:
+                pass
+        if speaker != "unknown":
+            profiles = getattr(self.ai, "voice_profiles", None) if self.ai else None
+            if profiles is not None:
+                try:
+                    profiles.identify_voice(speaker)
+                except Exception as e:
+                    logger.debug(f"[RUNTIME] Voice profile count failed: {e}")
+        self._screen_call("on_voice", {k: voice.get(k) for k in
+                                       ("speaker", "status", "became_recognized")})
+
+    def _consolidate_voice(self, update: dict) -> bool:
+        """A known voice heard again is counted in the audio competency."""
+        ledger = getattr(self.ai, "competency", None)
+        speaker = update.get("speaker")
+        if ledger is None or not speaker or speaker == "unknown":
+            return False
+        return ledger.observe("audio", f"voice:{speaker}")
+
     # ---- NAMING WHAT IT SEES ----
 
     def _namer(self):
@@ -1793,14 +1888,19 @@ class OfflineAIRuntime:
                     self.audio.last_prosody = None
                 except Exception:
                     pass
+            voice = self._hear_voice() if heard else None
             extra = {"visual_context": self._visual_context()}
-            if prosody:
+            if prosody or voice:
+                prosody = prosody or {}
+                pitch = voice.get("pitch") if voice else None
                 extra["audio_metadata"] = {
-                    "pitch": 0.5,  # not measured: neutral, no effect
+                    # Measured from the sound when Agora has it, else neutral.
+                    "pitch": pitch if pitch is not None else 0.5,
                     "tempo": prosody.get("tempo", 0.5),
                     "volume": prosody.get("volume", 0.5),
                 }
-                self._screen_call("on_heard", dict(prosody))
+                if prosody:
+                    self._screen_call("on_heard", dict(prosody))
             analysis = self._call_process_input(text, extra)
             
             if analysis.get("ignored"):
@@ -1812,7 +1912,7 @@ class OfflineAIRuntime:
             if intent:
                 self._screen_call("on_intent", intent)
             if heard:
-                self._learn_heard_line(text, intent, prosody)
+                self._learn_heard_line(text, intent, prosody, voice)
             
             self._generate_response(analysis)
         except Exception as e:
@@ -1837,11 +1937,13 @@ class OfflineAIRuntime:
             kwargs = {k: v for k, v in extra.items() if v is not None and k in self._input_params}
         return self.ai.process_input(text, **kwargs)
 
-    def _learn_heard_line(self, text: str, intent: Optional[str], prosody: Optional[dict]):
+    def _learn_heard_line(self, text: str, intent: Optional[str], prosody: Optional[dict],
+                          voice: Optional[dict] = None):
         """Queue a heard line for phonetic learning.
 
-        The shape comes from the words heard (the recognizer gives no
-        sound), plus the loudness and pace that were really measured.
+        The shape comes from the words heard, plus the loudness and pace
+        that were really measured, and (Android 13+) how the line actually
+        sounded: brightness, voicing, stress, rhythm, pitch contour.
         """
         signature = utterance_signature(text)
         if not signature or not intent:
@@ -1850,6 +1952,19 @@ class OfflineAIRuntime:
         if prosody:
             features["prosody"] = {k: prosody[k] for k in ("volume", "tempo", "emphasis")
                                    if k in prosody}
+        if voice and voice.get("acoustic"):
+            acoustic = dict(voice["acoustic"])
+            features["acoustic"] = acoustic
+            features["source"] = "heard_sound"
+            # How the line sounded joins the sound concepts, bound to its words
+            # (centred so similar-sounding lines cluster and others do not).
+            pitch = float(acoustic.get("pitch_hz") or 0.0)
+            features["acoustic_vector"] = [
+                round(float(acoustic.get(k, 0.5)) - 0.5, 4) for k in
+                ("spectral_brightness", "stress_position", "rhythm_variation",
+                 "voicing", "contour")
+            ] + [round(max(0.0, min(1.0, (pitch - 75.0) / 325.0)) - 0.5, 4) if pitch else 0.0]
+            features["category"] = "speech_like"
         self.queue_evolution("audio", {
             "features": features,
             "text": text,

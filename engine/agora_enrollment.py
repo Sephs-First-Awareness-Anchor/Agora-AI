@@ -91,6 +91,8 @@ def extract_audio_features(pcm: bytes, sample_rate: int = SAMPLE_RATE):
         "voicing":round(float(np.mean(np.asarray(voiced)[mask])),4),
         "contour":round(contour,4),
         "rms":round(rms,5),
+        # Median voice pitch where a voiced period was found (0 if none).
+        "pitch_hz":round(float(statistics.median(pitches)),1) if pitches else 0.0,
     }
 
 
@@ -316,6 +318,60 @@ class NameLearningStore:
         if status!="validated":
             return ("provisional_"+result,confidence)
         return ("recognized_"+result,confidence)
+
+    def observe_speaker_pcm(self, pcm, sample_rate=SAMPLE_RATE, threshold=5):
+        """Hear one line said in conversation and learn the owner's voice by recurrence.
+
+        The owner's reference starts from the six name recordings made at
+        birth. Each line that matches it counts as one hearing and draws the
+        reference a little toward how the owner sounds in conversation; at
+        the threshold (the same rule words are learned by) the owner's
+        voice is recognized rather than provisional. A line that is close
+        but not certain only nudges the reference. Other voices are not
+        learned here: they become known only through
+        add_consented_other_speaker.
+
+        Returns None when the sound holds no usable speech, else a dict with
+        speaker ("owner", another enrolled label, or "unknown"), status,
+        confidence, the measured features and whether recognition was just
+        established.
+        """
+        if self.data is None:
+            return None
+        try:
+            features=extract_audio_features(pcm,sample_rate)
+        except ValueError:
+            return None
+        speakers=self.data["speakers"]
+        centroids={k:v["embedding"] for k,v in speakers.items()}
+        result, confidence=compare_speaker(features,centroids)
+        vector=[float(features[k]) for k in
+                ("spectral_brightness","voicing","contour","rhythm_variation")]
+        became=False
+        status="unknown"
+        if result!="unknown":
+            record=speakers[result]
+            record["embedding"]=[round(.9*a+.1*b,4) for a,b in zip(record["embedding"],vector)]
+            record["matches"]=record.get("matches",0)+1
+            if record.get("status")!="validated" and record["matches"]>=threshold:
+                record["status"]="validated"
+                became=True
+            status=record.get("status","provisional")
+        elif "owner" in speakers and len(speakers)==1:
+            owner=speakers["owner"]["embedding"]
+            distance=math.sqrt(sum((a-b)**2 for a,b in zip(vector,owner))/len(vector))
+            if distance<=.20:
+                # Near the owner: names said at birth sound unlike chat, so
+                # the reference drifts slowly toward the conversational voice.
+                speakers["owner"]["embedding"]=[round(.95*a+.05*b,4)
+                                                 for a,b in zip(owner,vector)]
+                speakers["owner"]["near"]=speakers["owner"].get("near",0)+1
+                status="near"
+        speakers_heard=self.data.setdefault("lines_heard",0)+1
+        self.data["lines_heard"]=speakers_heard
+        _write_atomic(self.path,self.data)
+        return {"speaker":result,"status":status,"confidence":round(confidence,3),
+                "features":features,"became_recognized":became}
 
     def add_consented_other_speaker(self, label, pcm_samples):
         """Explicit consenting enrollment; never learn unknown bystanders."""
