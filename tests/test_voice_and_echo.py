@@ -14,6 +14,9 @@ phone voice. Covered here:
   was stopped for speech, and stopping for speech discards half-heard words
 - recognized lines during, just after, or repeating Agora's speech are dropped
 - the genome's pitch and rate and the mood reach the phone voice, in range
+Then Sir chose that each Agora is given its own voice at birth: pitch,
+pace and one of the phone's offline voices, derived from the immutable
+birth record so it never changes (and older companions get theirs too).
 """
 
 import tempfile
@@ -25,9 +28,10 @@ from unittest import mock
 
 import engine.offline_ai_audio_engine as audio_mod
 from engine.agora_enrollment import NameLearningStore
+from engine.agora_birth import select_birth
 from engine.agora_voice import (
-    EchoGuard, apply_pronunciations, find_pronunciation_lesson, is_echo,
-    sound_code, voice_settings)
+    EchoGuard, apply_pronunciations, birth_voice, find_pronunciation_lesson,
+    is_echo, pick_installed_voice, sound_code, voice_settings)
 from engine.offline_ai_audio_engine import AndroidSpeechEngine, AudioEngine, AudioEngineState
 from engine.offline_ai_runtime import AIRuntimeState, OfflineAIRuntime
 
@@ -205,6 +209,97 @@ class TestRuntimeVoiceWiring(unittest.TestCase):
         text, params = runtime.audio.spoken[-1]
         self.assertEqual(text, "Lovely to see you")
         self.assertLess(params.to_android_pitch(), 0.9)
+
+
+def _born(name, mode="introvert", color="blue"):
+    pron = {"count": 3, "source": "pcm", "stress_position": .4, "confidence": .9,
+            "spectral_brightness": .3, "rhythm_variation": .4, "voicing": .6, "contour": .5}
+    return select_birth(name, mode, color, "1990-05-04", ai_pronunciation=pron,
+                        user_enrollment_complete=True).to_dict()
+
+
+class TestBirthVoice(unittest.TestCase):
+    def test_new_births_carry_a_voice_in_range(self):
+        voice = _born("Poedex")["voice"]
+        self.assertEqual(set(voice), {"version", "pitch", "rate", "timbre"})
+        self.assertTrue(0.12 <= voice["pitch"] <= 0.88)
+        self.assertTrue(0.2 <= voice["rate"] <= 0.8)
+        self.assertTrue(0.0 <= voice["timbre"] <= 1.0)
+
+    def test_voice_never_changes_and_older_records_get_the_same_one(self):
+        record = _born("Poedex")
+        self.assertEqual(_born("Poedex")["voice"], record["voice"])
+        legacy = dict(record)
+        legacy.pop("voice")
+        legacy["committed_at"] = "2026-11-30T12:00:00+00:00"
+        self.assertEqual(birth_voice(legacy), record["voice"])
+        self.assertEqual(birth_voice(record), record["voice"])
+
+    def test_companions_sound_different(self):
+        voices = {tuple(sorted(_born(n)["voice"].items())) for n in
+                  ("Poedex", "Mira", "Bolt", "Juniper", "Kato", "Lumen")}
+        self.assertGreaterEqual(len(voices), 5)
+
+    def test_companion_without_a_birth_record_still_has_a_stable_voice(self):
+        self.assertEqual(birth_voice(None, "Poedex"), birth_voice(None, "poedex "))
+        self.assertNotEqual(birth_voice(None, "Poedex"), birth_voice(None, "Mira"))
+
+    def test_picks_only_installed_offline_voices_for_the_language(self):
+        voices = [
+            {"name": "en-us-x-b", "language": "en", "country": "US"},
+            {"name": "en-us-x-a", "language": "en", "country": "US"},
+            {"name": "en-us-x-net", "language": "en", "country": "US", "network": True},
+            {"name": "en-us-x-missing", "language": "en", "country": "US", "installed": False},
+            {"name": "en-gb-x-a", "language": "en", "country": "GB"},
+            {"name": "fr-fr-x-a", "language": "fr", "country": "FR"},
+        ]
+        self.assertEqual(pick_installed_voice(voices, 0.0), "en-us-x-a")
+        self.assertEqual(pick_installed_voice(voices, 0.99), "en-us-x-b")
+        self.assertEqual(pick_installed_voice(voices, 0.5, "en-GB"), "en-gb-x-a")
+        self.assertIsNone(pick_installed_voice(voices[2:4], 0.5))
+
+    def test_birth_voice_sets_where_the_voice_sits(self):
+        low = voice_settings(None, birth={"pitch": 0.15, "rate": 0.3})
+        high = voice_settings(None, birth={"pitch": 0.85, "rate": 0.7})
+        self.assertLess(low[0], 0.9)
+        self.assertGreater(high[0], 1.1)
+        self.assertLess(low[1], high[1])
+        # Learned genome values move it from there.
+        self.assertGreater(voice_settings({"pitch": .7}, birth={"pitch": .5})[0],
+                           voice_settings({"pitch": .5}, birth={"pitch": .5})[0])
+
+    def test_runtime_uses_its_birth_voice(self):
+        runtime = _runtime()
+        chosen = []
+        runtime.audio.choose_voice = chosen.append
+        runtime.set_birth_voice({"pitch": 0.85, "rate": 0.5, "timbre": 0.42})
+        self.assertEqual(chosen, [0.42])
+        runtime._speak_text("hello there")
+        self.assertGreater(runtime.audio.spoken[-1][1].to_android_pitch(), 1.1)
+
+    def test_phone_engine_switches_to_the_chosen_voice(self):
+        with mock.patch.object(audio_mod, "IS_ANDROID", True), \
+             mock.patch.object(audio_mod, "JNIUS_AVAILABLE", True):
+            tts = audio_mod.AndroidTTSEngine()
+
+        class Voice:
+            def __init__(self, name, network=False):
+                self.name, self.network = name, network
+            def getName(self): return self.name
+            def getLocale(self):
+                return types.SimpleNamespace(getLanguage=lambda: "en", getCountry=lambda: "US")
+            def getFeatures(self): return None
+            def isNetworkConnectionRequired(self): return self.network
+
+        voices = [Voice("en-us-x-c"), Voice("en-us-x-a"), Voice("en-us-x-net", True)]
+        picked = []
+        tts._tts = types.SimpleNamespace(
+            getVoices=lambda: types.SimpleNamespace(toArray=lambda: voices),
+            setVoice=lambda v: picked.append(v.getName()) or 0)
+        tts._state = AudioEngineState.READY
+        tts.choose_voice(0.9)
+        self.assertEqual(picked, ["en-us-x-c"])
+        self.assertEqual(tts.voice_name, "en-us-x-c")
 
 
 if __name__ == "__main__":

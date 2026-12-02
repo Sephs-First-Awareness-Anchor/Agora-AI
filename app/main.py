@@ -669,6 +669,14 @@ class KOCompanionApp(App):
                     except Exception as exc:
                         logger.warning(f"[APP] Name pronunciation store unavailable: {exc}")
 
+                    # Its own voice, fixed at birth.
+                    try:
+                        from engine.agora_voice import birth_voice
+                        self.ai_runtime.set_birth_voice(
+                            birth_voice(self.birth_record, fallback_key=self.ai_name or ""))
+                    except Exception as exc:
+                        logger.warning(f"[APP] Birth voice unavailable: {exc}")
+
                     # Connect screen to AI and Runtime
                     self.companion_screen.connect_ai(self.ai_instance, self.ai_runtime)
 

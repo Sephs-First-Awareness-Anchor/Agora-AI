@@ -7,7 +7,7 @@ of the human who owns the companion.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field, replace
 from datetime import date, datetime, timezone
 from itertools import combinations
 from pathlib import Path
@@ -270,6 +270,8 @@ class BirthDecision:
     normalized_traits: Dict[str, float]
     agreement_bonus: Dict[str, float]
     committed_at: str = ""
+    # The companion's own voice, fixed at birth (see agora_voice.birth_voice).
+    voice: Dict[str, object] = field(default_factory=dict)
 
     def to_dict(self):
         value = asdict(self)
@@ -324,10 +326,14 @@ def select_birth(ai_name: str, mode: str, color: str = "", dob: str = "",
              "acoustic_source":bool(ai_pronunciation and ai_pronunciation.get("source")=="pcm"),
              "pronunciation_confidence":round(float((ai_pronunciation or {}).get("confidence",0.)),3),
              "missing_sources":[s for s in SOURCE_WEIGHTS if s not in votes]}
-    return BirthDecision(SELECTOR_VERSION, WEIGHT_SET_VERSION,mode,a.value,b.value,
-                         persona_key,quality,tuple(votes.keys()),
-                         {k:round(v,5) for k,v in traits.items()},
-                         {k:round(v,5) for k,v in bonus.items()})
+    decision=BirthDecision(SELECTOR_VERSION, WEIGHT_SET_VERSION,mode,a.value,b.value,
+                           persona_key,quality,tuple(votes.keys()),
+                           {k:round(v,5) for k,v in traits.items()},
+                           {k:round(v,5) for k,v in bonus.items()})
+    # Its voice comes from the same immutable choices, so a record written
+    # before voices existed derives exactly the same one.
+    from .agora_voice import birth_voice
+    return replace(decision, voice=birth_voice(decision.to_dict()))
 
 
 class BirthStore:

@@ -16,7 +16,7 @@ Components:
 import logging
 
 from .agora_scheduling import schedule_once as _shared_schedule_once
-from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard
+from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard, pick_installed_voice
 import threading
 import time
 from typing import Callable, Optional
@@ -171,6 +171,9 @@ class AndroidTTSEngine:
         # and is spoken as soon as Android reports the engine ready.
         self._pending = None
         self._watch_token = 0
+        # The companion's birth timbre picks one of the phone's voices.
+        self._voice_timbre: Optional[float] = None
+        self.voice_name: Optional[str] = None
         
         # Metrics
         self._utterance_count = 0
@@ -246,6 +249,9 @@ class AndroidTTSEngine:
             
             if result < 0:
                 logger.warning(f"[TTS] Language '{self.language}' may not be fully supported")
+
+            # The companion's own voice, chosen at birth.
+            self._apply_voice()
             
             # Set default parameters
             self._tts.setSpeechRate(0.9)  # Slightly slower for clarity
@@ -265,6 +271,53 @@ class AndroidTTSEngine:
             logger.error(f"[TTS] Post-init config failed: {e}")
             self._state = AudioEngineState.ERROR
     
+    def choose_voice(self, timbre: float):
+        """Use the phone voice that this companion's birth timbre selects."""
+        self._voice_timbre = timbre
+        if self._state == AudioEngineState.READY and self._tts is not None:
+            self._apply_voice()
+
+    def _installed_voices(self):
+        """The phone's TTS voices as plain dicts (name, language, country, ...)."""
+        voices = []
+        java_set = self._tts.getVoices()
+        if java_set is None:
+            return voices
+        for voice in java_set.toArray():
+            try:
+                locale = voice.getLocale()
+                features = voice.getFeatures()
+                not_installed = bool(features is not None and features.contains("notInstalled"))
+                voices.append({
+                    "name": voice.getName(),
+                    "language": locale.getLanguage() if locale else "",
+                    "country": locale.getCountry() if locale else "",
+                    "network": bool(voice.isNetworkConnectionRequired()),
+                    "installed": not not_installed,
+                    "java": voice,
+                })
+            except Exception as exc:
+                logger.debug(f"[TTS] Skipped a voice: {exc}")
+        return voices
+
+    def _apply_voice(self):
+        if self._voice_timbre is None or self._tts is None:
+            return
+        try:
+            voices = self._installed_voices()
+            name = pick_installed_voice(voices, self._voice_timbre, self.language)
+            if not name:
+                logger.info("[TTS] No offline voice to choose from; using the default voice")
+                return
+            chosen = next(v["java"] for v in voices if v["name"] == name)
+            if self._tts.setVoice(chosen) == 0:
+                self.voice_name = name
+                logger.info(f"[TTS] Birth voice: {name} (of {len(voices)} voices)")
+            else:
+                logger.warning(f"[TTS] Could not switch to voice {name}")
+        except Exception as e:
+            logger.warning(f"[TTS] Voice choice failed, using the default voice: {e}")
+
     def _on_init_error(self, error: str):
         """Handle initialization error - may be called from Java thread"""
         try:
@@ -951,6 +1004,10 @@ class AudioEngine:
     def speak_problem(self) -> Optional[str]:
         return self.tts.last_error
 
+    def choose_voice(self, timbre: float):
+        """Speak with the phone voice this companion's birth timbre selects."""
+        self.tts.choose_voice(timbre)
+
     def warm_up(self):
         """Start creating both Android engines ahead of first use."""
         _ = self.tts.available
@@ -1126,6 +1183,10 @@ class MockAudioEngine:
     can_listen = True
     listen_problem = None
     speak_problem = None
+
+    def choose_voice(self, timbre: float):
+        self.voice_timbre = timbre
+        logger.info(f"[AUDIO_ENGINE] MOCK: Birth voice timbre {timbre}")
 
     def warm_up(self):
         pass

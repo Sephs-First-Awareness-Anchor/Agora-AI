@@ -414,6 +414,8 @@ class OfflineAIRuntime:
         self.name_store = None
         self._session_pronunciations = {}
         self._pending_voice = None
+        # The companion's own voice, fixed at birth (set by the app).
+        self.birth_voice = None
         
         # State tracking
         self.listening_enabled = False
@@ -1315,6 +1317,15 @@ class OfflineAIRuntime:
                 pass
         return apply_pronunciations(text, names)
 
+    def set_birth_voice(self, profile) -> None:
+        """Speak with the voice this companion was born with."""
+        self.birth_voice = dict(profile) if profile else None
+        if self.birth_voice and hasattr(self.audio, "choose_voice"):
+            try:
+                self.audio.choose_voice(float(self.birth_voice.get("timbre", 0.0)))
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Could not choose the birth voice: {e}")
+
     def _voice_params(self, modulation=None) -> VoiceParams:
         """Phone voice settings from the voice genome and the current mood."""
         affect = getattr(self.ai, "affect", None) if self.ai else None
@@ -1326,7 +1337,8 @@ class OfflineAIRuntime:
             except Exception:
                 modulation = None
         try:
-            pitch, rate = voice_settings(modulation, valence, arousal)
+            pitch, rate = voice_settings(modulation, valence, arousal,
+                                         birth=getattr(self, "birth_voice", None))
         except Exception:
             pitch, rate = 1.0, 0.92
         return VoiceParams(pitch=pitch, rate=rate)

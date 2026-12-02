@@ -17,13 +17,19 @@ phone's text-to-speech actually says:
 - Echo guard. Agora's speaker can reach its own microphone. A recognized
   line that arrives while Agora is talking, just after, or that repeats
   what Agora just said is its own voice, not the owner's.
-- Voice settings. The AI's voice genome (0..1 pitch and rate) and its
-  current mood shape the phone voice within a natural range.
+- Voice settings. Each Agora is given its own voice at birth: a pitch,
+  a pace and a "timbre" that picks one of the phone's installed offline
+  voices. It is derived only from the immutable birth record, so it never
+  changes, and companions born before this existed get theirs the same
+  way. The voice genome (learned 0..1 pitch and rate) and the current
+  mood then move it a little, within a natural range.
 """
 
+import hashlib
+import json
 import re
 import time
-from typing import Mapping, Optional, Tuple
+from typing import Iterable, Mapping, Optional, Sequence, Tuple
 
 # ---------------------------------------------------------------------------
 # Name pronunciation
@@ -186,23 +192,98 @@ class EchoGuard:
 # Voice settings
 # ---------------------------------------------------------------------------
 
-def voice_settings(modulation: Optional[Mapping] = None, valence: float = 0.0,
-                   arousal: float = 0.4) -> Tuple[float, float]:
-    """Android pitch and rate multipliers from the voice genome and mood.
+VOICE_VERSION = "birth-voice-v1"
+_BIRTH_FIELDS = ("selector_version", "mode", "primary", "secondary", "persona_key",
+                 "normalized_traits")
 
-    Genome values are 0..1 with 0.5 as neutral. The result stays in a
-    natural range: pitch 0.85..1.2, rate 0.82..1.05.
+
+def _unit(digest: str, index: int) -> float:
+    """A stable 0..1 value from 8 hex digits of a digest."""
+    chunk = digest[index * 8:(index + 1) * 8]
+    return int(chunk, 16) / 0xFFFFFFFF
+
+
+def birth_voice(record: Optional[Mapping], fallback_key: str = "") -> dict:
+    """The voice an Agora was born with: pitch, rate and timbre (all 0..1).
+
+    A record that already carries a voice keeps it. Otherwise the voice is
+    derived from the record's immutable fields only, so the same companion
+    always gets the same voice. Without a record (a legacy companion) the
+    fallback key, such as the AI's name, seeds it.
+    """
+    if record and isinstance(record.get("voice"), Mapping) and record["voice"]:
+        return dict(record["voice"])
+    traits = {}
+    if record:
+        basis = {k: record.get(k) for k in _BIRTH_FIELDS}
+        traits = dict(record.get("normalized_traits") or {})
+    else:
+        basis = {"legacy": (fallback_key or "").strip().lower()}
+    digest = hashlib.sha256((VOICE_VERSION + "|" + json.dumps(
+        basis, sort_keys=True, default=str)).encode("utf-8")).hexdigest()
+
+    def trait(name):
+        try:
+            return max(-1.0, min(1.0, float(traits.get(name, 0.0))))
+        except (TypeError, ValueError):
+            return 0.0
+
+    lift = (0.5 * trait("energy") + 0.4 * trait("expressiveness")
+            - 0.3 * trait("deliberateness") - 0.2 * trait("analysis"))
+    pace = 0.6 * trait("energy") + 0.3 * trait("sociability") - 0.5 * trait("deliberateness")
+    pitch = 0.5 + 0.18 * max(-1.0, min(1.0, lift)) + 0.17 * (2 * _unit(digest, 0) - 1)
+    rate = 0.5 + 0.2 * max(-1.0, min(1.0, pace)) + 0.1 * (2 * _unit(digest, 1) - 1)
+    return {
+        "version": VOICE_VERSION,
+        "pitch": round(max(0.12, min(0.88, pitch)), 4),
+        "rate": round(max(0.2, min(0.8, rate)), 4),
+        "timbre": round(_unit(digest, 2), 4),
+    }
+
+
+def pick_installed_voice(voices: Iterable[Mapping], timbre: float,
+                         language: str = "en-US") -> Optional[str]:
+    """Choose one of the phone's voices for a birth timbre.
+
+    voices: dicts with name, language, country, network (bool) and
+    installed (bool). Only installed, offline voices are considered; ones
+    matching the country come first. The list is sorted by name, so the
+    same phone always gives the same companion the same voice.
+    """
+    lang, _, country = (language or "en-US").replace("_", "-").partition("-")
+    lang, country = lang.lower(), country.upper()
+    usable = [v for v in voices
+              if v.get("name") and v.get("installed", True) and not v.get("network", False)
+              and str(v.get("language", "")).lower().startswith(lang)]
+    if not usable:
+        return None
+    local = [v for v in usable if str(v.get("country", "")).upper() == country]
+    pool = sorted(local or usable, key=lambda v: v["name"])
+    index = min(len(pool) - 1, int(max(0.0, min(1.0, float(timbre))) * len(pool)))
+    return pool[index]["name"]
+
+
+def voice_settings(modulation: Optional[Mapping] = None, valence: float = 0.0,
+                   arousal: float = 0.4, birth: Optional[Mapping] = None) -> Tuple[float, float]:
+    """Android pitch and rate multipliers from birth voice, genome and mood.
+
+    The birth voice sets where this companion's voice sits (0.5 neutral).
+    The genome's learned values move it from there (their 0.5 is no change).
+    The result stays in a natural range: pitch 0.78..1.22, rate 0.82..1.05.
     """
     modulation = modulation or {}
+    birth = birth or {}
     try:
         g_pitch = float(modulation.get("pitch", 0.5))
         g_rate = float(modulation.get("rate", 0.5))
+        b_pitch = float(birth.get("pitch", 0.5))
+        b_rate = float(birth.get("rate", 0.5))
     except (TypeError, ValueError):
-        g_pitch, g_rate = 0.5, 0.5
-    g_pitch = max(0.0, min(1.0, g_pitch))
-    g_rate = max(0.0, min(1.0, g_rate))
+        g_pitch = g_rate = b_pitch = b_rate = 0.5
+    pitch_level = max(0.0, min(1.0, b_pitch + (g_pitch - 0.5)))
+    rate_level = max(0.0, min(1.0, b_rate + (g_rate - 0.5)))
     valence = max(-1.0, min(1.0, float(valence or 0.0)))
     arousal = max(0.0, min(1.0, float(arousal or 0.0)))
-    pitch = 0.85 + 0.3 * g_pitch + 0.06 * valence
-    rate = 0.82 + 0.2 * g_rate + 0.06 * (arousal - 0.4)
-    return round(max(0.85, min(1.2, pitch)), 3), round(max(0.82, min(1.05, rate)), 3)
+    pitch = 0.8 + 0.4 * pitch_level + 0.06 * valence
+    rate = 0.82 + 0.2 * rate_level + 0.06 * (arousal - 0.4)
+    return round(max(0.78, min(1.22, pitch)), 3), round(max(0.82, min(1.05, rate)), 3)
