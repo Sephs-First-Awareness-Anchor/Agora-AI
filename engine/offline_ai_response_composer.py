@@ -41,6 +41,8 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .agora_knowledge import answers_no, answers_yes, asked_meaning_of
+from .agora_voice import sounds_like
 from .agora_sync.offline_ai_capabilities import (
     DEFAULT_GAIN_MULTIPLIERS,
     SpecializationProfile,
@@ -118,6 +120,8 @@ MOVE_DOMAIN = {
     "grounded_recall": "visual",
     "user_phrase": "voice",
     "curiosity_probe": "audio",
+    "inference_probe": "lexical",
+    "knowledge_answer": "lexical",
     "seed_line": "expression",
 }
 
@@ -129,6 +133,8 @@ MOVE_BASE_WEIGHT = {
     "grounded_recall": 1.3,
     "user_phrase": 1.1,
     "curiosity_probe": 0.8,
+    "inference_probe": 0.9,
+    "knowledge_answer": 3.0,
     "seed_line": 0.35,
 }
 
@@ -179,6 +185,31 @@ CURIOSITY_FRAMES = [
     "{Word}? Tell me what that is.",
     "I'm still learning. What does {word} mean to you?",
 ]
+
+# A word it doesn't know but can relate to one it does: check the guess.
+INFERENCE_FRAMES = {
+    "like": ["{Word}? Is that like {other}?", "Is {word} kind of like {other}?"],
+    "kind": ["{Word}, is that a kind of {other}?", "Is {word} a kind of {other}?"],
+}
+
+# Answering what a word means, from general knowledge or what it was taught.
+KNOWN_MEANING_FRAMES = ["{Word} means {meaning}.", "I know that one. {Word} means {meaning}."]
+INFERRED_MEANING_FRAMES = ["I think {word} means {meaning}.", "{Word}? That would be {meaning}."]
+UNKNOWN_MEANING_FRAMES = ["I don't know {word} yet. What does it mean?"]
+ASKED_GUESS_FRAMES = {
+    "like": ["I'm not sure yet. Is {word} like {other}?"],
+    "kind": ["I'm not sure yet. Is {word} a kind of {other}?"],
+}
+LEARNED_FRAMES = {
+    "like": ["Got it. {Word} is like {other}.", "{Word}, like {other}. I'll remember that."],
+    "kind": ["Got it. {Word} is a kind of {other}.", "So {word} is a kind of {other}. I'll remember that."],
+    "opposite": ["Got it. {Word} is the opposite of {other}."],
+    "gloss": ["Got it. Thanks for explaining {word}.", "Okay, {word}. I'll remember that."],
+    "said": ["Got it. {Word} is {other}.", "Okay, {word} is {other}. I'll remember that."],
+}
+# Words of a meaning question that aren't what it's about ("what does X mean").
+MEANING_QUESTION_WORDS = {"mean", "means", "meaning", "meant", "word"}
+MEANING_MAX_WORDS = 12        # per sense; a word with two senses says both
 
 
 # ============================================================================
@@ -516,6 +547,10 @@ class LearnedResponseComposer:
         self.generation = 0
 
         self._last: Optional[Dict[str, Any]] = None   # last chosen variant + context
+        # General knowledge of words (agora_knowledge.WordKnowledge), set by the core.
+        self.knowledge = None
+        self.ai_name = (ai_name or "").lower()
+        self._just_learned: Optional[Dict[str, str]] = None
         self._load_state()
 
     # ------------------------------------------------------------------
@@ -570,14 +605,69 @@ class LearnedResponseComposer:
             return e.frequency + 0.5 * assoc
         return sorted(topics, key=salience, reverse=True)
 
-    def unknown_words(self, text: str) -> List[str]:
+    def unknown_words(self, text: str, names=()) -> List[str]:
+        """Words heard for the first time that it can't place from what it knows."""
         if not self.lexicon:
             return []
+        skip = {n for n in names if n} | {self.ai_name}
         return [w for w in _tokens(text)
                 if len(w) >= 4 and w not in FUNCTION_WORDS and not w.isdigit()
+                and w not in skip
+                # "sunny" or "SUNY" is how the recognizer heard "Sunni": a name, not a new word.
+                and not any(len(n) >= 3 and sounds_like(w, n) for n in skip)
                 and w not in self.lexicon.entries
+                and not (self.knowledge is not None and self.knowledge.knows(w))
                 and self.lexicon.candidates.get(w) is not None
                 and self.lexicon.candidates[w].occurrence_count <= 1]
+
+    def _meaning_variants(self, user_text: str, fill) -> List[Variant]:
+        """Answer "what does X mean?", and say what it just learned.
+
+        These replies answer the owner directly, so they are marked "focus":
+        when there is one, the reply is chosen from them alone.
+        """
+        variants: List[Variant] = []
+        if self.knowledge is None:
+            return variants
+        learned, self._just_learned = self._just_learned, None
+        if learned:
+            for frame in LEARNED_FRAMES.get(learned["relation"], LEARNED_FRAMES["gloss"]):
+                text = fill(frame, word=learned["word"], other=learned.get("other", ""))
+                if text:
+                    variants.append(Variant("knowledge_answer", text, learned["word"],
+                                            {"word": learned["word"], "focus": True}))
+            return variants
+        asked = asked_meaning_of(user_text, FUNCTION_WORDS)
+        if not asked or asked == self.ai_name:
+            return variants
+        understood = self.knowledge.understand(asked)
+        meaning = understood.meaning(MEANING_MAX_WORDS) if understood else ""
+        if meaning:
+            frames = (KNOWN_MEANING_FRAMES if understood.how in ("same", "learned")
+                      else INFERRED_MEANING_FRAMES)
+            for frame in frames:
+                text = fill(frame, word=asked, meaning=meaning)
+                if text:
+                    variants.append(Variant("knowledge_answer", text, asked,
+                                            {"word": asked, "focus": True}))
+            return variants
+        guess = self.knowledge.guess(asked)
+        if guess:
+            # Not known, but it can be placed: say so and check the guess.
+            relation, other = guess
+            for frame in ASKED_GUESS_FRAMES[relation]:
+                text = fill(frame, word=asked, other=other)
+                if text:
+                    variants.append(Variant("inference_probe", text, asked,
+                                            {"word": asked, "relation": relation,
+                                             "other": other, "focus": True}))
+            return variants
+        for frame in UNKNOWN_MEANING_FRAMES:
+            text = fill(frame, word=asked)
+            if text:
+                variants.append(Variant("curiosity_probe", text, asked,
+                                        {"word": asked, "focus": True}))
+        return variants
 
     def grounded_percept(self, topic: str) -> Optional[str]:
         if not self.evolution:
@@ -695,11 +785,25 @@ class LearnedResponseComposer:
         # A thanks or an apology is answered in kind, never with "X? Tell me
         # what that is." Probes stay for every other intent.
         answer_in_kind = all(b in INTENT_TOPIC_FRAMES for b in _base_intents(intent))
-        for word in ([] if answer_in_kind else self.unknown_words(user_text)[:2]):
+        meanings = self._meaning_variants(user_text, fill)
+        variants.extend(meanings)
+        names = ((user_name or "").lower(),)
+        probing = [] if (answer_in_kind or meanings) else self.unknown_words(user_text, names)[:2]
+        for word in probing:
+            guess = self.knowledge.guess(word) if self.knowledge is not None else None
+            if guess:
+                # It can relate the word to one it knows: check that guess.
+                relation, other = guess
+                for frame in INFERENCE_FRAMES[relation]:
+                    text = fill(frame, word=word, other=other)
+                    if text:
+                        variants.append(Variant("inference_probe", text, word,
+                                                {"word": word, "relation": relation, "other": other}))
+                continue
             for frame in CURIOSITY_FRAMES:
                 text = fill(frame, word=word)
                 if text:
-                    variants.append(Variant("curiosity_probe", text, word))
+                    variants.append(Variant("curiosity_probe", text, word, {"word": word}))
 
         if self.seed_lines:
             for line in self.seed_lines(_base_intents(intent)[0], slots["name"]):
@@ -742,6 +846,11 @@ class LearnedResponseComposer:
         variants = self._assemble(intent, user_text, user_name)
         if not variants:
             return None
+        # A direct answer to the owner (what a word means, what it just
+        # learned) is the reply; the other moves don't compete with it.
+        focused = [v for v in variants if (v.slots or {}).get("focus")]
+        if focused:
+            variants = focused
 
         gains = self.profile.gain_vector()
         maturity = self.lexical_maturity()
@@ -763,7 +872,7 @@ class LearnedResponseComposer:
             weight *= 0.5 + self.move_fitness.get(v.move, 0.5)
             weight *= v.coherence ** coherence_power
             weight *= 1.0 + 0.3 * tone
-            if v.move == "curiosity_probe":
+            if v.move in ("curiosity_probe", "inference_probe"):
                 weight *= 0.5 + curiosity
                 if any(f in ("social", "emotional") for f in _families(intent)):
                     weight *= 0.2
@@ -814,13 +923,51 @@ class LearnedResponseComposer:
             self._last["implicit"] = self._implicit_satisfaction(intent, user_text)
             if self._last["implicit"] is not None:
                 self.record_feedback(self._last["implicit"], explicit=False)
+        self._learn_from_answer(user_text)
         gains = self.profile.gain_vector()
         self.memory.observe_surface(user_text)
         topics = self.topics_in(user_text)
+        if asked_meaning_of(user_text, FUNCTION_WORDS):
+            topics = [t for t in topics if t not in MEANING_QUESTION_WORDS]
         self.memory.observe_topics(topics, lexical_gain=gains.get("memory", 1.0))
         for base in _base_intents(intent):
             if INTENT_FAMILY.get(base) in ("social", "agreement", "emotional"):
                 self.memory.observe_phrase(base, user_text)
+
+    def _learn_from_answer(self, user_text: str):
+        """Keep the owner's answer to "what's X?" or "is X like Y?"."""
+        last = self._last or {}
+        if self.knowledge is None or last.get("move") not in ("curiosity_probe", "inference_probe"):
+            return
+        slots = last.get("slots") or {}
+        word = slots.get("word") or last.get("topic")
+        if not word:
+            return
+        try:
+            if last["move"] == "inference_probe":
+                if answers_yes(user_text):
+                    self.knowledge.confirm(word, slots.get("relation", "like"), slots.get("other", ""))
+                    self._just_learned = {"word": word, "relation": slots.get("relation", "like"),
+                                          "other": slots.get("other", "")}
+                    return
+                if answers_no(user_text) and len(_tokens(user_text)) <= 2:
+                    return
+            if self.knowledge.learn_from_explanation(word, user_text):
+                record = self.knowledge.learned.get(word, {})
+                gloss = record.get("gloss", "")
+                if re.match(r"^(?:a|an)\s", gloss) and len(gloss.split()) <= 8:
+                    # A short answer is said back as given: "a beagle is a dog breed".
+                    self._just_learned = {"word": word, "relation": "said", "other": gloss}
+                    return
+                for relation in ("like", "kind", "opposite"):
+                    if record.get(relation):
+                        self._just_learned = {"word": word, "relation": relation,
+                                              "other": record[relation][-1]}
+                        break
+                else:
+                    self._just_learned = {"word": word, "relation": "gloss"}
+        except Exception as e:
+            logger.debug(f"[COMPOSER] Could not keep the answer about {word}: {e}")
 
     def _implicit_satisfaction(self, intent: str, user_text: str) -> Optional[float]:
         last = self._last or {}
@@ -842,7 +989,8 @@ class LearnedResponseComposer:
         old = self.move_fitness.get(move, 0.5)
         self.move_fitness[move] = round(old + MOVE_FITNESS_LR * (satisfaction - old), 4)
         if (explicit and satisfaction >= TEMPLATE_SUCCESS_THRESHOLD and self.evolution
-                and move not in ("seed_line", "curiosity_probe")):
+                and move not in ("seed_line", "curiosity_probe", "inference_probe",
+                                 "knowledge_answer")):
             slot_values = dict(self._last.get("slots") or {})
             filled = set(slot_values.values())
             others = [w for w in self.topics_in(self._last.get("user_text", "")) if w not in filled]

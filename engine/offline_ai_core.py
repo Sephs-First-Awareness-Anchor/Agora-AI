@@ -109,6 +109,7 @@ from .agora_competency import CompetencyLedger, stability_threshold
 from .agora_hearing import SOUND_SEEDS, SoundSense
 from .agora_naming import ObjectLookup, VisualNamer, default_providers
 from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
+from .agora_knowledge import WordKnowledge
 
 # Pretrained library loader for first-boot data injection
 try:
@@ -491,6 +492,11 @@ class OfflineAI:
                    "visual": BASE_VISION_PERCEPTS})
         self.competency.sync_literacy(self.lexicon)
         self.response_composer.competency = self.competency
+        # General knowledge of everyday words, sized by lexical gain, built on
+        # with what the owner explains (agora_knowledge).
+        self.knowledge = WordKnowledge(str(self.storage_dir / self.account_id / "knowledge"),
+                                       lexical_gain=gains.get("lexical", 1.0))
+        self.response_composer.knowledge = self.knowledge
         # Hearing beyond words: music, rhythm and other sounds of the room
         musical = "musician" in (self.specialization.primary.value,
                                  self.specialization.secondary.value)

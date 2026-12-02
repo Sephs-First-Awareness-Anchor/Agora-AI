@@ -50,6 +50,7 @@ jobs:
               "tests.test_hearing_naming",
               "tests.test_voice_recurrence",
               "tests.test_introductions",
+              "tests.test_general_knowledge",
           )
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           with open("preapp-results.txt", "w", encoding="utf-8") as report:
