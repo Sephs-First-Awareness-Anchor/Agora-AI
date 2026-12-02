@@ -14,6 +14,10 @@ Components:
 """
 
 import logging
+
+from .agora_scheduling import schedule_once as _shared_schedule_once
+from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard, pick_installed_voice
+from .agora_senses import UtteranceMeter
 import threading
 import time
 from typing import Callable, Optional
@@ -56,6 +60,7 @@ if IS_ANDROID:
         Bundle = autoclass('android.os.Bundle')
         AudioManager = autoclass('android.media.AudioManager')
         Context = autoclass('android.content.Context')
+        JavaString = autoclass('java.lang.String')
         
         JNIUS_AVAILABLE = True
         logger.info("[AUDIO_ENGINE] Android JNI bridge available")
@@ -70,18 +75,19 @@ else:
 # ============================================================================
 
 def schedule_once(callback, delay=0):
-    """Safely schedule a callback using Clock or threading fallback."""
-    if Clock is not None:
-        Clock.schedule_once(lambda dt: callback(), delay)
-    else:
-        import threading
-        timer = threading.Timer(delay, callback)
-        timer.daemon = True
-        timer.start()
+    """Safely schedule a callback using Clock or threading fallback.
+
+    Accepts both ``lambda: ...`` and Kivy-style ``lambda dt: ...``.
+    """
+    _shared_schedule_once(callback, delay)
 
 # ============================================================================
 # ENUMERATIONS
 # ============================================================================
+
+# Recognizer errors that only mean nobody talked (speech timeout, no match).
+QUIET_ERRORS = (6, 7)
+
 
 class AudioEngineState(Enum):
     """Internal states - NOT the Runtime state machine"""
@@ -116,18 +122,28 @@ class RecognitionEvent(Enum):
 
 @dataclass
 class VoiceParams:
-    """Voice modulation parameters"""
+    """Voice modulation parameters.
+
+    pitch and rate are multipliers of the phone's normal voice: 1.0 is
+    normal. The defaults sit a touch slower than normal for clarity. (The
+    old mapping, 0.5 + 1.5 * value, turned the 1.0 defaults into double
+    pitch and double speed, which is what made the voice a chipmunk.)
+    """
     pitch: float = 1.0
-    rate: float = 1.0
+    rate: float = 0.92
     volume: float = 1.0
+
+    @staticmethod
+    def _clamp(value: float) -> float:
+        return max(0.5, min(2.0, float(value)))
     
     def to_android_pitch(self) -> float:
-        """Convert to Android pitch scale (0.5 - 2.0, 1.0 = normal)"""
-        return 0.5 + (self.pitch * 1.5)
+        """Android pitch multiplier (0.5 - 2.0, 1.0 = normal)"""
+        return self._clamp(self.pitch)
     
     def to_android_rate(self) -> float:
-        """Convert to Android speech rate (0.5 - 2.0, 1.0 = normal)"""
-        return 0.5 + (self.rate * 1.5)
+        """Android speech-rate multiplier (0.5 - 2.0, 1.0 = normal)"""
+        return self._clamp(self.rate)
 
 
 @dataclass  
@@ -156,6 +172,13 @@ class AndroidTTSEngine:
         self._utterance_listener = None
         self._current_callback: Optional[Callable] = None
         self._init_started = False
+        # Speech asked for while the engine is still starting up waits here
+        # and is spoken as soon as Android reports the engine ready.
+        self._pending = None
+        self._watch_token = 0
+        # The companion's birth timbre picks one of the phone's voices.
+        self._voice_timbre: Optional[float] = None
+        self.voice_name: Optional[str] = None
         
         # Metrics
         self._utterance_count = 0
@@ -200,6 +223,7 @@ class AndroidTTSEngine:
                         try:
                             if status == 0:  # SUCCESS == TextToSpeech.SUCCESS
                                 self.engine._on_init_success()
+                                self.engine._flush_pending()
                             else:
                                 self.engine._on_init_error(f"TTS init failed: {status}")
                         except Exception as e:
@@ -230,12 +254,19 @@ class AndroidTTSEngine:
             
             if result < 0:
                 logger.warning(f"[TTS] Language '{self.language}' may not be fully supported")
+
+            # The companion's own voice, chosen at birth.
+            self._apply_voice()
             
             # Set default parameters
             self._tts.setSpeechRate(0.9)  # Slightly slower for clarity
             self._tts.setPitch(1.0)
+
+            # Speak on the media stream, so the volume buttons control it and
+            # it is heard when the ringer is on silent.
+            self._use_media_stream()
             
-            # Set up utterance progress listener
+            # Set up completion listener (optional; polling covers failures)
             self._setup_utterance_listener()
             
             self._state = AudioEngineState.READY
@@ -245,6 +276,53 @@ class AndroidTTSEngine:
             logger.error(f"[TTS] Post-init config failed: {e}")
             self._state = AudioEngineState.ERROR
     
+    def choose_voice(self, timbre: float):
+        """Use the phone voice that this companion's birth timbre selects."""
+        self._voice_timbre = timbre
+        if self._state == AudioEngineState.READY and self._tts is not None:
+            self._apply_voice()
+
+    def _installed_voices(self):
+        """The phone's TTS voices as plain dicts (name, language, country, ...)."""
+        voices = []
+        java_set = self._tts.getVoices()
+        if java_set is None:
+            return voices
+        for voice in java_set.toArray():
+            try:
+                locale = voice.getLocale()
+                features = voice.getFeatures()
+                not_installed = bool(features is not None and features.contains("notInstalled"))
+                voices.append({
+                    "name": voice.getName(),
+                    "language": locale.getLanguage() if locale else "",
+                    "country": locale.getCountry() if locale else "",
+                    "network": bool(voice.isNetworkConnectionRequired()),
+                    "installed": not not_installed,
+                    "java": voice,
+                })
+            except Exception as exc:
+                logger.debug(f"[TTS] Skipped a voice: {exc}")
+        return voices
+
+    def _apply_voice(self):
+        if self._voice_timbre is None or self._tts is None:
+            return
+        try:
+            voices = self._installed_voices()
+            name = pick_installed_voice(voices, self._voice_timbre, self.language)
+            if not name:
+                logger.info("[TTS] No offline voice to choose from; using the default voice")
+                return
+            chosen = next(v["java"] for v in voices if v["name"] == name)
+            if self._tts.setVoice(chosen) == 0:
+                self.voice_name = name
+                logger.info(f"[TTS] Birth voice: {name} (of {len(voices)} voices)")
+            else:
+                logger.warning(f"[TTS] Could not switch to voice {name}")
+        except Exception as e:
+            logger.warning(f"[TTS] Voice choice failed, using the default voice: {e}")
+
     def _on_init_error(self, error: str):
         """Handle initialization error - may be called from Java thread"""
         try:
@@ -254,45 +332,111 @@ class AndroidTTSEngine:
         except:
             pass
     
+    def _use_media_stream(self):
+        """Route speech to the media stream (USAGE_MEDIA, CONTENT_TYPE_SPEECH)."""
+        try:
+            AudioAttributes = autoclass('android.media.AudioAttributes')
+            Builder = autoclass('android.media.AudioAttributes$Builder')
+            attributes = (Builder()
+                          .setUsage(AudioAttributes.USAGE_MEDIA)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                          .build())
+            self._tts.setAudioAttributes(attributes)
+        except Exception as e:
+            logger.warning(f"[TTS] Could not set media audio attributes: {e}")
+        try:
+            activity = PythonActivity.mActivity
+
+            @run_on_ui_thread
+            def _volume_keys():
+                try:
+                    activity.setVolumeControlStream(AudioManager.STREAM_MUSIC)
+                except Exception as exc:
+                    logger.debug(f"[TTS] Volume key stream not set: {exc}")
+            _volume_keys()
+        except Exception as e:
+            logger.debug(f"[TTS] Volume key stream not set: {e}")
+
     def _setup_utterance_listener(self):
-        """Set up listener for speech events"""
+        """Listen for the end of each utterance.
+
+        UtteranceProgressListener is an abstract class, which PyJNIus cannot
+        implement, so the interface OnUtteranceCompletedListener is used
+        instead. If even that is refused, _watch_until_done() still ends
+        every utterance by polling isSpeaking().
+        """
         engine = self
-        
-        class UtteranceListener(PythonJavaClass):
-            __javainterfaces__ = ['android/speech/tts/UtteranceProgressListener']
+
+        class UtteranceCompleted(PythonJavaClass):
+            __javainterfaces__ = ['android/speech/tts/TextToSpeech$OnUtteranceCompletedListener']
             __javacontext__ = 'app'
-            
+
             @java_method('(Ljava/lang/String;)V')
-            def onStart(self, utterance_id):
+            def onUtteranceCompleted(self, utterance_id):
                 try:
-                    logger.debug(f"[TTS] Started: {utterance_id}")
-                except:
+                    engine._finish_utterance()
+                except Exception:
                     pass
-            
-            @java_method('(Ljava/lang/String;)V')
-            def onDone(self, utterance_id):
-                try:
-                    if engine._current_callback:
-                        cb = engine._current_callback
-                        engine._current_callback = None
-                        schedule_once(lambda dt: cb(), 0)
-                except:
-                    pass
-            
-            @java_method('(Ljava/lang/String;I)V')
-            def onError(self, utterance_id, error_code=-1):
-                """Handle error - signature supports both old (1 arg) and new (2 arg) Android versions"""
-                try:
-                    if engine._current_callback:
-                        cb = engine._current_callback
-                        engine._current_callback = None
-                        schedule_once(lambda dt: cb(), 0)
-                except:
-                    pass
-        
-        self._utterance_listener = UtteranceListener()
-        self._tts.setOnUtteranceProgressListener(self._utterance_listener)
-    
+
+        try:
+            self._utterance_listener = UtteranceCompleted()
+            self._tts.setOnUtteranceCompletedListener(self._utterance_listener)
+        except Exception as e:
+            self._utterance_listener = None
+            logger.warning(f"[TTS] Completion listener unavailable, polling instead: {e}")
+
+    def _finish_utterance(self):
+        """Run the current completion callback once, on the Kivy thread."""
+        cb = self._current_callback
+        self._current_callback = None
+        self._watch_token += 1
+        if cb:
+            schedule_once(lambda dt: cb(), 0)
+
+    def _watch_until_done(self, text: str):
+        """Poll isSpeaking() so an utterance always ends, listener or not."""
+        self._watch_token += 1
+        token = self._watch_token
+        started = time.time()
+        limit = 4.0 + len(text) * 0.12
+        seen = {"speaking": False}
+
+        def check(dt=None):
+            if token != self._watch_token or self._current_callback is None:
+                return
+            speaking = False
+            try:
+                speaking = bool(self._tts.isSpeaking())
+            except Exception:
+                pass
+            if speaking:
+                seen["speaking"] = True
+            waited = time.time() - started
+            if (seen["speaking"] and not speaking) or waited > limit or (
+                    not seen["speaking"] and waited > 3.0):
+                self._finish_utterance()
+                return
+            schedule_once(check, 0.25)
+
+        schedule_once(check, 0.4)
+
+    def _flush_pending(self):
+        """Speak whatever was asked for while the engine was starting."""
+        pending, self._pending = self._pending, None
+        if pending:
+            text, params, on_complete, phoneme_cb = pending
+            schedule_once(lambda dt: self.speak(text, params, on_complete, phoneme_cb), 0)
+
+    @property
+    def available(self) -> bool:
+        """True while the engine is ready or still starting up."""
+        self._ensure_initialized()
+        return self._state in (AudioEngineState.INITIALIZING, AudioEngineState.READY)
+
+    @property
+    def last_error(self) -> Optional[str]:
+        return self._last_error
+
     @property
     def is_ready(self) -> bool:
         self._ensure_initialized()
@@ -331,6 +475,15 @@ class AndroidTTSEngine:
                 schedule_once(lambda dt: on_complete(), 0)
             return
         
+        if self._state == AudioEngineState.INITIALIZING:
+            # The engine is still starting; speak as soon as it is ready.
+            previous = self._pending
+            self._pending = (text, params, on_complete, phoneme_cb)
+            if previous and previous[2]:
+                schedule_once(lambda dt, cb=previous[2]: cb(), 0)
+            logger.info("[TTS] Engine starting; speech queued")
+            return
+
         if self._state != AudioEngineState.READY:
             logger.error(f"[TTS] Cannot speak - state is {self._state}")
             if on_complete:
@@ -358,12 +511,15 @@ class AndroidTTSEngine:
                 self._utterance_count += 1
                 utterance_id = f"tts_{self._utterance_count}_{int(time.time())}"
                 
-                # Build parameters bundle
+                # Build parameters bundle. The keys are the literal values of
+                # TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID / KEY_PARAM_VOLUME;
+                # PyJNIus cannot reach the nested Engine class as an attribute.
                 bundle = Bundle()
-                bundle.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utterance_id)
+                bundle.putString("utteranceId", utterance_id)
+                bundle.putFloat("volume", 1.0)
                 
                 # Speak with QUEUE_FLUSH (0) to interrupt any current speech
-                result = self._tts.speak(text, 0, bundle, utterance_id)
+                result = self._tts.speak(JavaString(text), 0, bundle, utterance_id)
                 
                 if result < 0:
                     logger.error("[TTS] speak() returned error")
@@ -373,6 +529,7 @@ class AndroidTTSEngine:
                     return
                 
                 logger.info(f"[TTS] Speaking: {text[:60]}...")
+                self._watch_until_done(text)
                 
                 # Simulate phoneme events for lip sync
                 if phoneme_cb:
@@ -428,6 +585,8 @@ class AndroidTTSEngine:
                     logger.error(f"[TTS] Stop error: {e}")
             _stop()
         self._current_callback = None
+        self._watch_token += 1
+        self._pending = None
     
     def shutdown(self):
         """Shutdown TTS engine"""
@@ -448,6 +607,227 @@ class AndroidTTSEngine:
 # ANDROID SPEECH RECOGNITION
 # ============================================================================
 
+FEED_MIN_API = 33            # Android 13: the recognizer can take our own audio
+FEED_KEEP_SECONDS = 10.0     # sound kept for one utterance (memory only)
+FEED_LOUD_RMS = 0.03         # loud enough to be someone talking
+FEED_MISSES_BEFORE_FALLBACK = 3
+
+
+def pcm16_rms(data) -> float:
+    """Loudness (0..1) of a chunk of PCM16 bytes."""
+    count = len(data) // 2
+    if not count:
+        return 0.0
+    try:
+        import numpy as np
+        values = np.frombuffer(bytes(data[:count * 2]), dtype="<i2").astype("float64") / 32768.0
+        return float(np.sqrt(np.mean(values * values)))
+    except ImportError:
+        import struct
+        values = struct.unpack("<%dh" % count, bytes(data[:count * 2]))
+        return (sum(v * v for v in values) / count) ** 0.5 / 32768.0
+
+
+class SpeechAudioFeed:
+    """Agora records the microphone itself and passes the sound on.
+
+    The phone's recognizer normally holds the microphone and gives back
+    only words. From Android 13 it can listen to audio an app hands it
+    instead, so Agora records, gives the recognizer the same sound through
+    a pipe, and keeps the sound of what was just said (in memory, a few
+    seconds at most) to read the voice: pitch, tone and who is talking.
+
+    If the recognizer does not take the handed audio (it keeps missing
+    speech Agora clearly heard, or refuses to start), the feed switches
+    itself off and the recognizer uses the microphone as before.
+    """
+
+    def __init__(self, sample_rate: int = 16000):
+        self.sample_rate = sample_rate
+        self.failed = False
+        self._lock = threading.Lock()
+        self._running = False
+        self._thread = None
+        self._out = None
+        self._write_pfd = None
+        self._read_pfd = None
+        self._session = bytearray()
+        self._loud_seconds = 0.0
+        self._misses = 0
+        self._setup_errors = 0
+        self.sessions_with_results = 0
+
+    @staticmethod
+    def supported() -> bool:
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            return False
+        try:
+            from jnius import autoclass
+            return int(autoclass("android.os.Build$VERSION").SDK_INT) >= FEED_MIN_API
+        except Exception:
+            return False
+
+    @property
+    def usable(self) -> bool:
+        return not self.failed and self.supported()
+
+    # -- one recognizer session ------------------------------------------
+    def new_session(self):
+        """A fresh pipe for the next recognizer session; returns its read end."""
+        from jnius import autoclass
+        PFD = autoclass("android.os.ParcelFileDescriptor")
+        Stream = autoclass("android.os.ParcelFileDescriptor$AutoCloseOutputStream")
+        read_end, write_end = PFD.createPipe()
+        with self._lock:
+            self._close_session_locked()
+            self._read_pfd = read_end
+            self._write_pfd = write_end
+            self._out = Stream(write_end)
+            self._session = bytearray()
+            self._loud_seconds = 0.0
+        self._ensure_recording()
+        return read_end
+
+    def _close_session_locked(self):
+        out, self._out = self._out, None
+        if out is not None:
+            try:
+                out.close()
+            except Exception:
+                pass
+        self._write_pfd = None
+        read_end, self._read_pfd = self._read_pfd, None
+        if read_end is not None:
+            try:
+                read_end.close()
+            except Exception:
+                pass
+
+    def take_session(self) -> Optional[bytes]:
+        """The sound of the session just finished (then forgotten)."""
+        with self._lock:
+            data, self._session = bytes(self._session), bytearray()
+        return data or None
+
+    # -- deciding whether the recognizer takes our audio -------------------
+    def note_result(self):
+        self._misses = 0
+        self._setup_errors = 0
+        self.sessions_with_results += 1
+
+    def note_quiet(self) -> bool:
+        """The recognizer heard nobody. If Agora clearly heard talking, that
+        is a miss; after a few misses the feed switches off. Returns True
+        when it just switched off."""
+        if self._loud_seconds >= 0.6:
+            self._misses += 1
+        if self._misses >= FEED_MISSES_BEFORE_FALLBACK:
+            self.fail("the recognizer kept missing speech it was handed")
+            return True
+        return False
+
+    def note_error(self) -> bool:
+        """A non-quiet error before the feed ever worked."""
+        if self.sessions_with_results:
+            return False
+        self._setup_errors += 1
+        if self._setup_errors >= 2:
+            self.fail("the recognizer would not take handed audio")
+            return True
+        return False
+
+    def fail(self, why: str):
+        logger.warning(f"[SPEECH] Own-audio feed off ({why}); using the microphone directly")
+        self.failed = True
+        self.stop()
+
+    # -- recording -------------------------------------------------------
+    def _ensure_recording(self):
+        if self._running:
+            return
+        old = self._thread
+        if old is not None and old.is_alive():
+            # The last recording lets go of the microphone after one read.
+            old.join(timeout=0.6)
+            if old.is_alive():
+                return
+        self._running = True
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._running = False
+        with self._lock:
+            self._close_session_locked()
+
+    def _run(self):
+        recorder = None
+        try:
+            from jnius import autoclass
+            AudioRecord = autoclass("android.media.AudioRecord")
+            AudioFormat = autoclass("android.media.AudioFormat")
+            Source = autoclass("android.media.MediaRecorder$AudioSource")
+            ByteBuffer = autoclass("java.nio.ByteBuffer")
+            rate = self.sample_rate
+            minimum = AudioRecord.getMinBufferSize(
+                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            chunk = max(int(minimum), 3200)
+            chunk += chunk % 2
+            recorder = AudioRecord(Source.VOICE_RECOGNITION, rate,
+                                   AudioFormat.CHANNEL_IN_MONO,
+                                   AudioFormat.ENCODING_PCM_16BIT, chunk * 4)
+            if recorder.getState() != AudioRecord.STATE_INITIALIZED:
+                raise RuntimeError("microphone unavailable")
+            recorder.startRecording()
+            buffer = ByteBuffer.allocateDirect(chunk)
+            keep = int(FEED_KEEP_SECONDS * rate) * 2
+            while self._running:
+                buffer.clear()
+                amount = int(recorder.read(buffer, chunk, AudioRecord.READ_BLOCKING))
+                if amount <= 0:
+                    raise RuntimeError(f"microphone stopped ({amount})")
+                buffer.position(0)
+                data = bytearray(amount)
+                buffer.get(data, 0, amount)
+                loud = pcm16_rms(data) >= FEED_LOUD_RMS
+                with self._lock:
+                    out = self._out
+                    self._session.extend(data)
+                    if len(self._session) > keep:
+                        del self._session[:len(self._session) - keep]
+                    if loud:
+                        self._loud_seconds += amount / 2.0 / rate
+                if out is not None:
+                    try:
+                        out.write(data, 0, amount)
+                        out.flush()
+                    except Exception:
+                        # The recognizer finished with this session's pipe.
+                        with self._lock:
+                            if self._out is out:
+                                self._out = None
+        except Exception as e:
+            logger.warning(f"[SPEECH] Own-audio recording stopped: {e}")
+            if not self.sessions_with_results:
+                self.failed = True
+        finally:
+            self._running = False
+            if recorder is not None:
+                try:
+                    recorder.stop()
+                except Exception:
+                    pass
+                try:
+                    recorder.release()
+                except Exception:
+                    pass
+            try:
+                from jnius import detach
+                detach()
+            except Exception:
+                pass
+
+
 class AndroidSpeechEngine:
     """
     Native Android Speech Recognition.
@@ -467,15 +847,28 @@ class AndroidSpeechEngine:
         self.on_partial: Optional[Callable[[str], None]] = None
         self.on_error: Optional[Callable[[int], None]] = None
         self.on_ready: Optional[Callable[[], None]] = None
+
+        # Loudness and pace of what the owner says (from RMS levels).
+        self.meter = UtteranceMeter()
+        self.last_prosody = None
         
         # Control flags
         self._continuous = False
         self._should_listen = False
         self._is_starting = False
+
+        # Agora's own recording handed to the recognizer (Android 13+), so
+        # the sound of what was said can be read for the voice.
+        self.feed = SpeechAudioFeed()
+        self._feed_session = False
+        self.last_utterance_pcm = None
         
         # Error tracking
         self._consecutive_errors = 0
         self._max_consecutive_errors = 5
+        self._last_error: Optional[str] = None
+        # A start asked for while the recognizer is still being created
+        self._start_when_ready = False
         
         # Lazy initialization - don't init until needed
         # This allows permissions to be granted first
@@ -503,6 +896,9 @@ class AndroidSpeechEngine:
                 
                 if not SpeechRecognizer.isRecognitionAvailable(self._activity):
                     self._state = AudioEngineState.ERROR
+                    self._last_error = ("No speech recognition service on this phone. "
+                                        "Install or enable Speech Recognition and "
+                                        "Synthesis from Google.")
                     logger.error("[SPEECH] Recognition not available on this device")
                     return
                 
@@ -510,9 +906,13 @@ class AndroidSpeechEngine:
                 self._setup_listener()
                 self._state = AudioEngineState.READY
                 logger.info("[SPEECH] Recognizer ready")
+                if self._start_when_ready:
+                    self._start_when_ready = False
+                    self._start_internal()
                 
             except Exception as e:
                 self._state = AudioEngineState.ERROR
+                self._last_error = f"Speech recognizer could not start: {e}"
                 logger.error(f"[SPEECH] Init error: {e}")
         
         _create()
@@ -535,10 +935,11 @@ class AndroidSpeechEngine:
             def onBeginningOfSpeech(self):
                 logger.debug("[SPEECH] Speech began")
                 engine._consecutive_errors = 0  # Reset error count on success
+                engine.meter.begin()
             
             @java_method('(F)V')
             def onRmsChanged(self, rmsdB):
-                pass  # Could use for visualizer
+                engine.meter.level(rmsdB)
             
             @java_method('([B)V')
             def onBufferReceived(self, buffer):
@@ -547,6 +948,7 @@ class AndroidSpeechEngine:
             @java_method('()V')
             def onEndOfSpeech(self):
                 logger.debug("[SPEECH] Speech ended")
+                engine.meter.end()
             
             @java_method('(I)V')
             def onError(self, error):
@@ -582,16 +984,32 @@ class AndroidSpeechEngine:
         }
         error_name = error_names.get(error_code, f"UNKNOWN({error_code})")
         logger.warning(f"[SPEECH] Error: {error_name}")
+        if self._state == AudioEngineState.LISTENING:
+            self._state = AudioEngineState.READY
+        if error_code == 9:
+            self._last_error = "Microphone permission is off for Agora AI"
+        elif error_code == 3:
+            self._last_error = "The microphone is in use by another app"
         
+        if self._feed_session:
+            if error_code in QUIET_ERRORS:
+                self.feed.note_quiet()
+            elif error_code not in (3, 9):
+                self.feed.note_error()
+            self.feed.take_session()
+
         if self.on_error:
             schedule_once(lambda dt: self.on_error(error_code), 0)
         
-        # Auto-restart if continuous (unless critical error)
-        self._consecutive_errors += 1
+        # Auto-restart if continuous (unless critical error). A timeout
+        # with nobody talking is a quiet room, not a failure, so it does
+        # not count toward giving up.
+        if error_code not in QUIET_ERRORS:
+            self._consecutive_errors += 1
         if self._continuous and self._should_listen:
             if error_code not in [3, 9]:  # Not AUDIO or PERMISSIONS
                 if self._consecutive_errors < self._max_consecutive_errors:
-                    delay = min(1.0, 0.2 * self._consecutive_errors)
+                    delay = min(1.0, 0.2 * max(1, self._consecutive_errors))
                     schedule_once(lambda dt: self._start_internal(), delay)
                 else:
                     logger.error("[SPEECH] Too many consecutive errors, stopping")
@@ -606,9 +1024,15 @@ class AndroidSpeechEngine:
             if matches and matches.size() > 0:
                 text = matches.get(0)
                 logger.info(f"[SPEECH] Result: {text}")
+                prosody = self.meter.finish(text)
+                pcm = None
+                if self._feed_session:
+                    self.feed.note_result()
+                    pcm = self.feed.take_session()
                 
                 if self.on_result:
-                    schedule_once(lambda dt, t=text: self.on_result(t), 0)
+                    schedule_once(lambda dt, t=text, p=prosody, a=pcm:
+                                  self._deliver_result(t, p, a), 0)
             
             # Restart if continuous
             if self._continuous and self._should_listen:
@@ -617,6 +1041,13 @@ class AndroidSpeechEngine:
         except Exception as e:
             logger.error(f"[SPEECH] Results error: {e}")
     
+    def _deliver_result(self, text, prosody, pcm=None):
+        """Hand a result on with the loudness and pace it was said with."""
+        self.last_prosody = prosody
+        self.last_utterance_pcm = pcm
+        if self.on_result:
+            self.on_result(text)
+
     def _on_partial(self, partial):
         """Handle partial results"""
         try:
@@ -637,12 +1068,20 @@ class AndroidSpeechEngine:
         
         if self._is_starting:
             return
+        if not self._should_listen:
+            # A restart scheduled after a result or error must not reopen
+            # the mic once listening was stopped (for example while the
+            # AI is talking), or the AI hears its own voice.
+            return
         
         self._is_starting = True
         
         @run_on_ui_thread
         def _listen():
             try:
+                if not self._should_listen:
+                    self._is_starting = False
+                    return
                 # Cancel any pending operation
                 self._recognizer.cancel()
                 
@@ -665,6 +1104,25 @@ class AndroidSpeechEngine:
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
                     2000
                 )
+
+                # Android 13+: hand the recognizer Agora's own recording,
+                # so the sound of what is said can be read for the voice.
+                self._feed_session = False
+                if self.feed.usable:
+                    try:
+                        AudioFormat = autoclass("android.media.AudioFormat")
+                        source = self.feed.new_session()
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING,
+                                        AudioFormat.ENCODING_PCM_16BIT)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,
+                                        self.feed.sample_rate)
+                        self._feed_session = True
+                    except Exception as e:
+                        self.feed.fail(f"could not hand audio: {e}")
+                elif self.feed.failed:
+                    self.feed.stop()
                 
                 self._recognizer.startListening(intent)
                 self._state = AudioEngineState.LISTENING
@@ -673,45 +1131,82 @@ class AndroidSpeechEngine:
                 
             except Exception as e:
                 logger.error(f"[SPEECH] Start error: {e}")
+                self._last_error = f"Listening could not start: {e}"
                 self._is_starting = False
         
-        _listen()
+        try:
+            _listen()
+        except Exception as e:
+            logger.error(f"[SPEECH] Start dispatch error: {e}")
+            self._is_starting = False
     
     @property
     def is_ready(self) -> bool:
         self._ensure_initialized()
         return self._state in [AudioEngineState.READY, AudioEngineState.LISTENING]
+
+    @property
+    def available(self) -> bool:
+        """True while the recognizer is usable or still being created."""
+        self._ensure_initialized()
+        return self._state in (AudioEngineState.INITIALIZING,
+                               AudioEngineState.READY,
+                               AudioEngineState.LISTENING)
+
+    @property
+    def last_error(self) -> Optional[str]:
+        return self._last_error
     
-    def start(self, continuous: bool = True):
+    def start(self, continuous: bool = True) -> bool:
         """
         Start listening for speech.
         
         Args:
             continuous: If True, automatically restart after each result
+        Returns:
+            True when listening has started or will start as soon as the
+            recognizer finishes being created; False when it cannot.
         """
         # Ensure initialized first (lazy init)
         self._ensure_initialized()
-        
-        if self._state != AudioEngineState.READY:
+
+        if not self.available:
             logger.warning(f"[SPEECH] Cannot start - not ready (state: {self._state})")
             return False
         
         self._continuous = continuous
         self._should_listen = True
         self._consecutive_errors = 0
+        self._last_error = None
+        if self._state == AudioEngineState.INITIALIZING:
+            self._start_when_ready = True
+            logger.info("[SPEECH] Recognizer starting; will listen when ready")
+            return True
         self._start_internal()
         logger.info(f"[SPEECH] Started (continuous={continuous})")
+        return True
     
-    def stop(self):
-        """Stop listening"""
+    def stop(self, discard: bool = False):
+        """Stop listening.
+
+        discard=True drops whatever was being heard (used before the AI
+        speaks); otherwise the recognizer finishes the words in progress.
+        """
         self._should_listen = False
         self._continuous = False
+        self._start_when_ready = False
+        # Let go of the microphone while Agora talks or listens to the room.
+        self.feed.stop()
+        self._feed_session = False
         
         if self._recognizer:
             @run_on_ui_thread
             def _stop():
                 try:
-                    self._recognizer.stopListening()
+                    if discard:
+                        self._recognizer.cancel()
+                    else:
+                        self._recognizer.stopListening()
                     self._state = AudioEngineState.READY
                     logger.info("[SPEECH] Stopped")
                 except Exception as e:
@@ -757,14 +1252,22 @@ class AudioEngine:
         # State tracking
         self._listening_active = False
         self._tts_active = False
+        self.echo_guard = EchoGuard()
+        # Loudness and pace of the last heard line, when measured.
+        self.last_prosody = None
         
         # Runtime callbacks
         self.on_speech_result: Optional[Callable[[str], None]] = None
         self.on_speaking_complete: Optional[Callable[[], None]] = None
         
+        # Called when the recognizer timed out with nobody talking.
+        self.on_quiet: Optional[Callable[[], None]] = None
+        self._room_break = False
+
         # Wire recognizer to forward to runtime
         self.recognizer.on_result = self._handle_speech_result
         self.recognizer.on_partial = self._handle_partial_result
+        self.recognizer.on_error = self._handle_recognizer_error
         
         logger.info(f"[AUDIO_ENGINE] Initialized (Android={IS_ANDROID}, JNIUS={JNIUS_AVAILABLE})")
     
@@ -772,28 +1275,185 @@ class AudioEngine:
     def is_ready(self) -> bool:
         """Check if both subsystems are ready"""
         return self.tts.is_ready and self.recognizer.is_ready
+
+    @property
+    def can_speak(self) -> bool:
+        """Speech output works (or is starting) without needing the mic."""
+        return self.tts.available
+
+    @property
+    def can_listen(self) -> bool:
+        """Recognition works (or is starting) without needing the voice."""
+        return self.recognizer.available
+
+    @property
+    def listen_problem(self) -> Optional[str]:
+        return self.recognizer.last_error
+
+    @property
+    def speak_problem(self) -> Optional[str]:
+        return self.tts.last_error
+
+    def choose_voice(self, timbre: float):
+        """Speak with the phone voice this companion's birth timbre selects."""
+        self.tts.choose_voice(timbre)
+
+    def take_utterance_pcm(self) -> Optional[bytes]:
+        """The sound of the line just heard (Android 13+), then forgotten."""
+        pcm, self.recognizer.last_utterance_pcm = self.recognizer.last_utterance_pcm, None
+        return pcm
+
+    def warm_up(self):
+        """Start creating both Android engines ahead of first use."""
+        _ = self.tts.available
+        _ = self.recognizer.available
     
+    def capture_name_pcm(self, duration_seconds: float = 1.8,
+                         sample_rate: int = 16000) -> bytes:
+        """Capture genuine PCM16 from Android, without a second audio engine.
+
+        Run on a worker thread only. No audio files or text-derived
+        acoustic signatures are created.
+        """
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            raise RuntimeError("Microphone capture requires Android audio support")
+        if not 0.4 <= duration_seconds <= 3.0:
+            raise ValueError("Enrollment recordings must be 0.4–3 seconds")
+        self.stop_listening()
+        return self.capture_pcm(duration_seconds, sample_rate)
+
+    def capture_pcm(self, duration_seconds: float, sample_rate: int = 16000) -> bytes:
+        """Record mono PCM16 for a few seconds; returns the bytes, saves nothing.
+
+        Run on a worker thread only, with the recognizer stopped. Android
+        AudioRecord's ByteBuffer overload avoids a nonexistent
+        `jnius.jarray` helper.
+        """
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            raise RuntimeError("Microphone capture requires Android audio support")
+        if not 0.4 <= duration_seconds <= 5.0:
+            raise ValueError("Recordings must be 0.4–5 seconds")
+        from jnius import autoclass
+        AudioRecord = autoclass("android.media.AudioRecord")
+        AudioFormat = autoclass("android.media.AudioFormat")
+        Source = autoclass("android.media.MediaRecorder$AudioSource")
+        ByteBuffer = autoclass("java.nio.ByteBuffer")
+        minimum = AudioRecord.getMinBufferSize(
+            sample_rate, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT)
+        if minimum <= 0:
+            raise RuntimeError("This microphone cannot capture 16-bit PCM at 16 kHz")
+        chunk_size = max(int(minimum), 4096)
+        if chunk_size % 2:
+            chunk_size += 1
+        recorder = AudioRecord(
+            Source.MIC, sample_rate, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, chunk_size * 2)
+        if recorder.getState() != AudioRecord.STATE_INITIALIZED:
+            recorder.release()
+            raise RuntimeError("Microphone unavailable or audio permission denied")
+        wanted = int(sample_rate * duration_seconds) * 2
+        collected = bytearray()
+        buffer = ByteBuffer.allocateDirect(chunk_size)
+        try:
+            recorder.startRecording()
+            if recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING:
+                raise RuntimeError("Android could not start the microphone")
+            while len(collected) < wanted:
+                remaining = wanted - len(collected)
+                count = min(chunk_size, remaining)
+                buffer.clear()
+                # A direct ByteBuffer selects AudioRecord.read(ByteBuffer,int,int).
+                # The ByteBuffer position is not advanced by Android's read.
+                amount = int(recorder.read(buffer, count, AudioRecord.READ_BLOCKING))
+                if amount <= 0:
+                    raise RuntimeError(f"Microphone stopped while recording ({amount})")
+                buffer.position(0)
+                data = bytearray(amount)
+                # PyJNIus copies mutated Java byte[] values into bytearray.
+                buffer.get(data, 0, amount)
+                collected.extend(data)
+        finally:
+            try:
+                recorder.stop()
+            except Exception:
+                pass
+            recorder.release()
+        return bytes(collected)
+
+    def _handle_recognizer_error(self, error_code: int):
+        """Pass on quiet timeouts, so the runtime knows nobody is talking."""
+        if error_code in QUIET_ERRORS and self.on_quiet and not self._room_break:
+            try:
+                self.on_quiet()
+            except Exception as e:
+                logger.debug(f"[AUDIO_ENGINE] Quiet handler error: {e}")
+
+    def listen_to_room(self, seconds: float, on_done: Callable[[Optional[bytes]], None],
+                       sample_rate: int = 16000) -> bool:
+        """Pause talk recognition, record the room for a moment, then resume.
+
+        on_done(pcm_bytes or None) runs on the main thread after listening
+        for talk has started again. Returns False if it cannot start now.
+        """
+        if self._room_break or self.is_speaking():
+            return False
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            return False
+        was_listening = self._listening_active
+        self._room_break = True
+        self.stop_listening(discard=True)
+
+        def work():
+            data = None
+            for attempt in range(2):
+                # Give the recognizer a moment to let go of the microphone.
+                time.sleep(0.35 + 0.5 * attempt)
+                try:
+                    data = self.capture_pcm(seconds, sample_rate)
+                    break
+                except Exception as e:
+                    logger.info(f"[AUDIO_ENGINE] Room listening try {attempt + 1} failed: {e}")
+
+            def back(dt=None):
+                self._room_break = False
+                if was_listening and not self.is_speaking():
+                    self.start_listening()
+                try:
+                    on_done(data)
+                except Exception as e:
+                    logger.warning(f"[AUDIO_ENGINE] Room sound handler error: {e}")
+            schedule_once(back, 0)
+
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
     # ========================================================================
     # SPEECH RECOGNITION CONTROL (Called by Runtime only)
     # ========================================================================
     
     def start_listening(self, continuous: bool = True):
         """Start listening - ONLY Runtime calls this"""
-        if not self.recognizer.is_ready:
-            logger.error("[AUDIO_ENGINE] Cannot listen - recognizer not ready")
+        if not self.recognizer.available:
+            logger.error("[AUDIO_ENGINE] Cannot listen - recognizer not available")
             return False
         
-        self._listening_active = True
-        self.recognizer.start(continuous=continuous)
-        return True
+        started = bool(self.recognizer.start(continuous=continuous))
+        self._listening_active = started
+        return started
     
-    def stop_listening(self):
+    def stop_listening(self, discard: bool = False):
         """Stop listening - ONLY Runtime calls this"""
         self._listening_active = False
-        self.recognizer.stop()
+        self.recognizer.stop(discard=discard)
     
     def _handle_speech_result(self, text: str):
-        """Forward speech result to Runtime"""
+        """Forward speech result to Runtime, unless it is the AI's own voice."""
+        if self.echo_guard.should_drop(text):
+            logger.info(f"[AUDIO_ENGINE] Ignored own voice: {text[:40]}")
+            self.last_prosody = None
+            return
+        self.last_prosody = getattr(self.recognizer, "last_prosody", None)
         if self.on_speech_result:
             self.on_speech_result(text)
     
@@ -812,15 +1472,17 @@ class AudioEngine:
         Speak text - ONLY Runtime calls this.
         Automatically pauses recognition while speaking.
         """
-        # Pause listening while speaking
+        # Pause listening while speaking, dropping anything half-heard
         was_listening = self._listening_active
         if was_listening:
-            self.stop_listening()
+            self.stop_listening(discard=True)
         
         self._tts_active = True
+        self.echo_guard.started(text)
         
         def _on_complete():
             self._tts_active = False
+            self.echo_guard.finished()
             if self.on_speaking_complete:
                 self.on_speaking_complete()
             # Call user's callback
@@ -828,7 +1490,7 @@ class AudioEngine:
                 on_complete()
             # Resume listening if needed
             if was_listening:
-                schedule_once(lambda dt: self.start_listening(), 0.2)
+                schedule_once(lambda dt: self.start_listening(), ECHO_TAIL_SECONDS)
         
         self.tts.speak(text, params, on_complete=_on_complete, phoneme_cb=phoneme_cb)
     
@@ -867,18 +1529,38 @@ class MockAudioEngine:
         self.on_speech_result = None
         self.on_speaking_complete = None
         self._listening = False
+        self.last_prosody = None
+        self.on_quiet = None
         logger.info("[AUDIO_ENGINE] Using MOCK engine (desktop mode)")
+
+    def listen_to_room(self, seconds, on_done, sample_rate: int = 16000) -> bool:
+        return False
+
+    def take_utterance_pcm(self):
+        return None
     
     @property
     def is_ready(self) -> bool:
         return True
+
+    can_speak = True
+    can_listen = True
+    listen_problem = None
+    speak_problem = None
+
+    def choose_voice(self, timbre: float):
+        self.voice_timbre = timbre
+        logger.info(f"[AUDIO_ENGINE] MOCK: Birth voice timbre {timbre}")
+
+    def warm_up(self):
+        pass
     
     def start_listening(self, continuous: bool = True):
         self._listening = True
         logger.info("[AUDIO_ENGINE] MOCK: Started listening")
         return True
     
-    def stop_listening(self):
+    def stop_listening(self, discard: bool = False):
         self._listening = False
         logger.info("[AUDIO_ENGINE] MOCK: Stopped listening")
     

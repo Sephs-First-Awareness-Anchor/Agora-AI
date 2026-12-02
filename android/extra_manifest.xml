@@ -1,0 +1,13 @@
+<!-- Agora AI: package visibility for Android 11+ (API 30 and up).
+     Authored by Sunni (Sir) Morningstar and Cael Devo.
+     Without these queries the phone hides its speech recognizer and
+     text-to-speech engines from the app, so the microphone reports
+     unavailable and Agora's voice never starts. -->
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+</queries>
