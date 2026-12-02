@@ -121,6 +121,7 @@ jobs:
           # gradle clean; recreating it costs only a few seconds.
           rm -rf .buildozer/android/platform/build-*/dists .buildozer/android/app bin
 
+      - name: Build Debug APK (always logs)
         run: |
           set -euxo pipefail
           echo "Starting debug build..." | tee build.log
