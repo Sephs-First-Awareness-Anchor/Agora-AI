@@ -783,6 +783,32 @@ class ExpressiveFace(Widget):
             self.wake()
             self.express("eye_widen")
 
+    def on_sound(self, sound):
+        """What it heard in the room besides words: music, an alarm, noise.
+
+        A keen ear (high audio gain) and a playful nature move more to
+        music; an alarm startles; other sounds get a curious look.
+        """
+        sound = sound or {}
+        if self.is_speaking or not self._can_react(gap=2.0):
+            return
+        kind = sound.get("kind")
+        gain = float(sound.get("gain", 1.0) or 1.0)
+        play = self.personality.get("playfulness", 0.5)
+        if sound.get("music"):
+            if gain >= 1.3 or play >= 0.6:
+                self.express(random.choice(["happy_bounce", "side_to_side"]))
+            else:
+                self.express("gentle_sway")
+        elif kind == "alarm_like":
+            self.wake()
+            self.express("eye_widen")
+        elif kind in ("noise_like", "mechanical_like"):
+            if float(sound.get("loudness", 0.0) or 0.0) > 0.2:
+                self.express("raised_brow")
+            else:
+                self.express("head_tilt")
+
     def on_intent(self, intent):
         """React to what kind of thing the owner said."""
         reactions = {

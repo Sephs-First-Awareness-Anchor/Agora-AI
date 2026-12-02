@@ -160,6 +160,7 @@ SCENE_COLS, SCENE_ROWS = 16, 12
 CHROMA_COLS, CHROMA_ROWS = 8, 6
 # Face grid, upright (portrait). Width must be even for the detector.
 FACE_COLS, FACE_ROWS = 60, 80
+SNAP_LONG, SNAP_SHORT = 128, 96   # snapshot size for asking about a thing
 SCENE_INTERVAL = 0.5    # seconds between scene readings
 FACE_INTERVAL = 1.5     # seconds between face checks
 
@@ -188,6 +189,17 @@ def sample_plane(get, row_stride: int, pixel_stride: int, width: int, height: in
             x = min(width - 1, int(sx * width))
             y = min(height - 1, int(sy * height))
             out.append(int(get(y * row_stride + x * pixel_stride)) & 0xFF)
+    return out
+
+
+def upsample2(grid: list, cols: int, rows: int) -> list:
+    """Double a cols x rows grid in both directions (nearest neighbour)."""
+    out = []
+    for y in range(rows * 2):
+        row = grid[(y // 2) * cols:(y // 2 + 1) * cols]
+        for value in row:
+            out.append(value)
+            out.append(value)
     return out
 
 
@@ -240,6 +252,7 @@ class AndroidCameraCapture:
         self._last_face_count = 0
         self._face_rotation = 270   # front cameras usually; flips if none found
         self._face_detector = None
+        self._snapshot_cb = None   # set by request_snapshot
 
         # Java callbacks must stay referenced or they are garbage collected.
         self._java_refs = {}
@@ -470,6 +483,9 @@ class AndroidCameraCapture:
 
         now = time.time()
         try:
+            if self._snapshot_cb is not None:
+                callback, self._snapshot_cb = self._snapshot_cb, None
+                self._take_snapshot(image, callback, now)
             if now - self._last_frame_time < self._frame_interval:
                 return  # Throttle
             self._last_frame_time = now
@@ -524,6 +540,50 @@ class AndroidCameraCapture:
                 image.close()
             except Exception:
                 pass
+
+    def request_snapshot(self, callback) -> bool:
+        """Ask for a small upright colour picture of the next frame.
+
+        callback(snapshot) runs on the main thread with an
+        engine.agora_naming.Snapshot, or None if it could not be taken.
+        """
+        if self.state != CameraState.PREVIEW:
+            return False
+        self._snapshot_cb = callback
+        return True
+
+    def _take_snapshot(self, image, callback, now):
+        """Small upright RGB copy of this frame (kept in memory only)."""
+        from .agora_naming import Snapshot, yuv_planes_to_rgb
+        snapshot = None
+        try:
+            width, height = image.getWidth(), image.getHeight()
+            planes = image.getPlanes()
+            rotate = self._face_rotation
+            cols, rows = ((SNAP_SHORT, SNAP_LONG) if rotate in (90, 270)
+                          else (SNAP_LONG, SNAP_SHORT))
+            yp = planes[0]
+            luma = sample_plane(yp.getBuffer().get, yp.getRowStride(), yp.getPixelStride(),
+                                width, height, cols, rows, rotate=rotate)
+            if len(planes) >= 3:
+                cw, ch = max(1, width // 2), max(1, height // 2)
+                up, vp = planes[1], planes[2]
+                # Colour is sampled at half size and spread out, as the
+                # camera stores it.
+                hc, hr = cols // 2, rows // 2
+                u = upsample2(sample_plane(up.getBuffer().get, up.getRowStride(),
+                                           up.getPixelStride(), cw, ch, hc, hr,
+                                           rotate=rotate), hc, hr)
+                v = upsample2(sample_plane(vp.getBuffer().get, vp.getRowStride(),
+                                           vp.getPixelStride(), cw, ch, hc, hr,
+                                           rotate=rotate), hc, hr)
+            else:
+                u = v = [128] * len(luma)
+            snapshot = Snapshot(rgb=yuv_planes_to_rgb(luma, u, v, cols, rows),
+                                width=cols, height=rows, taken_at=now)
+        except Exception as e:
+            logger.warning(f"[CAMERA] Snapshot failed: {e}")
+        schedule_once(lambda: callback(snapshot), 0)
 
     def _count_faces(self, get, row_stride, pixel_stride, width, height) -> int:
         """Count faces with the phone's own detector on a small upright copy.
@@ -744,6 +804,13 @@ class VisionCapture:
         if self.on_frame:
             self.on_frame(frame)
 
+    def request_snapshot(self, callback) -> bool:
+        """Ask the camera for a small colour picture of what it sees now."""
+        camera = getattr(self, "camera", None)
+        if camera is None or not hasattr(camera, "request_snapshot"):
+            return False
+        return bool(camera.request_snapshot(callback))
+
     def _on_person_change(self, present: bool):
         """Forward person detection to runtime"""
         if self.on_person_present:
@@ -808,6 +875,9 @@ class MockVisionCapture:
     
     def is_active(self) -> bool:
         return self._active
+
+    def request_snapshot(self, callback) -> bool:
+        return False
     
     def get_summary(self) -> Dict[str, Any]:
         return {

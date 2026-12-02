@@ -586,7 +586,16 @@ class LearnedResponseComposer:
         for concept in getattr(self.evolution, "concepts", {}).values():
             if concept.lexeme == topic and concept.confidence > best_conf:
                 best, best_conf = concept.percept, concept.confidence
-        return best if best_conf >= 0.2 else None
+        if best_conf < 0.2:
+            return None
+        # A seen thing the owner has named is spoken of by its name.
+        namer = getattr(self, "percept_namer", None)
+        if namer is not None and best:
+            try:
+                return namer(best)
+            except Exception:
+                return best
+        return best
 
     def learned_templates(self, intent: str) -> List[str]:
         if not self.evolution:

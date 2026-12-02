@@ -6,7 +6,8 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 
 The live chat screen: Agora's expressive face on a clipped stage (it
 listens, thinks, talks and reacts as the conversation moves), a status line, chat bubbles that size to their text and wrap, typed
-input, and a microphone toggle. Everything the AI says comes from the
+input, a microphone toggle, and the snapshots Agora shares when it asks
+what something is (the part it means is marked). Everything the AI says comes from the
 one Runtime Authority; this screen only shows it.
 """
 
@@ -21,7 +22,9 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.stencilview import StencilView
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
-from kivy.graphics import Color, RoundedRectangle, Ellipse
+from kivy.graphics import Color, RoundedRectangle, Ellipse, Line
+from kivy.graphics.texture import Texture
+from kivy.uix.image import Image
 from kivy.metrics import dp
 from kivy.app import App
 from kivy.clock import Clock
@@ -93,6 +96,46 @@ class ChatBubble(Label):
             self.text_size = (max(dp(40), max_width - pad_x), None)
             self.texture_update()
         self.size = self.texture_size
+
+
+class SnapshotBubble(BoxLayout):
+    """A picture Agora took, with the part it is asking about marked."""
+
+    def __init__(self, snapshot, box, **kwargs):
+        super().__init__(orientation="vertical", size_hint=(None, None),
+                         padding=[dp(6), dp(6), dp(6), dp(6)], **kwargs)
+        self.box = box
+        texture = Texture.create(size=(snapshot.width, snapshot.height), colorfmt="rgb")
+        texture.blit_buffer(snapshot.rgb, colorfmt="rgb", bufferfmt="ubyte")
+        texture.flip_vertical()   # rows arrive top first
+        texture.mag_filter = "linear"
+        self.image = Image(texture=texture, allow_stretch=True, keep_ratio=True)
+        self.add_widget(self.image)
+        self.aspect = snapshot.width / float(snapshot.height or 1)
+        with self.canvas.before:
+            Color(*AI_BUBBLE)
+            self._bg = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+        with self.canvas.after:
+            Color(1.0, 0.85, 0.2, 1)
+            self._mark = Line(rectangle=(0, 0, 0, 0), width=dp(1.6))
+        self.bind(pos=self._redraw, size=self._redraw)
+        self.image.bind(pos=self._redraw, size=self._redraw)
+
+    def fit(self, max_width):
+        height = dp(170)
+        width = min(max_width, height * self.aspect)
+        self.size = (width + dp(12), width / self.aspect + dp(12))
+
+    def _redraw(self, *args):
+        self._bg.pos = self.pos
+        self._bg.size = self.size
+        shown_w, shown_h = self.image.norm_image_size
+        x0 = self.image.center_x - shown_w / 2
+        y0 = self.image.center_y - shown_h / 2
+        left, top, w, h = self.box
+        self._mark.rectangle = (x0 + left * shown_w,
+                                y0 + (1.0 - top - h) * shown_h,
+                                w * shown_w, h * shown_h)
 
 
 class CompanionScreen(Screen):
@@ -485,6 +528,28 @@ class CompanionScreen(Screen):
 
     def on_intent(self, intent):
         self._face("on_intent", intent)
+
+    def on_sound(self, sound):
+        self._face("on_sound", sound)
+
+    def on_snapshot_question(self, info):
+        """Show the picture Agora is asking about; the question follows as speech."""
+        snapshot = (info or {}).get("snapshot")
+        if snapshot is None or not hasattr(self, "chat_container"):
+            return
+        try:
+            bubble = SnapshotBubble(snapshot, info.get("box") or (0.25, 0.25, 0.5, 0.5))
+        except Exception as e:
+            logger.warning(f"[COMPANION] Could not show snapshot: {e}")
+            return
+        bubble.fit(self._bubble_max_width())
+        row = BoxLayout(orientation='horizontal', size_hint_y=None, height=bubble.height)
+        bubble.bind(height=row.setter('height'))
+        row.add_widget(bubble)
+        row.add_widget(Widget())
+        self._bubbles.append(bubble)
+        self.chat_container.add_widget(row)
+        Clock.schedule_once(self._scroll_to_latest, 0)
 
     def _send_message(self, *args):
         if not hasattr(self, "text_input"):

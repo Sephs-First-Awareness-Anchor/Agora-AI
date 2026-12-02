@@ -106,6 +106,8 @@ from .offline_ai_system import (
 )
 from .offline_ai_dynamics import OfflineAIEnergyRegulator, OfflineAIEntropicRegulator
 from .agora_competency import CompetencyLedger, stability_threshold
+from .agora_hearing import SOUND_SEEDS, SoundSense
+from .agora_naming import ObjectLookup, VisualNamer
 from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
 
 # Pretrained library loader for first-boot data injection
@@ -197,6 +199,9 @@ class OfflineAI:
         # Placeholders for heavy subsystems (initialized in initialize())
         self.lexicon = None
         self.competency = None
+        self.hearing = None
+        self.namer = None
+        self.object_lookup = None
         self.audio = None
         self.language = None
         self.vision = None
@@ -482,10 +487,25 @@ class OfflineAI:
         self.competency = CompetencyLedger.load(
             str(self.storage_dir / self.account_id / "competency"), gains,
             seeds={"literacy": BASE_LEXICAL_ANCHORS,
-                   "audio": BASE_PHONETIC_SEEDS,
+                   "audio": list(BASE_PHONETIC_SEEDS) + list(SOUND_SEEDS),
                    "visual": BASE_VISION_PERCEPTS})
         self.competency.sync_literacy(self.lexicon)
         self.response_composer.competency = self.competency
+        # Hearing beyond words: music, rhythm and other sounds of the room
+        musical = "musician" in (self.specialization.primary.value,
+                                 self.specialization.secondary.value)
+        try:
+            self.hearing = SoundSense(str(self.storage_dir / self.account_id / "sound"),
+                                      music_specialization=musical,
+                                      audio_gain=gains.get("audio", 1.0))
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Sound hearing unavailable: {e}")
+            self.hearing = None
+        # Names for what it sees come from the owner, or a lookup when online
+        self.namer = VisualNamer()
+        self.namer.load(getattr(self.vision.concept_memory, "concepts", {}))
+        self.response_composer.percept_namer = self.namer.display
+        self.object_lookup = ObjectLookup()
         # Personality offsets shape the voice genome once, when the AI is first created
         if is_new_profile:
             harmony = self.language.harmony
@@ -1115,6 +1135,36 @@ class OfflineAI:
 
         self.entropic.advance_generation()
 
+    def name_seen_thing(self, label: str, name: str, source: str = "owner") -> None:
+        """Keep the name of a thing Agora saw, as the owner gave or confirmed it.
+
+        The name is kept on the visual concept, tied to it like any word to
+        what is seen, and learned as a word.
+        """
+        if not label or not name:
+            return
+        concepts = self.vision.concept_memory.concepts
+        concept = concepts.get(label)
+        if concept is None:
+            concept = concepts[label] = {"label_hypotheses": {}, "confidence": 0.5}
+        hypotheses = concept.setdefault("label_hypotheses", {})
+        hypotheses[name] = 1.0
+        concept["name"] = name
+        concept["name_source"] = source
+        if self.namer is not None:
+            self.namer.names[label] = name
+        evolution = getattr(self.language.order, "evolution_engine", None)
+        if evolution is not None:
+            evolution.record_grounding("INFORM", name, label)
+        self.vision.record_grounding("INFORM", name, label, sound_class="speech")
+        if self.competency is not None:
+            self.competency.observe("grounding", f"{name}~{label}")
+        if self.lexicon is not None:
+            self.lexicon.process_text(name, "INFORM")
+            if self.competency is not None:
+                self.competency.sync_literacy(self.lexicon)
+        logger.info(f"[OFFLINE AI] Named '{label}' as '{name}' ({source})")
+
     def _process_multimodal_grounding(self, intent: str, text: str, visual_analysis: Dict[str, Any]):
         """Section VIII: Vision–Lexicon–Intent Grounding.
 
@@ -1123,7 +1173,8 @@ class OfflineAI:
         """
         import re
         objects = [o for o in (visual_analysis or {}).get("objects", []) if o][:2]
-        if not objects or not text:
+        sounds = [s for s in (visual_analysis or {}).get("sounds", []) if s][:1]
+        if not (objects or sounds) or not text:
             return
 
         lexemes = []
@@ -1141,6 +1192,13 @@ class OfflineAI:
 
         evolution = getattr(self.language.order, "evolution_engine", None)
         for lexeme in lexemes:
+            # Words said while a sound is in the air are tied to that sound.
+            for sound in sounds:
+                percept = f"heard {sound}"
+                if evolution is not None:
+                    evolution.record_grounding(intent, lexeme, percept)
+                if self.competency is not None:
+                    self.competency.observe("grounding", f"{lexeme}~{percept}")
             for percept in objects:
                 if evolution is not None:
                     evolution.record_grounding(intent, lexeme, percept)
@@ -1609,6 +1667,8 @@ class OfflineAI:
             self.lexicon.save_state()
         if self.competency is not None:
             self.competency.save()
+        if self.hearing is not None:
+            self.hearing.save()
         if self.audio:
             self.audio.save_state()
         if self.vision:
@@ -1784,6 +1844,8 @@ class OfflineAI:
         if hasattr(self, 'face_widget') and self.face_widget and hasattr(self.face_widget, 'cleanup'):
             self.face_widget.cleanup()
         self.end_conversation()
+        if getattr(self, "hearing", None) is not None:
+            self.hearing.end_session()
         self.memory.shutdown()
         logger.info(f"[OFFLINE AI] Shutdown complete for {self.account_id}")
 

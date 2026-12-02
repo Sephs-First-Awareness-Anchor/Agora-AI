@@ -85,6 +85,10 @@ def schedule_once(callback, delay=0):
 # ENUMERATIONS
 # ============================================================================
 
+# Recognizer errors that only mean nobody talked (speech timeout, no match).
+QUIET_ERRORS = (6, 7)
+
+
 class AudioEngineState(Enum):
     """Internal states - NOT the Runtime state machine"""
     UNINITIALIZED = auto()
@@ -763,12 +767,15 @@ class AndroidSpeechEngine:
         if self.on_error:
             schedule_once(lambda dt: self.on_error(error_code), 0)
         
-        # Auto-restart if continuous (unless critical error)
-        self._consecutive_errors += 1
+        # Auto-restart if continuous (unless critical error). A timeout
+        # with nobody talking is a quiet room, not a failure, so it does
+        # not count toward giving up.
+        if error_code not in QUIET_ERRORS:
+            self._consecutive_errors += 1
         if self._continuous and self._should_listen:
             if error_code not in [3, 9]:  # Not AUDIO or PERMISSIONS
                 if self._consecutive_errors < self._max_consecutive_errors:
-                    delay = min(1.0, 0.2 * self._consecutive_errors)
+                    delay = min(1.0, 0.2 * max(1, self._consecutive_errors))
                     schedule_once(lambda dt: self._start_internal(), delay)
                 else:
                     logger.error("[SPEECH] Too many consecutive errors, stopping")
@@ -991,9 +998,14 @@ class AudioEngine:
         self.on_speech_result: Optional[Callable[[str], None]] = None
         self.on_speaking_complete: Optional[Callable[[], None]] = None
         
+        # Called when the recognizer timed out with nobody talking.
+        self.on_quiet: Optional[Callable[[], None]] = None
+        self._room_break = False
+
         # Wire recognizer to forward to runtime
         self.recognizer.on_result = self._handle_speech_result
         self.recognizer.on_partial = self._handle_partial_result
+        self.recognizer.on_error = self._handle_recognizer_error
         
         logger.info(f"[AUDIO_ENGINE] Initialized (Android={IS_ANDROID}, JNIUS={JNIUS_AVAILABLE})")
     
@@ -1033,15 +1045,27 @@ class AudioEngine:
                          sample_rate: int = 16000) -> bytes:
         """Capture genuine PCM16 from Android, without a second audio engine.
 
-        Run on a worker thread only. Android AudioRecord's ByteBuffer
-        overload avoids importing a nonexistent `jnius.jarray` helper.
-        No audio files or text-derived acoustic signatures are created.
+        Run on a worker thread only. No audio files or text-derived
+        acoustic signatures are created.
         """
         if not (IS_ANDROID and JNIUS_AVAILABLE):
             raise RuntimeError("Microphone capture requires Android audio support")
         if not 0.4 <= duration_seconds <= 3.0:
             raise ValueError("Enrollment recordings must be 0.4–3 seconds")
         self.stop_listening()
+        return self.capture_pcm(duration_seconds, sample_rate)
+
+    def capture_pcm(self, duration_seconds: float, sample_rate: int = 16000) -> bytes:
+        """Record mono PCM16 for a few seconds; returns the bytes, saves nothing.
+
+        Run on a worker thread only, with the recognizer stopped. Android
+        AudioRecord's ByteBuffer overload avoids a nonexistent
+        `jnius.jarray` helper.
+        """
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            raise RuntimeError("Microphone capture requires Android audio support")
+        if not 0.4 <= duration_seconds <= 5.0:
+            raise ValueError("Recordings must be 0.4–5 seconds")
         from jnius import autoclass
         AudioRecord = autoclass("android.media.AudioRecord")
         AudioFormat = autoclass("android.media.AudioFormat")
@@ -1089,6 +1113,53 @@ class AudioEngine:
                 pass
             recorder.release()
         return bytes(collected)
+
+    def _handle_recognizer_error(self, error_code: int):
+        """Pass on quiet timeouts, so the runtime knows nobody is talking."""
+        if error_code in QUIET_ERRORS and self.on_quiet and not self._room_break:
+            try:
+                self.on_quiet()
+            except Exception as e:
+                logger.debug(f"[AUDIO_ENGINE] Quiet handler error: {e}")
+
+    def listen_to_room(self, seconds: float, on_done: Callable[[Optional[bytes]], None],
+                       sample_rate: int = 16000) -> bool:
+        """Pause talk recognition, record the room for a moment, then resume.
+
+        on_done(pcm_bytes or None) runs on the main thread after listening
+        for talk has started again. Returns False if it cannot start now.
+        """
+        if self._room_break or self.is_speaking():
+            return False
+        if not (IS_ANDROID and JNIUS_AVAILABLE):
+            return False
+        was_listening = self._listening_active
+        self._room_break = True
+        self.stop_listening(discard=True)
+
+        def work():
+            data = None
+            for attempt in range(2):
+                # Give the recognizer a moment to let go of the microphone.
+                time.sleep(0.35 + 0.5 * attempt)
+                try:
+                    data = self.capture_pcm(seconds, sample_rate)
+                    break
+                except Exception as e:
+                    logger.info(f"[AUDIO_ENGINE] Room listening try {attempt + 1} failed: {e}")
+
+            def back(dt=None):
+                self._room_break = False
+                if was_listening and not self.is_speaking():
+                    self.start_listening()
+                try:
+                    on_done(data)
+                except Exception as e:
+                    logger.warning(f"[AUDIO_ENGINE] Room sound handler error: {e}")
+            schedule_once(back, 0)
+
+        threading.Thread(target=work, daemon=True).start()
+        return True
 
     # ========================================================================
     # SPEECH RECOGNITION CONTROL (Called by Runtime only)
@@ -1192,7 +1263,11 @@ class MockAudioEngine:
         self.on_speaking_complete = None
         self._listening = False
         self.last_prosody = None
+        self.on_quiet = None
         logger.info("[AUDIO_ENGINE] Using MOCK engine (desktop mode)")
+
+    def listen_to_room(self, seconds, on_done, sample_rate: int = 16000) -> bool:
+        return False
     
     @property
     def is_ready(self) -> bool:

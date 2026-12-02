@@ -41,6 +41,7 @@ No other module may:
 """
 
 import inspect
+import threading
 import time
 import logging
 
@@ -76,6 +77,8 @@ from .agora_voice import (ECHO_TAIL_SECONDS, apply_pronunciations,
 # Vision capture
 from .offline_ai_vision_capture import create_vision_capture, VisionFrame
 from .agora_competency import stability_threshold
+from .agora_hearing import BREAK_SECONDS, pcm16_to_floats
+from .agora_naming import with_article
 from .agora_senses import SceneMemory, read_frame, utterance_signature, word_shapes
 
 # Expression processing
@@ -394,6 +397,8 @@ class OfflineAIRuntime:
         self.audio = audio_engine if audio_engine is not None else create_audio_engine(language)
         self.audio.on_speech_result = self._on_speech_result
         self.audio.on_speaking_complete = self._on_speech_complete
+        if hasattr(self.audio, "on_quiet"):
+            self.audio.on_quiet = self._on_quiet
         
         # Vision subsystem
         self.vision = None
@@ -760,6 +765,10 @@ class OfflineAIRuntime:
         # Process audio/phonetic updates
         for update in self._evolution_queue.get("audio", []):
             try:
+                if update.get("action") == "sound":
+                    self._consolidate_sound(update)
+                    total_processed += 1
+                    continue
                 if hasattr(self.ai, 'audio') and self.ai.audio:
                     self.ai.audio.record_audio_interaction(
                         audio_features=update.get("features", {}),
@@ -1211,6 +1220,9 @@ class OfflineAIRuntime:
         
         logger.info(f"[RUNTIME] Audio: {text}")
         self._last_interaction_time = time.time()
+        hearing = self._hearing()
+        if hearing is not None:
+            hearing.note_speech()
 
         # Show what was heard in the chat, as typed messages are shown.
         screen = getattr(self.ui, "screen", None) if self.ui else None
@@ -1351,6 +1363,10 @@ class OfflineAIRuntime:
                 "label": label,
                 "features": list(reading.features),
             })
+        for label in noticed:
+            if self._should_ask_about(label, faces):
+                self._ask_about(label)
+                break
         return labels
 
     def _consolidate_word_sound(self, word: str, shape: str, intent: Optional[str]) -> bool:
@@ -1444,13 +1460,200 @@ class OfflineAIRuntime:
                     genome["motion_sensitivity"] = min(1.0, float(genome.get("motion_sensitivity", 0.5)) + step)
         return became_stable
 
+    # ---- HEARING BEYOND WORDS ----
+
+    def _hearing(self):
+        return getattr(self.ai, "hearing", None) if self.ai else None
+
+    def _on_quiet(self):
+        """Nobody talked for a while: now and then, listen to the room."""
+        hearing = self._hearing()
+        if hearing is None or not self.listening_enabled:
+            return
+        if self.state in (AIRuntimeState.SPEAKING, AIRuntimeState.THINKING):
+            return
+        hearing.note_quiet()
+        if not hearing.due():
+            return
+        try:
+            started = self.audio.listen_to_room(BREAK_SECONDS, self._on_room_sound)
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Room listening unavailable: {e}")
+            started = False
+        if started:
+            hearing.start_break()
+
+    def _on_room_sound(self, data):
+        """A few seconds of the room: read it, react, queue it for learning."""
+        hearing = self._hearing()
+        if hearing is None:
+            return
+        hearing.end_break()
+        if not data:
+            return
+        try:
+            reading = hearing.hear(pcm16_to_floats(data))
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Could not read room sound: {e}")
+            return
+        if reading is not None:
+            self._learn_from_sound(reading)
+
+    def _learn_from_sound(self, reading):
+        """React to a sound now; learn it at consolidation, like a word."""
+        logger.info(f"[RUNTIME] Heard {reading.word} ({reading.kind}) "
+                    f"concepts={len(reading.concepts)} rhythm={reading.rhythm}")
+        self.queue_evolution("audio", {
+            "action": "sound",
+            "kind": reading.kind,
+            "concepts": list(reading.concepts),
+            "rhythm": reading.rhythm,
+            "features": list(reading.features),
+        })
+        affect = getattr(self.ai, "affect", None) if self.ai else None
+        gain = getattr(self._hearing(), "audio_gain", 1.0) or 1.0
+        if affect is not None:
+            try:
+                if reading.is_music:
+                    affect.valence = min(1.0, affect.valence + 0.04 * gain)
+                    affect.arousal = min(1.0, affect.arousal + 0.03 * gain)
+                elif reading.kind == "alarm_like":
+                    affect.arousal = min(1.0, affect.arousal + 0.15)
+            except Exception:
+                pass
+        self._screen_call("on_sound", {
+            "kind": reading.kind,
+            "word": reading.word,
+            "music": reading.is_music,
+            "loudness": reading.loudness,
+            "gain": gain,
+        })
+
+    def _consolidate_sound(self, update: dict) -> int:
+        """Count what was heard; returns how many sounds just became known."""
+        ledger = getattr(self.ai, "competency", None)
+        if ledger is None:
+            return 0
+        known = 0
+        forms = [f"sound:{update.get('kind', 'silence_like')}"]
+        forms += [c for c in update.get("concepts") or [] if c]
+        if update.get("rhythm"):
+            forms.append(update["rhythm"])
+        for form in forms:
+            if ledger.observe("audio", form):
+                known += 1
+        return known
+
+    # ---- NAMING WHAT IT SEES ----
+
+    def _namer(self):
+        return getattr(self.ai, "namer", None) if self.ai else None
+
+    def _recognised(self, label: str) -> bool:
+        """Seen often enough to be the same thing again (counting this session)."""
+        ledger = getattr(self.ai, "competency", None) if self.ai else None
+        if ledger is None:
+            return False
+        visual = ledger["visual"]
+        if visual.is_known(label):
+            return True
+        pending = sum(1 for u in self._evolution_queue.get("vision", [])
+                      if u.get("action") == "sighting" and u.get("label") == label)
+        return visual.counts.get(label, 0) + pending >= visual.threshold
+
+    def _should_ask_about(self, label: str, faces: int) -> bool:
+        namer = self._namer()
+        if namer is None or getattr(self, "vision", None) is None:
+            return False
+        if self.state != AIRuntimeState.LISTENING or self.speech_in_progress:
+            return False
+        someone = bool(faces) or bool(getattr(self.scene, "person_present", False))
+        return namer.should_ask(label, self._recognised(label), someone)
+
+    def _ask_about(self, label: str) -> bool:
+        """Take a snapshot and ask what the thing is (or check a looked-up guess)."""
+        request = getattr(getattr(self, "vision", None), "request_snapshot", None)
+        if request is None:
+            return False
+        try:
+            return bool(request(lambda snap, l=label: self._on_snapshot(l, snap)))
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Snapshot request failed: {e}")
+            return False
+
+    def _on_snapshot(self, label: str, snapshot):
+        if snapshot is None or self.state != AIRuntimeState.LISTENING:
+            return
+        lookup = getattr(self.ai, "object_lookup", None) if self.ai else None
+        if lookup is not None and lookup.configured:
+            def work():
+                guess = None
+                try:
+                    guess = lookup.identify(snapshot)
+                except Exception as e:
+                    logger.warning(f"[RUNTIME] Lookup failed: {e}")
+                schedule_once(lambda dt=None: self._put_question(label, snapshot, guess), 0)
+            threading.Thread(target=work, daemon=True).start()
+            return
+        self._put_question(label, snapshot, None)
+
+    def _put_question(self, label: str, snapshot, guess):
+        namer = self._namer()
+        if namer is None or self.state != AIRuntimeState.LISTENING:
+            return
+        name, source = (guess[0], guess[2]) if guess else (None, "")
+        question = namer.ask(label, snapshot, guess=name, guess_source=source)
+        logger.info(f"[RUNTIME] Asking about {label}: {question.text}")
+        self._screen_call("on_snapshot_question", {
+            "label": label,
+            "question": question.text,
+            "snapshot": snapshot,
+            "box": snapshot.box,
+            "guess": name,
+        })
+        self._transition_to(AIRuntimeState.THINKING)
+        self.disable_listening(discard=True)
+        self.on_response_ready(question.text)
+
+    def _answer_naming(self, text: str) -> bool:
+        """Take the owner's reply to "What is this?" as the thing's name."""
+        namer = self._namer()
+        if namer is None or namer.pending is None:
+            return False
+        answer = namer.answer(text)
+        if answer is None:
+            return False
+        if answer.declined:
+            reply = "Okay, never mind."
+        else:
+            namer_fn = getattr(self.ai, "name_seen_thing", None)
+            if callable(namer_fn):
+                try:
+                    namer_fn(answer.label, answer.name, answer.source)
+                except Exception as e:
+                    logger.warning(f"[RUNTIME] Could not keep the name: {e}")
+            reply = f"{with_article(answer.name).capitalize()}. Got it."
+        if self.state == AIRuntimeState.IDLE:
+            # An introvert rested after asking; the answer wakes it to reply.
+            self._transition_to(AIRuntimeState.LISTENING)
+        self._transition_to(AIRuntimeState.THINKING)
+        self.disable_listening(discard=True)
+        self.on_response_ready(reply)
+        return True
+
     def _visual_context(self) -> Optional[dict]:
         """What was seen in the last few seconds, for grounding words."""
         genome = self._visual_genome()
         recent = self.scene.recent_percepts(focus=genome.get("focus", 0.5))
-        if not recent:
-            return None
-        return {"objects": recent, "source": "camera"}
+        context = {}
+        if recent:
+            context["objects"] = recent
+            context["source"] = "camera"
+        hearing = self._hearing()
+        sound = hearing.recent_sound() if hearing is not None else None
+        if sound is not None:
+            context["sounds"] = [sound.word]
+        return context or None
     
     # ========================================================================
     # INPUT PROCESSING
@@ -1463,9 +1666,14 @@ class OfflineAIRuntime:
         if self._learn_pronunciation(text):
             return
         
+        # An answer to "What is this?" counts even if Agora went quiet after
+        # asking, and before wake words ("okay, it's a mug" is an answer).
+        if self._answer_naming(text):
+            return
+
         if self._check_control_phrases(normalized):
             return
-        
+
         if self.state == AIRuntimeState.IDLE:
             return
         
