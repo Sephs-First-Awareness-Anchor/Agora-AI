@@ -17,6 +17,7 @@ import logging
 
 from .agora_scheduling import schedule_once as _shared_schedule_once
 from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard, pick_installed_voice
+from .agora_senses import UtteranceMeter
 import threading
 import time
 from typing import Callable, Optional
@@ -621,6 +622,10 @@ class AndroidSpeechEngine:
         self.on_partial: Optional[Callable[[str], None]] = None
         self.on_error: Optional[Callable[[int], None]] = None
         self.on_ready: Optional[Callable[[], None]] = None
+
+        # Loudness and pace of what the owner says (from RMS levels).
+        self.meter = UtteranceMeter()
+        self.last_prosody = None
         
         # Control flags
         self._continuous = False
@@ -699,10 +704,11 @@ class AndroidSpeechEngine:
             def onBeginningOfSpeech(self):
                 logger.debug("[SPEECH] Speech began")
                 engine._consecutive_errors = 0  # Reset error count on success
+                engine.meter.begin()
             
             @java_method('(F)V')
             def onRmsChanged(self, rmsdB):
-                pass  # Could use for visualizer
+                engine.meter.level(rmsdB)
             
             @java_method('([B)V')
             def onBufferReceived(self, buffer):
@@ -711,6 +717,7 @@ class AndroidSpeechEngine:
             @java_method('()V')
             def onEndOfSpeech(self):
                 logger.debug("[SPEECH] Speech ended")
+                engine.meter.end()
             
             @java_method('(I)V')
             def onError(self, error):
@@ -776,9 +783,10 @@ class AndroidSpeechEngine:
             if matches and matches.size() > 0:
                 text = matches.get(0)
                 logger.info(f"[SPEECH] Result: {text}")
+                prosody = self.meter.finish(text)
                 
                 if self.on_result:
-                    schedule_once(lambda dt, t=text: self.on_result(t), 0)
+                    schedule_once(lambda dt, t=text, p=prosody: self._deliver_result(t, p), 0)
             
             # Restart if continuous
             if self._continuous and self._should_listen:
@@ -787,6 +795,12 @@ class AndroidSpeechEngine:
         except Exception as e:
             logger.error(f"[SPEECH] Results error: {e}")
     
+    def _deliver_result(self, text, prosody):
+        """Hand a result on with the loudness and pace it was said with."""
+        self.last_prosody = prosody
+        if self.on_result:
+            self.on_result(text)
+
     def _on_partial(self, partial):
         """Handle partial results"""
         try:
@@ -970,6 +984,8 @@ class AudioEngine:
         self._listening_active = False
         self._tts_active = False
         self.echo_guard = EchoGuard()
+        # Loudness and pace of the last heard line, when measured.
+        self.last_prosody = None
         
         # Runtime callbacks
         self.on_speech_result: Optional[Callable[[str], None]] = None
@@ -1097,7 +1113,9 @@ class AudioEngine:
         """Forward speech result to Runtime, unless it is the AI's own voice."""
         if self.echo_guard.should_drop(text):
             logger.info(f"[AUDIO_ENGINE] Ignored own voice: {text[:40]}")
+            self.last_prosody = None
             return
+        self.last_prosody = getattr(self.recognizer, "last_prosody", None)
         if self.on_speech_result:
             self.on_speech_result(text)
     
@@ -1173,6 +1191,7 @@ class MockAudioEngine:
         self.on_speech_result = None
         self.on_speaking_complete = None
         self._listening = False
+        self.last_prosody = None
         logger.info("[AUDIO_ENGINE] Using MOCK engine (desktop mode)")
     
     @property

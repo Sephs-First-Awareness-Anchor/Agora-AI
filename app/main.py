@@ -770,6 +770,10 @@ class KOCompanionApp(App):
     
     def on_pause(self):
         """Called when app is paused (Android)"""
+        runtime = getattr(self, "ai_runtime", None)
+        if runtime is not None and hasattr(runtime, "flush_learning"):
+            # Apply what was heard and seen this session before saving.
+            runtime.flush_learning()
         if self.ai_instance:
             self.ai_instance.save_state()
             logger.info("[APP] State saved on pause")
@@ -781,6 +785,14 @@ class KOCompanionApp(App):
     
     def on_stop(self):
         """Called when app is closing"""
+        runtime = getattr(self, "ai_runtime", None)
+        if runtime is not None and hasattr(runtime, "flush_learning"):
+            runtime.flush_learning()
+            if self.ai_instance:
+                try:
+                    self.ai_instance.save_state()
+                except Exception as exc:
+                    logger.warning(f"[APP] Save on close failed: {exc}")
         if self.factory:
             self.factory.shutdown_all()
         

@@ -1105,29 +1105,45 @@ class OfflineAI:
         self.entropic.advance_generation()
 
     def _process_multimodal_grounding(self, intent: str, text: str, visual_analysis: Dict[str, Any]):
-        """Section VIII: Vision–Lexicon–Intent Grounding."""
-        import re
-        words = re.findall(r'\w+', text.lower())
-        objects = visual_analysis.get("objects", [])
+        """Section VIII: Vision–Lexicon–Intent Grounding.
 
-        if not objects or not words:
+        Binds the words the turn is about to what was seen while they were
+        said (a red thing held up while the owner says "ball").
+        """
+        import re
+        objects = [o for o in (visual_analysis or {}).get("objects", []) if o][:2]
+        if not objects or not text:
             return
 
-        # Simple grounding: bind the primary intent, the first recognized object, and a core word
-        lexeme = words[0]
-        percept = objects[0]
+        lexemes = []
+        composer = getattr(self, "response_composer", None)
+        if composer is not None and hasattr(composer, "topics_in"):
+            try:
+                lexemes = list(composer.topics_in(text))
+            except Exception:
+                lexemes = []
+        if not lexemes:
+            lexemes = [w for w in re.findall(r"[a-z']+", text.lower()) if len(w) > 3]
+        lexemes = lexemes[:2]
+        if not lexemes:
+            return
 
-        # Use the language bootstrap's evolution engine for grounding
-        if hasattr(self.language.order, "evolution_engine") and self.language.order.evolution_engine:
-            self.language.order.evolution_engine.record_grounding(intent, lexeme, percept)
-
-        # Expand grounding in Vision Manager: bind (intent, lexeme, visual_concept, sound_class)
-        self.vision.record_grounding(intent, lexeme, percept, sound_class="speech")
+        evolution = getattr(self.language.order, "evolution_engine", None)
+        for lexeme in lexemes:
+            for percept in objects:
+                if evolution is not None:
+                    evolution.record_grounding(intent, lexeme, percept)
+                # Bind (intent, lexeme, visual_concept, sound_class) in vision memory
+                self.vision.record_grounding(intent, lexeme, percept, sound_class="speech")
     
     def process_input(self, user_input: str, image_path: Optional[str] = None, voice_fingerprint: Optional[str] = None,
-                      audio_metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                      audio_metadata: Optional[Dict[str, Any]] = None,
+                      visual_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Process user input and prepare for response generation.
+
+        visual_context: what the camera showed in the last few seconds
+        ({"objects": [...]}) so the turn's words can be grounded in it.
 
         Returns analysis dict with everything needed to generate response.
         """
@@ -1199,6 +1215,9 @@ class OfflineAI:
             # Micro-Reaction Engine Ingestion
             self.micro_react.process_observation(visual_analysis)
             process_visual_gesture(visual_analysis, self.affect)
+        elif visual_context:
+            # Live camera percepts, already read by the runtime
+            visual_analysis = dict(visual_context)
 
         # 2.5 Audio Prosody Ingestion
         if audio_metadata:

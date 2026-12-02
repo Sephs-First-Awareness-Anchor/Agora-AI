@@ -15,6 +15,12 @@ a static icon:
 - listens with wide eyes and raised brows, thinks with a sideways look,
   and talks with a mouth driven by the speech's phonemes and a bobbing head
 - reacts when the owner sends a message or taps the face
+- its personality (from its birth traits and what it has learned) sets how
+  often it does something on its own, which expressions it favours and
+  how lively its movement is
+- reacts to what the camera sees (someone arriving, sudden movement, a
+  new thing held up, the room getting dark), to how loudly the owner
+  spoke, and to what kind of thing they said (a question, thanks...)
 - an introvert companion rests as a small bubble in a corner when idle
   and springs back to full size when the conversation resumes
 
@@ -26,6 +32,8 @@ import logging
 import math
 import random
 import time
+
+from engine.agora_senses import companion_personality
 
 from kivy.animation import Animation
 from kivy.clock import Clock
@@ -121,6 +129,10 @@ class ExpressiveFace(Widget):
         self._idle_after_speech = None
         self._events = []
         self._needs_redraw = True
+        # Behaviour levels from birth traits and learning (0..1).
+        self.personality = companion_personality()
+        self._personality_synced = 0.0
+        self._last_seen_reaction = 0.0
 
         self.bind(pos=self._request_redraw, size=self._request_redraw)
         for prop in _FEATURES + ("face_x", "face_y", "wobble", "is_bubble",
@@ -154,8 +166,29 @@ class ExpressiveFace(Widget):
         Animation.cancel_all(self)
 
     def connect_ai(self, ai_instance):
-        """Read mood from the AI; the face's own loops do the animating."""
+        """Read mood and personality from the AI; the face animates itself."""
         self.ai = ai_instance
+        self.sync_personality()
+
+    def sync_personality(self):
+        """Fold birth traits and learned parameters into behaviour levels."""
+        self._personality_synced = time.time()
+        ai = self.ai
+        if ai is None:
+            return
+        birth = getattr(getattr(ai, "onboarding_profile", None), "birth_record", None)
+        params = None
+        governor = getattr(ai, "governor", None)
+        if governor is not None:
+            try:
+                params = governor.get_personalized_parameters()
+            except Exception:
+                params = None
+        presence = getattr(getattr(ai, "energy", None), "presence", None)
+        try:
+            self.personality = companion_personality(birth, params, presence)
+        except Exception as exc:
+            logger.debug(f"[FACE] Personality unavailable: {exc}")
 
     def set_theme(self, theme):
         """Tint the face with the owner's theme colors."""
@@ -220,6 +253,10 @@ class ExpressiveFace(Widget):
         now = time.time()
         self._phase += dt
 
+        # Learned parameters drift, so the personality is re-read now and then.
+        if now - self._personality_synced > 20.0:
+            self.sync_personality()
+
         # Glide toward the target spot, with a little overshoot wobble.
         step = min(1.0, self._move_speed * dt)
         self.face_x += (self._target_x - self.face_x) * step
@@ -250,7 +287,7 @@ class ExpressiveFace(Widget):
             if (now >= self._next_creative and not self.is_listening
                     and not self.is_thinking):
                 self.express(self._pick_expression())
-                self._next_creative = now + random.uniform(6.0, 13.0)
+                self._next_creative = now + self._creative_gap()
 
     def _follow_mood(self, dt):
         """Ease the resting expression toward the AI's current mood."""
@@ -397,19 +434,41 @@ class ExpressiveFace(Widget):
     # Expressions
     # ------------------------------------------------------------------
 
+    def _creative_gap(self):
+        """Seconds until the next thing it does on its own.
+
+        An expressive, restless companion acts more often; a calm one less.
+        """
+        p = self.personality
+        liveliness = 0.6 * p.get("expressiveness", 0.5) + 0.4 * p.get("restlessness", 0.4)
+        low = 9.0 - 6.0 * liveliness
+        return random.uniform(low, low * 2.0)
+
     def _pick_expression(self):
+        """Choose an expression from mood, weighted by personality."""
         valence, arousal = self._mood()
-        choices = ["head_tilt", "scanning_look", "feature_shuffle", "eye_sparkle"]
+        p = self.personality
+        play = p.get("playfulness", 0.5)
+        rest = p.get("restlessness", 0.4)
+        curious = p.get("curiosity", 0.5)
+        weighted = [("head_tilt", 0.6 + curious), ("scanning_look", 0.4 + curious),
+                    ("eye_sparkle", 0.5 + 0.5 * p.get("expressiveness", 0.5)),
+                    ("feature_shuffle", 0.2 + play)]
         if valence > 0.1:
-            choices += ["big_grin", "happy_bounce", "playful_wink", "side_to_side"]
+            weighted += [("big_grin", 0.8), ("happy_bounce", 0.4 + play),
+                         ("playful_wink", 0.2 + play), ("side_to_side", 0.3 + rest)]
         if arousal > 0.5:
-            choices += ["eye_widen", "raised_brow", "peek_from_side", "bounce_around"]
+            weighted += [("eye_widen", 0.6), ("raised_brow", 0.4 + curious),
+                         ("peek_from_side", 0.2 + rest), ("bounce_around", 0.1 + rest)]
         if arousal < 0.35:
-            choices += ["slow_blink", "gentle_sway", "dreamy_look"]
-        if random.random() < 0.25:
-            choices += ["sly_smirk", "one_eye_bigger", "wiggly_brows",
-                        "squash_pop", "move_to_corner"]
-        return random.choice(choices)
+            weighted += [("slow_blink", 0.8), ("gentle_sway", 0.6), ("dreamy_look", 0.5)]
+        if play > 0.55 or random.random() < 0.25:
+            weighted += [("sly_smirk", 0.2 + 0.4 * play), ("one_eye_bigger", 0.3 * play),
+                         ("wiggly_brows", 0.4 * play), ("squash_pop", 0.4 * play),
+                         ("move_to_corner", 0.5 * rest)]
+        names = [name for name, _ in weighted]
+        weights = [max(0.01, w) for _, w in weighted]
+        return random.choices(names, weights=weights)[0]
 
     def express(self, name):
         """Play a named expression. Unknown names are ignored."""
@@ -676,6 +735,66 @@ class ExpressiveFace(Widget):
         """The owner just said something: lean in with interest."""
         self.wake()
         self.express("lean_forward")
+
+    # ------------------------------------------------------------------
+    # Senses and intent
+    # ------------------------------------------------------------------
+
+    def _can_react(self, gap=1.5):
+        """True when free to react (not talking, not mid-expression, not resting)."""
+        now = time.time()
+        if self.is_speaking or self.is_bubble or self._busy():
+            return False
+        if now - self._last_seen_reaction < gap:
+            return False
+        self._last_seen_reaction = now
+        return True
+
+    def on_person_present(self, present):
+        """Someone came into (or left) the camera's view."""
+        if present:
+            if self._can_react(gap=3.0):
+                self.express("eye_sparkle" if self.personality.get("playfulness", 0.5) < 0.6
+                             else "happy_bounce")
+        elif not self.is_speaking and not self.is_listening:
+            self._play(Animation(gaze_x=random.choice([-0.4, 0.4]), duration=0.3))
+
+    def on_seen(self, seen):
+        """What the camera showed: sudden movement, a new thing, the light."""
+        seen = seen or {}
+        if seen.get("sudden_motion") and self._can_react():
+            self.express("eye_widen" if self.personality.get("curiosity", 0.5) < 0.6
+                         else "dramatic_gasp")
+        elif seen.get("noticed") and self._can_react(gap=4.0):
+            self.express("lean_forward" if self.personality.get("curiosity", 0.5) >= 0.5
+                         else "raised_brow")
+        brightness = seen.get("brightness")
+        if brightness is not None and not self.is_speaking and not self.is_bubble:
+            # A dark room makes the eyes heavy; light opens them again.
+            target = 0.35 if brightness < 0.12 else 0.0
+            if abs(self.lid_droop - target) > 0.05:
+                Animation(lid_droop=target, duration=1.2).start(self)
+
+    def on_heard(self, prosody):
+        """How the owner said it: loud or emphatic speech gets a bigger reaction."""
+        prosody = prosody or {}
+        volume = float(prosody.get("volume", 0.5) or 0.5)
+        if prosody.get("emphasis") or volume > 0.75:
+            self.wake()
+            self.express("eye_widen")
+
+    def on_intent(self, intent):
+        """React to what kind of thing the owner said."""
+        reactions = {
+            "QUESTION": "head_tilt", "EXPLORE": "head_tilt", "EVALUATE": "head_tilt",
+            "CONNECT": "big_grin", "THANK": "happy_bounce", "APOLOGIZE": "slow_blink",
+            "EXPRESS": "lean_forward", "REACT": "eye_widen", "REQUEST": "raised_brow",
+            "DIRECT": "raised_brow",
+        }
+        base = str(intent or "").split("_")[0].split("+")[0].upper()
+        name = reactions.get(base)
+        if name and not self.is_speaking:
+            self.express(name)
 
     def go_idle(self, introvert=True):
         """Conversation paused: an introvert rests as a bubble, an extrovert relaxes."""

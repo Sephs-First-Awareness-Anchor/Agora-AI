@@ -2302,6 +2302,7 @@ class EmoteRuntime:
 
 def process_audio_prosody(pitch: float, tempo: float, volume: float, affect: AffectState):
     affect.arousal += (tempo - 0.5) * 0.1
+    affect.arousal += (volume - 0.5) * 0.06
     affect.valence += (pitch - 0.5) * 0.05
 
 def process_visual_gesture(observed: Dict[str, Any], affect: AffectState):

@@ -473,6 +473,19 @@ class CompanionScreen(Screen):
     def on_ai_speaking_end(self):
         self._face("stop_speaking")
 
+    # What the companion sees and hears, passed on by the runtime.
+    def on_seen(self, seen):
+        self._face("on_seen", seen)
+
+    def on_person_present(self, present):
+        self._face("on_person_present", present)
+
+    def on_heard(self, prosody):
+        self._face("on_heard", prosody)
+
+    def on_intent(self, intent):
+        self._face("on_intent", intent)
+
     def _send_message(self, *args):
         if not hasattr(self, "text_input"):
             return

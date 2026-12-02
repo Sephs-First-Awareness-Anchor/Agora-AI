@@ -40,6 +40,7 @@ No other module may:
 - Modify affect state directly
 """
 
+import inspect
 import time
 import logging
 
@@ -74,6 +75,7 @@ from .agora_voice import (ECHO_TAIL_SECONDS, apply_pronunciations,
 
 # Vision capture
 from .offline_ai_vision_capture import create_vision_capture, VisionFrame
+from .agora_senses import SceneMemory, read_frame, utterance_signature, word_shapes
 
 # Expression processing
 from .offline_ai_expression import (
@@ -424,6 +426,12 @@ class OfflineAIRuntime:
         # Expression signals
         self._last_audio_signal = AudioSignal()
         self._last_visual_signal = VisualSignal()
+
+        # What the camera has really shown lately, and the last frame's
+        # brightness grid (for movement).
+        self.scene = SceneMemory()
+        self._last_luma = None
+        self._input_params = None
         
         # Tracking
         self._consolidation_pending = False
@@ -720,6 +728,13 @@ class OfflineAIRuntime:
             self._evolution_queue[category].append(update)
             logger.debug(f"[RUNTIME] Queued {category} evolution: {len(self._evolution_queue[category])} pending")
 
+    def flush_learning(self):
+        """Apply queued learning now (the app calls this when it is paused)."""
+        try:
+            self._process_evolution_queue()
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Could not apply queued learning: {e}")
+
     def _process_evolution_queue(self):
         """Process all queued evolution updates during consolidation."""
         if not self.ai:
@@ -746,6 +761,13 @@ class OfflineAIRuntime:
                         text_content=update.get("text"),
                         intent=update.get("intent")
                     )
+                    # Each heard word keeps the sound shapes it was heard with.
+                    bindings = getattr(getattr(self.ai.audio, "phonetic_memory", None),
+                                       "word_bindings", None)
+                    if bindings is not None:
+                        for word, shape in (update.get("word_shapes") or {}).items():
+                            if shape not in bindings[word]:
+                                bindings[word].append(shape)
                     total_processed += 1
             except Exception as e:
                 logger.debug(f"[RUNTIME] Audio evolution error: {e}")
@@ -1196,13 +1218,17 @@ class OfflineAIRuntime:
         if self.state == AIRuntimeState.SPEAKING:
             self._handle_interruption()
         
-        # Android SpeechRecognizer supplies a transcript, NOT raw PCM.
-        # In particular, never fabricate pitch, phonemes, or a speaker
-        # fingerprint from a text hash or the current time.
-        self._process_text_input(text)
+        # Android SpeechRecognizer supplies a transcript and loudness, NOT raw
+        # PCM. Never fabricate pitch, phonemes, or a speaker fingerprint from
+        # a text hash or the current time; what is measured is passed on.
+        self._process_text_input(text, heard=True)
 
     def _extract_phonetic_signature(self, text: str):
-        """Transcript-only callback has no acoustic phonetic signature."""
+        """Transcript-only callback has no acoustic phonetic signature.
+
+        Heard lines are learned by their word shapes instead (see
+        _learn_heard_line), which are labelled as coming from words.
+        """
         return None
 
     def _extract_voice_fingerprint(self, text: str):
@@ -1229,14 +1255,46 @@ class OfflineAIRuntime:
         
         if self.ai and hasattr(self.ai, 'visible'):
             self.ai.visible = present
-    
+        self._screen_call("on_person_present", present)
+
+    def _visual_genome(self) -> dict:
+        """The vision competency genome (focus, motion, detail...)."""
+        vision = getattr(self.ai, "vision", None) if self.ai else None
+        genome = getattr(vision, "genome", None) if vision is not None else None
+        return genome if isinstance(genome, dict) else {}
+
+    def _visual_gain(self) -> float:
+        """How quickly this companion's sight improves (its specialization)."""
+        composer = getattr(self.ai, "response_composer", None) if self.ai else None
+        try:
+            return float(composer.profile.gain_vector().get("visual", 1.0))
+        except Exception:
+            return 1.0
+
     def _on_vision_frame(self, frame: VisionFrame):
-        """Handle vision frame with full analysis."""
-        # Convert faces to visual signal
+        """Read a real camera frame and feed what it showed into learning."""
+        genome = self._visual_genome()
+        reading = None
+        luma = getattr(frame, "luma", None)
+        if luma and getattr(frame, "grid_width", 0):
+            try:
+                reading = read_frame(
+                    luma, frame.grid_width, frame.grid_height,
+                    frame.chroma_u, frame.chroma_v, frame.chroma_width, frame.chroma_height,
+                    previous=self._last_luma,
+                    motion_sensitivity=genome.get("motion_sensitivity", 0.5),
+                    face_count=getattr(frame, "face_count", 0),
+                    timestamp=frame.timestamp)
+            except ValueError as e:
+                logger.debug(f"[RUNTIME] Frame unreadable: {e}")
+            self._last_luma = list(luma)
+
+        faces = max(len(frame.faces), getattr(frame, "face_count", 0) or 0)
         signal = VisualSignal(
-            faces_detected=len(frame.faces),
-            brightness=frame.brightness,
-            motion_level=0.5 if frame.motion_detected else 0.0,
+            faces_detected=faces,
+            brightness=reading.brightness if reading else frame.brightness,
+            motion_level=reading.motion if reading else (0.5 if frame.motion_detected else 0.0),
+            sudden_motion=bool(reading and reading.sudden_motion),
             timestamp=frame.timestamp
         )
         
@@ -1247,15 +1305,64 @@ class OfflineAIRuntime:
             signal.face_size = primary.width * primary.height
             signal.user_smiling = primary.has_smile
             signal.eye_contact = True
+        elif faces:
+            # A face found by the front camera is facing the phone.
+            signal.eye_contact = True
+
+        noticed = []
+        if reading is not None:
+            noticed = self.scene.observe(reading, genome.get("detail_orientation", 0.5))
+            signal.objects_detected = self._learn_from_sight(reading, noticed, faces, genome)
         
         self.process_visual_gesture(signal)
+        self._screen_call("on_seen", {
+            "faces": faces,
+            "brightness": signal.brightness,
+            "sudden_motion": signal.sudden_motion,
+            "noticed": list(noticed),
+        })
+
+    def _learn_from_sight(self, reading, noticed, faces, genome) -> list:
+        """Store real percept features and grow the vision competency.
+
+        Returns the percept labels for this frame. Growth comes only from
+        things actually noticed, scaled by this companion's visual gain.
+        """
+        labels = list(noticed)
+        if faces:
+            labels.append("face_detected")
+        if reading.motion >= 0.3:
+            labels.append("motion_detected")
+        vision = getattr(self.ai, "vision", None) if self.ai else None
+        memory = getattr(vision, "concept_memory", None) if vision is not None else None
+        if memory is not None:
+            for label in labels:
+                try:
+                    memory.record_percept(list(reading.features), label)
+                except Exception as e:
+                    logger.debug(f"[RUNTIME] Percept record error: {e}")
+        if genome and noticed:
+            step = 0.002 * self._visual_gain()
+            genome["focus"] = min(1.0, float(genome.get("focus", 0.5)) + step)
+            genome["detail_orientation"] = min(1.0, float(genome.get("detail_orientation", 0.5)) + step)
+            if "movement" in noticed:
+                genome["motion_sensitivity"] = min(1.0, float(genome.get("motion_sensitivity", 0.5)) + step)
+        return labels
+
+    def _visual_context(self) -> Optional[dict]:
+        """What was seen in the last few seconds, for grounding words."""
+        genome = self._visual_genome()
+        recent = self.scene.recent_percepts(focus=genome.get("focus", 0.5))
+        if not recent:
+            return None
+        return {"objects": recent, "source": "camera"}
     
     # ========================================================================
     # INPUT PROCESSING
     # ========================================================================
     
-    def _process_text_input(self, text: str) -> None:
-        """Process text input."""
+    def _process_text_input(self, text: str, heard: bool = False) -> None:
+        """Process text input. heard is True for speech, False when typed."""
         normalized = text.lower().strip()
         
         if self._learn_pronunciation(text):
@@ -1267,7 +1374,7 @@ class OfflineAIRuntime:
         if self.state == AIRuntimeState.IDLE:
             return
         
-        self._process_user_input(text)
+        self._process_user_input(text, heard=heard)
     
     # ---- NAME PRONUNCIATION ----
 
@@ -1361,8 +1468,8 @@ class OfflineAIRuntime:
         
         return False
     
-    def _process_user_input(self, text: str) -> None:
-        """Process user input through AI."""
+    def _process_user_input(self, text: str, heard: bool = False) -> None:
+        """Process user input through AI, with what was heard and seen."""
         self._transition_to(AIRuntimeState.THINKING)
         self.disable_listening(discard=True)
         
@@ -1371,26 +1478,76 @@ class OfflineAIRuntime:
             return
         
         try:
-            analysis = self.ai.process_input(text)
+            prosody = None
+            if heard:
+                prosody = getattr(self.audio, "last_prosody", None)
+                try:
+                    self.audio.last_prosody = None
+                except Exception:
+                    pass
+            extra = {"visual_context": self._visual_context()}
+            if prosody:
+                extra["audio_metadata"] = {
+                    "pitch": 0.5,  # not measured: neutral, no effect
+                    "tempo": prosody.get("tempo", 0.5),
+                    "volume": prosody.get("volume", 0.5),
+                }
+                self._screen_call("on_heard", dict(prosody))
+            analysis = self._call_process_input(text, extra)
             
             if analysis.get("ignored"):
                 self._transition_to(AIRuntimeState.LISTENING)
                 self.enable_listening()
                 return
-            
-            # Update phonetic signal with determined intent
-            signature = self._extract_phonetic_signature(text)
-            if signature and hasattr(self.ai, "audio") and analysis.get("language",{}).get("intent"):
-                self.process_phonetic_signature(PhoneticSignal(
-                    signature=signature,
-                    text_content=text,
-                    intent=analysis["language"]["intent"]))
+
+            intent = analysis.get("language", {}).get("intent")
+            if intent:
+                self._screen_call("on_intent", intent)
+            if heard:
+                self._learn_heard_line(text, intent, prosody)
             
             self._generate_response(analysis)
         except Exception as e:
             logger.error(f"[RUNTIME] Processing error: {e}")
             self._transition_to(AIRuntimeState.LISTENING)
             self.enable_listening()
+
+    def _call_process_input(self, text: str, extra: dict) -> dict:
+        """Call the AI's process_input with the extras it accepts."""
+        if self._input_params is None:
+            try:
+                params = inspect.signature(self.ai.process_input).parameters
+                takes_any = any(p.kind == p.VAR_KEYWORD for p in params.values())
+                self._input_params = None if takes_any else set(params)
+            except (TypeError, ValueError):
+                self._input_params = set()
+            if self._input_params is None:
+                self._input_params = {"*"}
+        if "*" in self._input_params:
+            kwargs = {k: v for k, v in extra.items() if v is not None}
+        else:
+            kwargs = {k: v for k, v in extra.items() if v is not None and k in self._input_params}
+        return self.ai.process_input(text, **kwargs)
+
+    def _learn_heard_line(self, text: str, intent: Optional[str], prosody: Optional[dict]):
+        """Queue a heard line for phonetic learning.
+
+        The shape comes from the words heard (the recognizer gives no
+        sound), plus the loudness and pace that were really measured.
+        """
+        signature = utterance_signature(text)
+        if not signature or not intent:
+            return
+        features = {"phonetic_signature": signature, "source": "heard_words"}
+        if prosody:
+            features["prosody"] = {k: prosody[k] for k in ("volume", "tempo", "emphasis")
+                                   if k in prosody}
+        self.queue_evolution("audio", {
+            "features": features,
+            "text": text,
+            "intent": intent,
+            "word_shapes": word_shapes(text),
+        })
     
     def _generate_response(self, analysis: dict) -> None:
         """Generate response."""
