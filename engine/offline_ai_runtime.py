@@ -75,6 +75,7 @@ from .agora_voice import (ECHO_TAIL_SECONDS, apply_pronunciations,
 
 # Vision capture
 from .offline_ai_vision_capture import create_vision_capture, VisionFrame
+from .agora_competency import stability_threshold
 from .agora_senses import SceneMemory, read_frame, utterance_signature, word_shapes
 
 # Expression processing
@@ -98,6 +99,9 @@ except ImportError as e:
     logging.getLogger(__name__).info(f"[RUNTIME] Corpus trainer not available: {e}")
 
 logger = logging.getLogger(__name__)
+
+# Seconds a thing must be out of view before seeing it again counts as a new sighting
+SIGHTING_GAP = 3.0
 
 # ============================================================================
 # SAFE SCHEDULING HELPERS
@@ -431,6 +435,7 @@ class OfflineAIRuntime:
         # brightness grid (for movement).
         self.scene = SceneMemory()
         self._last_luma = None
+        self._last_sighting = {}
         self._input_params = None
         
         # Tracking
@@ -764,10 +769,10 @@ class OfflineAIRuntime:
                     # Each heard word keeps the sound shapes it was heard with.
                     bindings = getattr(getattr(self.ai.audio, "phonetic_memory", None),
                                        "word_bindings", None)
-                    if bindings is not None:
-                        for word, shape in (update.get("word_shapes") or {}).items():
-                            if shape not in bindings[word]:
-                                bindings[word].append(shape)
+                    for word, shape in (update.get("word_shapes") or {}).items():
+                        if bindings is not None and shape not in bindings[word]:
+                            bindings[word].append(shape)
+                        self._consolidate_word_sound(word, shape, update.get("intent"))
                     total_processed += 1
             except Exception as e:
                 logger.debug(f"[RUNTIME] Audio evolution error: {e}")
@@ -776,7 +781,9 @@ class OfflineAIRuntime:
         for update in self._evolution_queue.get("vision", []):
             try:
                 if hasattr(self.ai, 'vision') and self.ai.vision:
-                    if update.get("action") == "grounding":
+                    if update.get("action") == "sighting":
+                        self._consolidate_sighting(update)
+                    elif update.get("action") == "grounding":
                         self.ai.vision.record_grounding(
                             update.get("intent", ""),
                             update.get("lexeme", ""),
@@ -811,6 +818,16 @@ class OfflineAIRuntime:
                     total_processed += 1
             except Exception as e:
                 logger.debug(f"[RUNTIME] Habit evolution error: {e}")
+
+        ledger = getattr(self.ai, "competency", None)
+        if ledger is not None and total_processed:
+            try:
+                if getattr(self.ai, "lexicon", None) is not None:
+                    ledger.sync_literacy(self.ai.lexicon)
+                ledger.save()
+                logger.info(f"[RUNTIME] Competency levels {ledger.levels()}")
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Competency save error: {e}")
 
         # Clear queues after processing
         for key in self._evolution_queue:
@@ -1107,20 +1124,8 @@ class OfflineAIRuntime:
                     "detail_captured": signal.faces_detected > 0
                 }
                 self.ai.vision.last_analysis = analysis
-                
-                # Process percepts for template evolution
-                for obj in signal.objects_detected:
-                    if obj not in self.ai.vision.percept_templates:
-                        from .offline_ai_expression import VisionPerceptTemplate
-                        self.ai.vision.percept_templates[obj] = VisionPerceptTemplate(obj)
-                    template = self.ai.vision.percept_templates[obj]
-                    template.usage_count += 1
-                    template.confidence = min(1.0, template.confidence + 0.05)
-                    
-                    # Clustering/promotion trigger
-                    if template.usage_count % 3 == 0:
-                        if hasattr(self.ai.vision, 'cluster_and_promote'):
-                            self.ai.vision.cluster_and_promote(obj)
+                # Learning from what is seen happens per sighting at
+                # consolidation (_learn_from_sight), not per frame here.
             except:
                 pass
         
@@ -1323,31 +1328,121 @@ class OfflineAIRuntime:
         })
 
     def _learn_from_sight(self, reading, noticed, faces, genome) -> list:
-        """Store real percept features and grow the vision competency.
+        """Queue what was seen for learning, the same way heard words are.
 
-        Returns the percept labels for this frame. Growth comes only from
-        things actually noticed, scaled by this companion's visual gain.
+        A sighting is one appearance of a thing: a face that stays in view
+        is one sighting, not one per frame, just as a word said once is one
+        hearing. Sightings are counted at consolidation, and a thing seen
+        often enough becomes a stable visual concept.
         """
         labels = list(noticed)
         if faces:
             labels.append("face_detected")
         if reading.motion >= 0.3:
             labels.append("motion_detected")
-        vision = getattr(self.ai, "vision", None) if self.ai else None
-        memory = getattr(vision, "concept_memory", None) if vision is not None else None
-        if memory is not None:
-            for label in labels:
-                try:
-                    memory.record_percept(list(reading.features), label)
-                except Exception as e:
-                    logger.debug(f"[RUNTIME] Percept record error: {e}")
-        if genome and noticed:
-            step = 0.002 * self._visual_gain()
-            genome["focus"] = min(1.0, float(genome.get("focus", 0.5)) + step)
-            genome["detail_orientation"] = min(1.0, float(genome.get("detail_orientation", 0.5)) + step)
-            if "movement" in noticed:
-                genome["motion_sensitivity"] = min(1.0, float(genome.get("motion_sensitivity", 0.5)) + step)
+        now = reading.timestamp or time.time()
+        for label in labels:
+            last = self._last_sighting.get(label)
+            self._last_sighting[label] = now
+            if last is not None and now - last < SIGHTING_GAP:
+                continue
+            self.queue_evolution("vision", {
+                "action": "sighting",
+                "label": label,
+                "features": list(reading.features),
+            })
         return labels
+
+    def _consolidate_word_sound(self, word: str, shape: str, intent: Optional[str]) -> bool:
+        """Count one hearing of a word's sound shape, as words are counted.
+
+        Each shape is a phonetic lexeme ("shape:ST-VL-AP" for "ball"). Its
+        confidence is hearings / threshold, and it becomes stable at the
+        threshold. Returns True when it just became stable.
+        """
+        audio = getattr(self.ai, "audio", None)
+        lexemes = getattr(audio, "phonetic_lexemes", None) if audio is not None else None
+        if lexemes is None or not shape:
+            return False
+        form = f"shape:{shape}"
+        lexeme = lexemes.get(form)
+        if lexeme is None:
+            from .offline_ai_expression import PhoneticLexemeTemplate
+            lexeme = lexemes[form] = PhoneticLexemeTemplate(form)
+            lexeme.confidence = 0.0
+        if word and word not in lexeme.associated_text_forms:
+            lexeme.associated_text_forms.append(word)
+        if intent:
+            lexeme.intent_histogram[intent] += 1
+        ledger = getattr(self.ai, "competency", None)
+        if ledger is not None:
+            became_stable = ledger.observe("audio", form)
+            lexeme.confidence = ledger["audio"].confidence(form)
+        else:
+            threshold = stability_threshold(1.0)
+            heard = sum(lexeme.intent_histogram.values()) or 1
+            became_stable = heard == threshold
+            lexeme.confidence = min(1.0, heard / threshold)
+        lexeme.stability = lexeme.confidence
+        return became_stable
+
+    def _consolidate_sighting(self, update: dict) -> bool:
+        """Count one sighting; promote the thing once it is stable.
+
+        Returns True when the thing just became a stable visual concept.
+        """
+        vision = getattr(self.ai, "vision", None)
+        label = update.get("label")
+        if vision is None or not label:
+            return False
+        memory = getattr(vision, "concept_memory", None)
+        features = update.get("features")
+        if memory is not None and features:
+            memory.record_percept(list(features), label)
+
+        templates = getattr(vision, "percept_templates", None)
+        template = None
+        if templates is not None:
+            template = templates.get(label)
+            if template is None:
+                from .offline_ai_expression import VisionPerceptTemplate
+                template = templates[label] = VisionPerceptTemplate(label)
+            template.usage_count += 1
+
+        ledger = getattr(self.ai, "competency", None)
+        if ledger is not None:
+            became_stable = ledger.observe("visual", label)
+            known = ledger["visual"].is_known(label)
+            confidence = ledger["visual"].confidence(label)
+            threshold = ledger["visual"].threshold
+        else:
+            threshold = stability_threshold(self._visual_gain())
+            count = template.usage_count if template is not None else 1
+            became_stable = count == threshold
+            known = count >= threshold
+            confidence = min(1.0, count / threshold)
+        if template is not None:
+            template.confidence = max(template.confidence, confidence) if known else confidence
+            template.stability = confidence
+
+        # A stable thing gets (or refines) its concept from the stored sightings.
+        raw = getattr(memory, "raw_percepts", {}) if memory is not None else {}
+        if known and hasattr(vision, "cluster_and_promote") and \
+                (became_stable or len(raw.get(label, [])) >= threshold):
+            try:
+                vision.cluster_and_promote(label)
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Visual promotion error: {e}")
+
+        if became_stable:
+            genome = self._visual_genome()
+            if genome:
+                step = 0.01 * self._visual_gain()
+                genome["focus"] = min(1.0, float(genome.get("focus", 0.5)) + step)
+                genome["detail_orientation"] = min(1.0, float(genome.get("detail_orientation", 0.5)) + step)
+                if label == "motion_detected" or "movement" in label:
+                    genome["motion_sensitivity"] = min(1.0, float(genome.get("motion_sensitivity", 0.5)) + step)
+        return became_stable
 
     def _visual_context(self) -> Optional[dict]:
         """What was seen in the last few seconds, for grounding words."""

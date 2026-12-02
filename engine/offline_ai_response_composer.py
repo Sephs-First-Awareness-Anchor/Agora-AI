@@ -521,6 +521,23 @@ class LearnedResponseComposer:
     # ------------------------------------------------------------------
     # Learned-state readers
     # ------------------------------------------------------------------
+    def _competency_factor(self, gain_domain: str) -> float:
+        """Replies drawing on a domain lean on how competent that domain is.
+
+        At the basic birth level a move keeps most of its weight; as the
+        domain's competency grows the move is chosen more often.
+        """
+        ledger = getattr(self, "competency", None)
+        if ledger is None:
+            return 1.0
+        try:
+            level = ledger.level_for_gain_domain(gain_domain)
+        except Exception:
+            return 1.0
+        if level is None:
+            return 1.0
+        return 0.6 + 0.8 * level
+
     def lexical_maturity(self) -> float:
         if not self.lexicon:
             return 0.0
@@ -733,6 +750,7 @@ class LearnedResponseComposer:
             v.coherence = self.coherence(v, user_text, affect_valence)
             weight = MOVE_BASE_WEIGHT[v.move]
             weight *= gains.get(MOVE_DOMAIN[v.move], 1.0)
+            weight *= self._competency_factor(MOVE_DOMAIN[v.move])
             weight *= 0.5 + self.move_fitness.get(v.move, 0.5)
             weight *= v.coherence ** coherence_power
             weight *= 1.0 + 0.3 * tone

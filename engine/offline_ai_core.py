@@ -105,6 +105,8 @@ from .offline_ai_system import (
     IdentitySessionLock, CheckpointManager, RestoreEngine
 )
 from .offline_ai_dynamics import OfflineAIEnergyRegulator, OfflineAIEntropicRegulator
+from .agora_competency import CompetencyLedger, stability_threshold
+from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
 
 # Pretrained library loader for first-boot data injection
 try:
@@ -194,6 +196,7 @@ class OfflineAI:
         
         # Placeholders for heavy subsystems (initialized in initialize())
         self.lexicon = None
+        self.competency = None
         self.audio = None
         self.language = None
         self.vision = None
@@ -474,7 +477,15 @@ class OfflineAI:
         self.specialization = profile.specialization_profile()
         gains = profile.gain_vector()
         # Lexical gain sets how quickly heard words become stable lexemes (base 5 hearings)
-        self.lexicon.STABILITY_THRESHOLD = max(3, round(5 / max(0.5, gains.get("lexical", 1.0))))
+        self.lexicon.STABILITY_THRESHOLD = stability_threshold(gains.get("lexical", 1.0))
+        # Every domain learns by the same rule and starts from a basic level at birth
+        self.competency = CompetencyLedger.load(
+            str(self.storage_dir / self.account_id / "competency"), gains,
+            seeds={"literacy": BASE_LEXICAL_ANCHORS,
+                   "audio": BASE_PHONETIC_SEEDS,
+                   "visual": BASE_VISION_PERCEPTS})
+        self.competency.sync_literacy(self.lexicon)
+        self.response_composer.competency = self.competency
         # Personality offsets shape the voice genome once, when the AI is first created
         if is_new_profile:
             harmony = self.language.harmony
@@ -1135,6 +1146,9 @@ class OfflineAI:
                     evolution.record_grounding(intent, lexeme, percept)
                 # Bind (intent, lexeme, visual_concept, sound_class) in vision memory
                 self.vision.record_grounding(intent, lexeme, percept, sound_class="speech")
+                # A word tied to a thing seen is learned like a word: by repetition
+                if self.competency is not None:
+                    self.competency.observe("grounding", f"{lexeme}~{percept}")
     
     def process_input(self, user_input: str, image_path: Optional[str] = None, voice_fingerprint: Optional[str] = None,
                       audio_metadata: Optional[Dict[str, Any]] = None,
@@ -1205,6 +1219,8 @@ class OfflineAI:
 
         # 1.5 Lexical Acquisition (Section III)
         self.lexicon.process_text(user_input, language_analysis_pre["intent"])
+        if self.competency is not None:
+            self.competency.sync_literacy(self.lexicon)
 
         # 2. Visual Input processing
         visual_analysis = {}
@@ -1591,6 +1607,8 @@ class OfflineAI:
         self.voice_profiles.save_profiles(self.session_id)
         if self.lexicon:
             self.lexicon.save_state()
+        if self.competency is not None:
+            self.competency.save()
         if self.audio:
             self.audio.save_state()
         if self.vision:
@@ -1776,7 +1794,8 @@ class OfflineAI:
         return {
             "voice_gnome": params.get("voice_gnome"),
             "visual_competency": params.get("visual_competency"),
-            "expression_style": params.get("expression_style")
+            "expression_style": params.get("expression_style"),
+            "competency": self.competency.levels() if self.competency is not None else {},
         }
 
     def get_entropy_state(self) -> Dict[str, Any]:

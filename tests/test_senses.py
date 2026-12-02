@@ -16,8 +16,9 @@ personality. Covered here:
 - the recognizer's loudness becomes volume, pace and emphasis (no pitch)
 - heard words get a phonetic shape, the same line always the same shape
 - birth traits and learned parameters set the face's behaviour levels
-- frames from the camera reach the runtime, grow the vision competency
-  and store real percept features
+- frames from the camera reach the runtime as sightings (a face that stays
+  in view is one sighting), which are counted at consolidation, store real
+  percept features and grow the vision genome once a thing is stable
 - in a real companion, a word said while a red thing is held up is
   grounded to it, a heard line reaches phonetic memory, and loud speech
   raises arousal; typed lines do not touch phonetic memory
@@ -267,6 +268,7 @@ def _runtime_for(ai):
     runtime._transition_to = lambda state: setattr(runtime, "state", state)
     runtime.scene = SceneMemory()
     runtime._last_luma = None
+    runtime._last_sighting = {}
     runtime._input_params = None
     runtime._evolution_queue = {k: [] for k in ("lexicon", "audio", "vision", "language", "habit")}
     runtime._last_visual_signal = None
@@ -283,27 +285,52 @@ def _show(runtime, center=None, face_count=1, t=1.0):
 
 
 class TestRuntimeWithFakeAI(unittest.TestCase):
-    def test_frames_grow_vision_and_store_real_percepts(self):
+    def test_frames_become_sightings_learned_like_words(self):
         genome = {"focus": 0.5, "motion_sensitivity": 0.5,
                   "recognition_threshold": 0.5, "detail_orientation": 0.5}
         recorded = []
         vision = types.SimpleNamespace(
             genome=genome, percept_templates={},
             concept_memory=types.SimpleNamespace(
+                raw_percepts={},
                 record_percept=lambda vec, label: recorded.append((label, len(vec)))))
+        promoted = []
+        vision.cluster_and_promote = promoted.append
         ai = types.SimpleNamespace(vision=vision, affect=types.SimpleNamespace(valence=0, arousal=0))
         runtime = _runtime_for(ai)
         for i in range(4):
             _show(runtime, t=float(i))
         _show(runtime, center=RED, t=5.0)
-        self.assertIn(("red thing", 51), recorded)
-        self.assertIn(("face_detected", 51), recorded)
-        self.assertGreater(genome["focus"], 0.5)
-        self.assertGreater(genome["detail_orientation"], 0.5)
+
+        # Five frames with a face in view are one sighting of it.
+        queued = [u["label"] for u in runtime._evolution_queue["vision"]]
+        self.assertEqual(queued.count("face_detected"), 1)
+        self.assertEqual(queued.count("red thing"), 1)
         seen = [c for c in runtime.screen.calls if c[0] == "on_seen"]
         self.assertEqual(seen[-1][1]["noticed"], ["red thing"])
         self.assertEqual(seen[-1][1]["faces"], 1)
         self.assertEqual(runtime._visual_context()["objects"], ["red thing"])
+        self.assertEqual(recorded, [], "nothing is learned before consolidation")
+
+        runtime.flush_learning()
+        self.assertIn(("red thing", 51), recorded)
+        self.assertIn(("face_detected", 51), recorded)
+        template = vision.percept_templates["red thing"]
+        self.assertEqual(template.usage_count, 1)
+        self.assertAlmostEqual(template.confidence, 1 / 5)
+        self.assertEqual(genome["focus"], 0.5, "one sighting is not yet known")
+
+        # Seen again on four more occasions: five sightings make it stable.
+        for n in range(4):
+            t = 20.0 + n * 10
+            _show(runtime, t=t)
+            _show(runtime, center=RED, t=t + 1)
+            runtime.flush_learning()
+        self.assertEqual(template.usage_count, 5)
+        self.assertEqual(template.confidence, 1.0)
+        self.assertIn("red thing", promoted)
+        self.assertGreater(genome["focus"], 0.5)
+        self.assertGreater(genome["detail_orientation"], 0.5)
 
 
 def _real_companion(root):
