@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, off_template_exam,  # noqa: E402
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3,  # noqa: E402
+                                  off_template_exam,
                                   stage4_exam, taught_applicator)
 from engine.map_exams import word_coverage  # noqa: E402
 
@@ -26,6 +27,9 @@ FIRST_RUNS = {
                              "reasons": 272, "grounded": 272, "own_words": 192},
     "off_template_probe_1": {"turns": 20, "understood": 11, "right": 11},
     "off_template_probe_2": {"turns": 15, "understood": 4, "right": 2},
+    # Written and first run after Sir's note that base knowledge and the map should carry
+    # words the map lacks, once the pack and map inference were in.
+    "off_template_probe_3": {"turns": 9, "understood": 4, "right": 4},
 }
 
 
@@ -42,6 +46,7 @@ def main():
     ex = stage4_exam(seeds)
     p1 = off_template_exam(taught_applicator(), OFF_TEMPLATE)
     p2 = off_template_exam(taught_applicator(), OFF_TEMPLATE_2)
+    p3 = off_template_exam(taught_applicator(), OFF_TEMPLATE_3)
     res = {
         "first_runs": FIRST_RUNS,
         "template_exam": {"seeds": list(seeds), "total": ex["total"],
@@ -51,6 +56,7 @@ def main():
                                             for x in ex["runs"][0]["sample"]]},
         "off_template_probe_1": _brief(p1),
         "off_template_probe_2": _brief(p2),
+        "off_template_probe_3": _brief(p3),
         "word_coverage": word_coverage(),
     }
     OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
@@ -60,6 +66,7 @@ def main():
           f"{tot['own_words']}/{tot['turns']}")
     print(f"probe 1: {p1['right']}/{p1['turns']} (first run {FIRST_RUNS['off_template_probe_1']['right']})")
     print(f"probe 2: {p2['right']}/{p2['turns']} (first run {FIRST_RUNS['off_template_probe_2']['right']})")
+    print(f"probe 3: {p3['right']}/{p3['turns']} (first run {FIRST_RUNS['off_template_probe_3']['right']})")
     print(f"wrote {OUT.relative_to(ROOT)} in {time.time() - t:.1f}s")
 
 

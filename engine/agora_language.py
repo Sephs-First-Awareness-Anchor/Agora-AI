@@ -24,6 +24,8 @@ directed"): rules for articles, tense, modals and joining clauses. What is said 
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
@@ -31,6 +33,7 @@ from typing import Dict, List, Optional, Tuple
 from engine.concept_graph import ConceptGraph
 from engine.concept_methods import Applicator, Blackboard, Question
 from engine.convergence import Converger, is_under
+from engine.word_grounding import WordGrounder
 
 # Closed-class words: grammar, not knowledge. They carry no concept of their own here.
 GRAMMAR = {
@@ -46,6 +49,7 @@ GRAMMAR = {
     "need", "able", "use", "used", "thing", "got", "get", "just", "still", "very", "really",
     "s", "it's", "let", "went", "be", "go",
 }
+RESULT_PARTICLES = ("over", "down")       # 'knock it over': it ends up fallen
 PRONOUNS = {"it", "they", "them", "that", "this", "one"}
 QUESTION_OPENERS = {"would", "will", "could", "can", "is", "are", "does", "do", "did",
                     "what", "why", "might", "may", "should", "how"}
@@ -104,13 +108,91 @@ class Meaning:
 class Language:
     """Agora's talk, done on the map. One per conversation; the map is shared and grows."""
 
-    def __init__(self, g: ConceptGraph, applicator: Optional[Applicator] = None):
+    def __init__(self, g: ConceptGraph, applicator: Optional[Applicator] = None,
+                 store: Optional[str] = None):
         self.g = g
         self.conv = Converger(g, applicator)
         self.board = Blackboard(self.conv.app)
+        self.grounder = WordGrounder(g, self.conv)
         self.last_thing: Optional[str] = None
         self.last_answer: Optional[Meaning] = None
         self.coined: Dict[str, str] = {}       # new word -> its concept
+        self.from_pack: Dict[str, str] = {}    # word -> how the word pack led to the map
+        self.pending: Optional[Tuple[str, str, str, str]] = None   # word asked about
+        # Everything Agora adds to the map in talk is written to a journal, so what it
+        # learned is still there after a restart: the journal is replayed onto the map.
+        self.journal: List[list] = []
+        self.store = store
+        if store and os.path.exists(store):
+            self._replay(store)
+
+    # ------------------------------------------------------------------ the journal
+    def _log(self, op: list) -> None:
+        self.journal.append(op)
+        if self.store:
+            tmp = self.store + ".tmp"
+            try:
+                os.makedirs(os.path.dirname(os.path.abspath(self.store)), exist_ok=True)
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump({"version": 1, "ops": self.journal}, f)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.store)
+            except OSError:
+                pass
+
+    def _apply(self, op: list) -> None:
+        g, kind = self.g, op[0]
+        if kind == "add":
+            _, name, fams, dims, sort, home = op
+            if name not in g.concepts:
+                g.add(name, families=set(fams), dims=dict(dims) or None, sort=sort)
+            g.home.setdefault(name, home)
+        elif kind == "link":
+            _, src, rel, dst, pos, total, source = op
+            g.link(src, rel, dst, pos, total, source)
+        elif kind == "name":
+            _, word, concept, coined, how = op
+            if concept not in g.lexicon[word]:
+                g.lexicon[word].append(concept)
+            if word not in g.words[concept]:
+                g.words[concept].append(word)
+            if coined:
+                self.coined[word] = concept
+            if how:
+                self.from_pack[word] = how
+        elif kind == "dim":
+            _, concept, d, v = op
+            g.concepts[concept].dims[d] = v
+
+    def _replay(self, path: str) -> None:
+        try:
+            with open(path, encoding="utf-8") as f:
+                ops = json.load(f).get("ops", [])
+        except (OSError, ValueError):
+            return
+        for op in ops:
+            try:
+                self._apply(op)
+                self.journal.append(op)
+            except (KeyError, ValueError, TypeError):
+                continue
+
+    def _do(self, op: list) -> None:
+        self._apply(op)
+        self._log(op)
+
+    def _add(self, name: str, families, dims, sort: str, home: str) -> None:
+        self._do(["add", name, sorted(families), dict(dims or {}), sort, home])
+
+    def _link(self, src: str, rel: str, dst: str, pos: float, total: float, source: str) -> None:
+        self._do(["link", src, rel, dst, pos, total, source])
+
+    def _name(self, word: str, concept: str, coined: bool = True, how: str = "") -> None:
+        self._do(["name", word, concept, coined, how])
+
+    def _dim(self, concept: str, d: str, v: float) -> None:
+        self._do(["dim", concept, d, v])
 
     # ------------------------------------------------------------------ words
     def word(self, concept: str) -> str:
@@ -172,21 +254,30 @@ class Language:
         if coined:
             return coined
         thing = reading.roles.get("thing")
+        lead = ("if", "and", "would", "will", "could", "can", "is", "does", "did", "might",
+                "should", "was", "may")
+        if self.last_thing and any(t == "it" and 0 < k <= 2 and tokens[k - 1] in lead
+                                   for k, t in enumerate(tokens)):
+            return self.last_thing                      # 'could it...', 'and if it...'
         if any(t in PRONOUNS for t in tokens) and self.last_thing:
             # what is held or used ('with a hammer') is not what 'it' stands for
             tools = {tokens[i + 1 + (tokens[i + 1] in GRAMMAR)] for i, t in enumerate(tokens[:-1])
                      if t in ("with", "using") and i + 1 + (tokens[i + 1] in GRAMMAR) < len(tokens)}
             happens = lambda t: any(is_under(self.g, c, "break_apart") or is_under(self.g, c, "act")
                                     for c in self.conv.lookup(t))     # 'will it crack'
+            subj = ("i", "you", "we", "they")
+            doing = {tokens[k] for k in range(1, len(tokens)) if tokens[k - 1] in subj}  # 'I drink'
+            brought = {tokens[k] for k in range(1, len(tokens)) if tokens[k - 1] in ("a", "an")}
             named = [t for t in tokens if t not in GRAMMAR and t not in tools and self.conv.lookup(t)
-                     and not happens(t)
-                     and any(self.g.concepts[c].sort in ("thing", "abstract")
+                     and not happens(t) and t not in doing
+                     # 'would a stone break if I zinged it': what 'a' brings in is named
+                     and (t in brought or any(self.g.concepts[c].sort in ("thing", "abstract")
                              and not is_under(self.g, c, "purpose")
                              and not is_under(self.g, c, "quality_c")
                              and not is_under(self.g, c, "material")
                              # whoever does it is not what it is done to ('the cat knocks it')
                              and not is_under(self.g, c, "living_thing")
-                             for c in self.conv.lookup(t))]
+                             for c in self.conv.lookup(t)))]
             if not named or thing is None or any(t in tools for t in self.g.words.get(thing, [])):
                 return self.last_thing
         return thing
@@ -196,7 +287,7 @@ class Language:
         text = re.sub(r"[a-z]+'[a-z]+", lambda mt: CONTRACTIONS.get(mt.group(0), mt.group(0)),
                       text.lower()).replace("-", " ")
         toks = self._tokens(text)
-        if toks[:2] == ["what", "if"]:                  # 'what if I tapped it?' asks on
+        if toks[:2] in (["what", "if"], ["and", "if"]):   # 'what if I tapped it?' asks on
             toks = toks[2:]
             text = " ".join(toks) + "?"
         if "call" in toks and self.last_thing:          # 'let's call it a morrow': a name
@@ -204,9 +295,7 @@ class Language:
             new = [w for w, senses in self.conv.words(" ".join(after))
                    if not senses and w not in GRAMMAR]
             if new and any(t in PRONOUNS for t in after):
-                self.g.lexicon[new[0]].append(self.last_thing)
-                self.g.words[self.last_thing].append(new[0])
-                self.coined[new[0]] = self.last_thing
+                self._name(new[0], self.last_thing)
                 return Meaning("tell", "name", self.last_thing, learned=[(new[0], "names", self.last_thing)])
         asking = text.rstrip().endswith("?") or (toks and toks[0] in QUESTION_OPENERS)
         unknown = self._unknown(text)
@@ -216,6 +305,13 @@ class Language:
         # where something happens ('on the sink', 'off a shelf') is scenery to a question
         if asking:
             unknown = [w for w in unknown if not self._scenery(w, toks)]
+        # a word Agora asked about, answered: 'break' or 'hold up'
+        if self.pending and not asking:
+            m = self._settle_pending(toks)
+            if m is not None:
+                return m
+        # words off the map that the word pack knows are tied to the map through it
+        unknown = self._through_pack(unknown, toks)
         # the word being defined comes before 'is'; otherwise 'a' brings a new thing into
         # the talk ('my aunt gave me a bonnick'), so that word goes first
         cut = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
@@ -225,9 +321,13 @@ class Language:
         unknown = lead + [w for w in unknown if w not in lead]
         first = next((t for t in toks if t not in ("a", "an", "the", "my", "your", "our")), "")
         if not asking and unknown and first in PRONOUNS and self.last_thing and cut is not None:
+            if len(unknown) == 1:
+                m = self._told_modifier(unknown[0], toks)
+                if m is not None:
+                    return m
             for w in unknown:                           # 'it is a little jug': jug is new too
                 self._coin(w, f"word_{w}", [])
-                self.g.link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
+                self._link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
             unknown = []
         if not asking and unknown:
             return self._learn_word(text, toks, unknown)
@@ -240,6 +340,9 @@ class Language:
                 self.last_thing = bare_coined
                 return Meaning("tell", "kind_of", bare_coined, learned=learned)
         if asking and unknown:
+            m = self._outcome_word(text, toks, unknown)
+            if m is not None:
+                return m
             self.last_answer = Meaning("gap", unknown=unknown)
             i = toks.index(unknown[0]) if unknown[0] in toks else 0
             if not (i and toks[i - 1] in ("a", "an", "the", "my", "your", "some")):
@@ -258,6 +361,26 @@ class Language:
                 self.last_thing = thing                 # still, it is what we talk about now
                 cut = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
                 kinds = self._kinds_and_stuff(toks[cut + 1:])[0] if cut is not None else []
+                own = ("my", "our", "their", "your", "his", "her")
+                if cut and kinds and toks[0] in own and len(toks) > 1:
+                    # 'their bond is a kind of friendship': one bond, theirs, not every bond.
+                    # Agora keeps it as its own thing under the kind, so a name given to it
+                    # later names this one and not the whole kind
+                    said = f"{toks[0]} {toks[1]}"
+                    inst = f"{toks[0]}_{toks[1]}"
+                    n = 2
+                    while inst in g.concepts:
+                        inst, n = f"{toks[0]}_{toks[1]}_{n}", n + 1
+                    k = kinds[0]
+                    self._add(inst, g.concepts[k].families or {"Existence"}, {},
+                              g.concepts[k].sort, g.home.get(k, "Existence"))
+                    self._link(inst, "is_a", k, 4.0, 4.0, "told")
+                    if thing != k and thing not in g.ascend(k):
+                        self._link(inst, "is_a", thing, 4.0, 4.0, "told")
+                    self.last_thing = inst
+                    m = Meaning("tell", "kind_of", inst, k, learned=[(inst, "is_a", k)])
+                    m.said_as.update(own=said, kind=self.word(k))
+                    return m
                 if kinds \
                         and all(k == thing or k in g.ascend(thing) for k in kinds):
                     return Meaning("tell", "agree", thing, kinds[0])   # already known: agree
@@ -269,12 +392,48 @@ class Language:
         return m
 
     # ------------------------------------------------------------------ learning words
+    def _told_modifier(self, new: str, toks: List[str]) -> Optional[Meaning]:
+        """'It's a stoneware tumbler': the last word names the kind, and the new word
+        before it only says something about it. Agora places the thing under the kind and
+        asks about the new word, instead of taking the new word for the kind and the
+        kind's usual stuff (a tumbler's glass) for what this one is made of."""
+        g = self.g
+        i = toks.index(new) if new in toks else -1
+        head = toks[i + 1] if 0 <= i < len(toks) - 1 else ""
+        kinds = self._kinds_and_stuff([head])[0] if head else []
+        if not (kinds and self.last_thing):
+            return None
+        k = kinds[0]
+        plain = next(iter(self._parents(k)), k) if any(
+            k.endswith("_" + e.dst) for e in g.edges(k, "made_of")) else k
+        if plain != self.last_thing:
+            self._link(self.last_thing, "is_a", plain, 4.0, 4.0, "told")
+        m = Meaning("tell", "kind_of", self.last_thing, plain,
+                    learned=[(self.last_thing, "is_a", plain)], unknown=[new])
+        m.said_as.update(modifier=new, head=head)
+        return m
+
     def _learn_word(self, text: str, toks: List[str], unknown: List[str]) -> Meaning:
         """'A blicket is a glass jug', 'a blicket is a kind of cup made of glass', 'it is
         made of clay', 'I dropped my zorp and it shattered'. The new word is placed by
         what the sentence says about it, and the sentence's other words are read as usual."""
         g = self.g
         new = unknown[0]
+        subj = ("i", "we", "you", "they", "he", "she", "someone")
+        doing = next((w for w in unknown if w in toks and toks.index(w)
+                      and toks[toks.index(w) - 1] in subj), None)
+        if doing is not None:
+            # 'I zinged my glimmet and it broke': the word after 'I' is the doing; any
+            # other new word after 'my' or 'a' is the thing it was done to
+            things = [w for w in unknown if w != doing and w in toks and toks.index(w)
+                      and toks[toks.index(w) - 1] in ("a", "an", "my", "the", "your", "our")]
+            if len(things) == len(unknown) - 1:
+                for w in things:
+                    self._coin(w, f"word_{w}", [])
+                    self._link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
+                m = self._learn_doing(doing, toks)
+                if m is not None:
+                    return m
         i = toks.index(new) if new in toks else 0
         single = bool(i) and toks[i - 1] in ("a", "an")      # 'a tipus' is one tipus
         stem = new[:-1] if new.endswith("s") and len(new) > 4 and not single else new
@@ -284,14 +443,14 @@ class Language:
             for w in unknown[1:]:                       # 'a ferrin is a hat': hat is new too
                 if w in rest and " " not in w:
                     self._coin(w, f"word_{w}", [])
-                    g.link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
+                    self._link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
         reading = self.conv.read(" ".join(rest))
         kinds, mats = self._kinds_and_stuff(rest)
         is_def = any(t in ("is", "are") for t in toks) and (kinds or mats)
         if not is_def and not reading.roles.get("act"):
             if any(t in ("a", "an", "my", "the", "some") for t in toks):
                 self._coin(stem, concept, [])
-                g.link(concept, "is_a", "thing", 4.0, 4.0, "told")
+                self._link(concept, "is_a", "thing", 4.0, 4.0, "told")
                 self.last_thing = concept
                 return Meaning("gap", "new_word", concept, unknown=[stem])
             return Meaning("unclear", unknown=unknown)
@@ -304,7 +463,141 @@ class Language:
         self.last_thing = concept
         m = self._learn_event(toks, reading, concept)
         m.learned = [(concept, "is_a", "thing")] + m.learned
-        g.link(concept, "is_a", "thing", 4.0, 4.0, "told")
+        self._link(concept, "is_a", "thing", 4.0, 4.0, "told")
+        return m
+
+    # ------------------------------------------------------------------ the word pack
+    def _outcome_word(self, text: str, toks: List[str], unknown: List[str]) -> Optional[Meaning]:
+        """'Could a morrow florble after a betrayal?': the word is new, but where it
+        stands says what it must be about. The map knows the thing and what is done to
+        it, and the only thing it can say about that is whether it breaks or holds, so
+        the new word is one of those two, and Agora asks which."""
+        w = unknown[0]
+        if len(unknown) > 1 or " " in w:
+            return None
+        i = toks.index(w) if w in toks else -1
+        if i <= 0 or toks[i - 1] in ("a", "an", "the", "my", "your", "our", "some"):
+            return None
+        known = [t for t in toks if t != w]
+        reading = self.conv.read(" ".join(known))
+        thing = self._thing_of(known, reading)
+        act = reading.roles.get("act")
+        if thing is None or act is None or self.g.dim(act, "force") is None:
+            return None
+        self.pending = (w, thing, act, text)
+        m = Meaning("gap", "outcome_word", thing, act, unknown=[w])
+        self.last_answer = m
+        return m
+
+    def _poles(self) -> Dict[str, object]:
+        g = self.g
+        return {"break": lambda c: is_under(g, c, "break_apart"),
+                "hold": lambda c: c in ("resistance_q", "whole_state")}
+
+    def _through_pack(self, unknown: List[str], toks: List[str]) -> List[str]:
+        """A word not on the map but in the word pack Agora is born with is placed by
+        what the pack says it is like, a kind of, or opposite to, walked until a concept
+        on the map is reached that fits where the word stands in the sentence."""
+        g, G = self.g, self.grounder
+        dets = ("a", "an", "the", "my", "your", "our", "his", "her", "their", "some",
+                "this", "that", "these", "those")
+        is_act = lambda c: is_under(g, c, "act") and g.dim(c, "force") is not None
+        # a doing with a force, wherever the map files it ('hit' sits under stress)
+        doing = lambda c: g.dim(c, "force") is not None and g.concepts[c].sort in ("act", "event")
+        left = []
+        for w in unknown:
+            if " " in w or w in self.coined:
+                left.append(w)
+                continue
+            if not G.in_pack(w):
+                head = G.compound_head(w)
+                if head is None:
+                    left.append(w)
+                    continue
+                part, concept = head                   # 'rainwater' is a kind of water
+                self._name(G.lemma(w), concept, coined=False,
+                           how=f"{w} ends in {part}, and the last part of a joined word names what it is")
+                continue
+            i = toks.index(w) if w in toks else -1
+            pos = G._pos(w)
+            nounish = i > 0 and (toks[i - 1] in dets or (i > 1 and toks[i - 2] in dets
+                                                         and toks[i - 1] not in GRAMMAR))
+            lemma = G.lemma(w)
+            if nounish and "n" not in pos:
+                left.append(w)                          # 'my quell': a new name, not the verb
+                continue
+            if nounish and "v" in pos:
+                gr = G.ground(w, doing, depth=3, pos="v")
+                if gr is not None and not gr.flipped:    # 'a kick' is one kicking
+                    self._name(lemma, gr.concept, coined=False, how=gr.how())
+                    continue
+            if (nounish and "n" in pos) or pos == {"n"}:
+                kg = G.kind_for(w)
+                concept = f"word_{lemma}"
+                parent = kg.concept if kg else "thing"
+                how = kg.how() if kg else f"{w} (a word I know, not yet on the map)"
+                self._add(concept, g.concepts[parent].families or {"Existence"}, {},
+                          g.concepts[parent].sort, g.home.get(parent, "Existence"))
+                self._name(lemma, concept, coined=True, how=how)
+                if w != lemma:
+                    self._name(w, concept, coined=False)
+                self._link(concept, "is_a", parent, 4.0, 4.0, "pack")
+                continue
+            if "v" in pos:
+                others = any(is_act(c) for t in toks if t != w for c in self.conv.lookup(t))
+                tries = ["pole", "act"] if others else ["act", "pole"]
+                placed = False
+                for how in tries:
+                    if how == "act":
+                        gr = G.ground(w, is_act, depth=3, pos="v")
+                        if gr is not None and not gr.flipped:
+                            self._name(lemma, gr.concept, coined=False, how=gr.how())
+                            placed = True
+                    else:
+                        pr = G.pole(w, self._poles())
+                        if pr is not None:
+                            end, gr = pr
+                            target = gr.concept if end == "break" and not gr.flipped else (
+                                "whole_state" if end == "hold" else "break_apart")
+                            self._name(lemma, target, coined=False, how=gr.how())
+                            placed = True
+                    if placed:
+                        if w != lemma:
+                            self._name(w, g.lexicon[lemma][-1], coined=False)
+                        break
+                if placed:
+                    continue
+            if pos & {"a", "s"}:
+                isq = lambda c: c in g.defs or g.concepts[c].sort == "quality"
+                gr = G.ground(w, isq, depth=3, pos="a")
+                if gr is not None and not gr.flipped:
+                    self._name(lemma, gr.concept, coined=False, how=gr.how())
+                    continue
+            left.append(w)
+        return left
+
+    def _settle_pending(self, toks: List[str]) -> Optional[Meaning]:
+        """After 'do you mean would it break, or would it hold up?': the answer names
+        which end the new word means, and the question asked first is answered."""
+        word, thing, act, question = self.pending
+        every = {c for t in toks for c in self.conv.lookup(t)} | \
+            {c for i in range(len(toks) - 1) for c in self.conv.lookup(" ".join(toks[i:i + 2]))}
+        if any(is_under(self.g, c, "break_apart") for c in every):
+            end = "break_apart"
+        elif every & {"whole_state", "resistance_q", "hold"}:
+            end = "whole_state"
+        else:
+            return None
+        self.pending = None
+        self._name(word, end, coined=False, how=f"{word} (you told me)")
+        m = self._breaks(thing, act)
+        if end == "whole_state":
+            m.said_as["held"] = word
+        else:
+            m.said_as["outcome"] = word
+        m.said_as["direct"] = "yes"
+        self.last_thing = thing
+        self.last_answer = m
         return m
 
     def _scenery(self, w: str, toks: List[str]) -> bool:
@@ -313,19 +606,56 @@ class Language:
         return bool(before) and before[-1] in ("on", "off", "in", "at", "into", "onto", "from",
                                                "against", "under", "near", "by")
 
+    def _learn_doing(self, new: str, toks: List[str]) -> Optional[Meaning]:
+        """'I zinged my glimmet and it broke': the new word stands where a doing goes,
+        between who did it and what it was done to, so it is something done to a thing.
+        What happened next says how hard it is: hard enough to break the thing, or not."""
+        g = self.g
+        rest = [t for t in toks if t != new]
+        reading = self.conv.read(" ".join(rest))
+        thing = self._thing_of(rest, reading)
+        if thing is None:
+            return None
+        every = {c for t in rest for c in self.conv.lookup(t)}
+        breaking = any(is_under(g, c, "break_apart") for c in every)
+        broke = breaking and not reading.negated
+        held = bool(every & HELD) or (reading.negated and breaking) \
+            or ("nothing" in rest and any(t.startswith("happen") for t in rest))
+        if not (broke or held):
+            return None
+        stem = new
+        for end in ("ed", "s"):
+            if stem.endswith(end) and len(stem) > len(end) + 2:
+                stem = stem[: -len(end)]
+                if end == "ed" and len(stem) > 3 and stem[-1] == stem[-2] and stem[-1] not in "aeiouls":
+                    stem = stem[:-1]                    # 'fopped' is 'fop'
+                break
+        concept = f"word_{stem}"
+        res = g.dim(thing, "resistance")
+        dims = {"force": round(min(1.0, res + 0.1), 2) if broke else round(max(0.05, res - 0.1), 2)} \
+            if res is not None else {}
+        self._add(concept, g.concepts["act"].families if "act" in g.concepts else {"Existence"},
+                  dims, "act", g.home.get("act", "Existence"))
+        self._name(stem, concept)
+        if new != stem:
+            self._name(new, concept, coined=False)
+        self._link(concept, "is_a", "act", 4.0, 4.0, "told")
+        self._link(thing, "breaks_under", concept, 0.0 if held else 1.0, 1.0, "experience")
+        self.last_thing = thing
+        learned = [(thing, "breaks_under" if broke else "holds_under", concept)]
+        if dims:
+            learned.append((concept, "force", str(dims["force"])))
+        return Meaning("report", "breaks", thing, concept, yes=broke, learned=learned)
+
     def _coin(self, stem: str, concept: str, kinds: List[str]) -> None:
         g = self.g
         fams = set()
         for k in kinds[:1]:
             fams |= set(g.concepts[k].families)
-        g.add(concept, families=fams or {"Existence"},
-              sort=g.concepts[kinds[0]].sort if kinds else "thing")
-        if concept not in g.home:
-            g.home[concept] = g.home.get(kinds[0], "Existence") if kinds else "Existence"
-        if concept not in g.lexicon[stem]:
-            g.lexicon[stem].append(concept)
-            g.words[concept].append(stem)
-        self.coined[stem] = concept
+        self._add(concept, fams or {"Existence"}, {},
+                  g.concepts[kinds[0]].sort if kinds else "thing",
+                  g.home.get(kinds[0], "Existence") if kinds else "Existence")
+        self._name(stem, concept)
 
     def _kinds_and_stuff(self, toks: List[str]) -> Tuple[List[str], List[str]]:
         """The kinds and the materials a sentence names ('a glass cup' names both)."""
@@ -350,10 +680,10 @@ class Language:
         learned = []
         for k in kinds[:1]:
             if k != concept:
-                self.g.link(concept, "is_a", k, 4.0, 4.0, "told")
+                self._link(concept, "is_a", k, 4.0, 4.0, "told")
                 learned.append((concept, "is_a", k))
         for mm in mats[:1]:
-            self.g.link(concept, "made_of", mm, 4.0, 4.0, "told")
+            self._link(concept, "made_of", mm, 4.0, 4.0, "told")
             learned.append((concept, "made_of", mm))
         return learned
 
@@ -372,12 +702,21 @@ class Language:
             broke = False
         if not (thing and act and (broke or held)):
             return Meaning("unclear", thing=thing)
+        act = self._resultative(act, toks)              # 'knocked it off the table': it fell
         force = g.dim(act, "force")
-        g.link(thing, "breaks_under", act, 1.0 if broke else 0.0, 1.0, "experience")
+        self._link(thing, "breaks_under", act, 1.0 if broke else 0.0, 1.0, "experience")
         learned = [(thing, "breaks_under" if broke else "holds_under", act)]
+        res = g.dim(thing, "resistance")
+        if force is None and res is not None and act in self.coined.values():
+            # a doing Agora learned with no strength yet: what it did to a thing whose
+            # toughness is known says how hard it is
+            self._dim(act, "force", round(min(1.0, res + 0.1), 2) if broke else round(max(0.05, res - 0.1), 2))
+            learned.append((act, "force", str(g.dim(act, "force"))))
+            force = None                                # the thing's toughness is not changed by it
         own = g.concepts[thing].dims
         if force is not None and g.dim(thing, "resistance") is None:
-            own["resistance"] = round(max(0.05, force - 0.15) if broke else min(1.0, force + 0.2), 2)
+            self._dim(thing, "resistance",
+                      round(max(0.05, force - 0.15) if broke else min(1.0, force + 0.2), 2))
             learned.append((thing, "resistance", str(own["resistance"])))
         self.last_thing = thing
         return Meaning("report", "breaks", thing, act, yes=broke, learned=learned)
@@ -401,6 +740,26 @@ class Language:
         act = reading.roles.get("act")
         outcome = reading.roles.get("outcome")
         every = [c for t in toks for c in self.conv.lookup(t)]
+        aux = any(t in ("do", "does", "did") and act in self.conv.lookup(t) for t in toks)
+        if act and (aux or g.dim(act, "force") is None):  # 'do you think...': not the doing asked about
+            act = next((c for c in every if g.dim(c, "force") is not None
+                        and c != act and c != thing), None if aux else act)
+        if not act:
+            # a doing word the map holds with no force ('shove' is only 'push' there):
+            # what the pack says it is like reaches a doing the map can weigh
+            is_act = lambda c: g.dim(c, "force") is not None and g.concepts[c].sort in ("act", "event")
+            in_phrase = {t for n in (2, 3) for k in range(len(toks) - n + 1)
+                         if self.conv.lookup(" ".join(toks[k:k + n])) for t in toks[k:k + n]}
+            for t in toks:
+                if t in in_phrase:                      # 'see through' is one word: clear
+                    continue
+                if any(g.concepts[c].sort in ("event", "act") and g.dim(c, "force") is None
+                       and not is_under(g, c, "break_apart") for c in self.conv.lookup(t)):
+                    gr = self.grounder.ground(t, is_act, depth=3, pos="v")
+                    if gr is not None and not gr.flipped:
+                        act = gr.concept
+                        self._act_word = t              # the person's own word for it
+                        break
         if not act:
             for c in every:
                 causes = [e.src for e in g.incoming(c, "causes")
@@ -410,11 +769,19 @@ class Language:
                     break
         if act and not outcome and any(is_under(g, c, "break_apart") for c in every):
             outcome = next(c for c in every if is_under(g, c, "break_apart"))
+        held = next((t for t in toks if {"whole_state", "resistance_q"} & set(self.conv.lookup(t))
+                     and not any(is_under(g, c, "quality_c") and c not in ("resistance_q",)
+                                 for c in self.conv.lookup(t) if c in g.defs)), None)
+        by_held = bool(act and not outcome and held)
+        if by_held:
+            outcome = "break_apart"                     # 'would it survive', 'would it be fine'
         if act and not outcome and any(c == "fear" or is_under(g, c, "fear") for c in every):
             outcome = "break_apart"                     # 'should I worry if...': will it be harmed
         if act:
             act = self._tempered(act, toks)
-        if act and not outcome and self.last_answer is not None \
+            act = self._resultative(act, toks)
+        forceful = bool(act) and g.dim(act, "force") is not None
+        if forceful and not outcome and self.last_answer is not None \
                 and self.last_answer.kind in ("breaks", "quality") and thing == self.last_thing:
             outcome = "break_apart"                     # carrying on the same talk
         if act and not outcome:
@@ -424,6 +791,8 @@ class Language:
                             if is_under(g, c, "break_apart")), None)
         if act and outcome and is_under(g, outcome, "break_apart"):
             m = self._breaks(thing, act)
+            if by_held:
+                m.said_as["held"] = self.grounder.lemma(held)
             # answer in the person's own frame: 'fall apart after a betrayal', 'if you hit it'
             for i, (w, senses) in enumerate(self.conv.words(text)):
                 if outcome in senses and not w.endswith(("ed", "s")):
@@ -452,16 +821,58 @@ class Language:
                         and not (t in ("a", "an", "the") and i + 1 < len(toks) and mine(toks[i + 1])))
         later = [c for ss in self.conv.read(bare).senses.values() for c in ss
                  if is_under(g, c, "purpose")]
+        # a quality is said of the thing after it is named: 'can light pass through' is not 'light'
+        at = next((k for k, t in enumerate(toks) if t in PRONOUNS or mine(t)), 0)
+        after = set(toks[at:])
+        lit = {c: w for c, w in lit.items() if any(p in after for p in w.split())}
         quals = [c for c in lit if g.concepts[c].sort == "quality" and c not in ("possible", "likely")
-                 and (c in g.defs or g.incoming(c, "has_property") or g.incoming(c, "requires"))]
+                 and (c in g.defs or g.incoming(c, "has_property") or g.incoming(c, "requires")
+                      or self._opposite(c))]
         # every sense of the words, so 'fragile' reaches the defined quality too
-        quals += [c for t in toks for c in self.conv.lookup(t) if c in g.defs and c not in quals]
+        quals += [c for t in toks[at:] for c in self.conv.lookup(t) if c in g.defs and c not in quals]
         quals.sort(key=lambda c: c not in g.defs)
         if quals:
-            return self._quality(thing, quals[0])
+            m = self._quality(thing, quals[0])
+            said = lit.get(quals[0])
+            if said and " " not in said and said not in g.words.get(quals[0], [])[:1]:
+                m.said_as["quality"] = said             # answer in their word: 'flimsy'
+            return m
         if later:
             return self._function(thing, later[0])
+        # nothing named outright: which purpose or quality do the words' meanings point to
+        content = [t for t in toks if t not in GRAMMAR and t not in QUESTION_OPENERS
+                   and t not in people and not mine(t)]
+        pool = [c for c in g.concepts if (is_under(g, c, "purpose") and c != "purpose")
+                or (g.concepts[c].sort == "quality" and (c in g.defs or g.incoming(c, "has_property")))]
+        hit = self.grounder.overlap(content, pool)
+        if hit:
+            c = hit[0]
+            m = self._function(thing, c) if is_under(g, c, "purpose") else self._quality(thing, c)
+            m.said_as["meant"] = ", ".join(f"{k}: {v}" for k, v in hit[2].items())
+            return m
+        if act and g.dim(act, "force") is not None:     # 'and if it fell off a shelf?'
+            return self._breaks(thing, act)
         return Meaning("gap", thing=thing)
+
+    def _resultative(self, act: str, toks: List[str]) -> str:
+        """'knocks it over', 'pushed it down': a forceful verb with a particle of falling
+        says what happened to the thing, not how it was touched (the resultative reading,
+        as in Goldberg's construction grammar). The thing fell, so the act that matters
+        is the fall."""
+        g = self.g
+        words = set(g.words.get(act, [])) | {act, getattr(self, "_act_word", None)}
+        self._act_word = None
+        for i, t in enumerate(toks):
+            if act in self.conv.lookup(t) or t in words:
+                tail = toks[i + 1:i + 5]
+                off = any(a == "off" and b in ("the", "a", "my", "your", "its", "his", "her", "their")
+                          for a, b in zip(tail, tail[1:]))     # 'shoved it off the table'
+                if (off or any(p in RESULT_PARTICLES for p in tail)) and g.dim(act, "force") is not None:
+                    fall = next((c for c in ("drop", "fall") if c in g.concepts
+                                 and g.dim(c, "force") is not None), None)
+                    if fall and fall != act:
+                        return fall
+        return act
 
     def _tempered(self, act: str, toks: List[str]) -> str:
         """'a light tap' is a smaller force than a tap: a new act under the old one."""
@@ -474,12 +885,11 @@ class Language:
                     return act
                 name = f"{act}_{toks[i - 1]}"
                 if name not in g.concepts:
-                    g.add(name, families=set(g.concepts[act].families),
-                          dims={"force": round(min(1.0, force * TEMPER[toks[i - 1]]), 3)},
-                          sort=g.concepts[act].sort)
-                    g.home[name] = g.home.get(act, "Existence")
-                    g.link(name, "is_a", act, 4.0, 4.0, "told")
-                    g.words[name].append(f"{toks[i - 1]} {t}")
+                    self._add(name, g.concepts[act].families,
+                              {"force": round(min(1.0, force * TEMPER[toks[i - 1]]), 3)},
+                              g.concepts[act].sort, g.home.get(act, "Existence"))
+                    self._link(name, "is_a", act, 4.0, 4.0, "told")
+                    self._name(f"{toks[i - 1]} {t}", name, coined=False)
                 return name
         return act
 
@@ -539,9 +949,25 @@ class Language:
                 reasons.append((act, "too_much_for" if force > res else "not_enough_for", thing))
         return Meaning("ask", "breaks", thing, act, a.yes, a.strength, a.method, reasons)
 
+    def _opposite(self, qual: str) -> Optional[str]:
+        """The defined quality a bare one is the opposite of ('weak' is the opposite of
+        'sturdy'), so a question about the bare one is answered the other way round."""
+        g = self.g
+        for e in list(g.edges(qual, "opposite_of")) + list(g.incoming(qual, "opposite_of")):
+            other = e.dst if e.src == qual else e.src
+            if other != qual and (other in g.defs or g.incoming(other, "has_property")):
+                return other
+        return None
+
     def _quality(self, thing: str, qual: str) -> Meaning:
         a = self._solve(Question("inherit", thing, "has_property", qual))
         if a is None:
+            other = self._opposite(qual)
+            b = self._solve(Question("inherit", thing, "has_property", other)) if other else None
+            if b is not None:                           # 'is it flimsy': not sturdy
+                why = self._quality_reason(thing, other)
+                return Meaning("ask", "quality", thing, qual, not b.yes, b.strength, b.method,
+                               [(qual, "opposite_of", other)] + why)
             return Meaning("gap", "quality", thing, qual)
         return Meaning("ask", "quality", thing, qual, a.yes, a.strength, a.method,
                        self._quality_reason(thing, qual))
@@ -593,6 +1019,9 @@ class Language:
             return f"{subj} {be} {self.np(o)}"
         if rel == "needs":
             return f"{_gerund(self.word(s))} needs something {self.word(o)}"
+        if rel == "opposite_of":
+            said = getattr(self, "_said_for", {}).get(s, self.word(s))
+            return f"{said} is the opposite of {self.word(o)}"
         if rel == "too_much_for":
             return f"{self.np(s)} is too much for it" if o == subject_said else \
                 f"{self.np(s)} is too much for {self.np(o)}"
@@ -612,6 +1041,14 @@ class Language:
             return f"Yes, {self.np(m.thing, True)} is {self.np(m.other)}."
         if m.act == "tell" and m.kind == "name":
             return f"Got it: I'll call it {_article(m.learned[0][0])} {m.learned[0][0]}."
+        if m.act == "gap" and m.kind == "outcome_word":
+            w = m.unknown[0]
+            if g.concepts[m.other].sort == "act":
+                cond = f"if you {_past(self.word(m.other))} it"
+            else:
+                cond = f"under {self.np(m.other)}"
+            return (f"I don't know the word {w} yet. Do you mean would {self.np(m.thing)} "
+                    f"break {cond}, or would it hold up?")
         if m.act == "gap" and m.kind == "new_word":
             w = m.unknown[0]
             return f"{_article(w).capitalize()} {w}? What is {_article(w)} {w}?"
@@ -631,6 +1068,12 @@ class Language:
             return "I'm not sure what you mean. Can you tell me more?"
         if m.act == "unclear":
             return "I'm not sure what you mean. Can you tell me more?"
+        if m.act == "tell" and m.said_as.get("own"):
+            return f"Got it: {m.said_as['own']} is {_article(m.said_as['kind'])} {m.said_as['kind']}."
+        if m.act == "tell" and m.said_as.get("modifier"):
+            w, head = m.said_as["modifier"], m.said_as["head"]
+            return (f"Got it: {self.np(m.thing)} is {_article(head)} {head}. "
+                    f"I don't know the word {w} yet. What is {w}?")
         if m.act == "tell":
             kind = next(iter(self._parents(m.thing)), None)
             mats = [e.dst for e in g.edges(m.thing, "made_of")]
@@ -664,9 +1107,21 @@ class Language:
                 cond = f"if you {_past(verb)} it"
             else:
                 cond = f"{m.said_as.get('prep', 'under')} {self.np(m.other)}"
+            if m.said_as.get("direct") and not (g.concepts[m.other].sort == "act"):
+                cond = self.np(m.other)
             main = f"{yes}, {subj} {modal} {m.said_as.get('outcome', 'break')} {cond}"
+            if m.said_as.get("held"):                   # 'would it survive': the other way up
+                hold = not m.yes
+                modal = "would" if m.strength >= 0.85 else "would probably" if m.strength >= 0.65 else "might"
+                if not hold:
+                    modal = "wouldn't" if m.strength >= 0.65 else "might not"
+                if not (g.concepts[m.other].sort == "act" or m.said_as.get("verbal")) \
+                        and not m.said_as.get("prep"):
+                    cond = self.np(m.other)
+                main = f"{'Yes' if hold else 'No'}, {subj} {modal} {m.said_as['held']} {cond}"
         elif m.kind == "quality":
-            q = self.word(m.other)
+            q = m.said_as.get("quality") or self.word(m.other)
+            self._said_for = {m.other: q}
             main = f"{yes}, {subj} is {'' if m.yes else 'not '}{q}"
             if m.strength < 0.65:
                 main = f"{yes}, {subj} is probably {'' if m.yes else 'not '}{q}"
@@ -705,8 +1160,10 @@ class Language:
             m = self._hear_one(p)
             ms.append(m)
             line = self.say(m)
-            if m.act == "tell" and said and ms[-2].act == "tell" and ms[-2].thing == m.thing:
-                said[-1] = line
+            if m.act == "tell" and said and ms[-2].thing == m.thing \
+                    and (ms[-2].act == "tell" or (ms[-2].act == "gap" and ms[-2].kind == "new_word")):
+                said[-1] = line                 # 'A bonnick? ... It's a vase.': the next
+                                                # sentence already answered the question
             else:
                 said.append(line)
         return " ".join(said), ms

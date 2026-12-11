@@ -17,6 +17,11 @@
    "turns": 15,
    "understood": 4,
    "right": 2
+  },
+  "off_template_probe_3": {
+   "turns": 9,
+   "understood": 4,
+   "right": 4
   }
  },
  "template_exam": {
@@ -28,23 +33,23 @@
    5
   ],
   "total": {
-   "turns": 1045,
-   "understood": 1045,
-   "right": 1045,
+   "turns": 1044,
+   "understood": 1044,
+   "right": 1044,
    "silent": 0,
-   "reasons": 1408,
-   "grounded": 1408,
-   "own_words": 1045
+   "reasons": 1409,
+   "grounded": 1409,
+   "own_words": 1044
   },
   "by_seed": [
    {
-    "turns": 211,
-    "understood": 211,
-    "right": 211,
+    "turns": 210,
+    "understood": 210,
+    "right": 210,
     "silent": 0,
-    "reasons": 285,
-    "grounded": 285,
-    "own_words": 211
+    "reasons": 286,
+    "grounded": 286,
+    "own_words": 210
    },
    {
     "turns": 209,
@@ -103,13 +108,13 @@
     "own_words": 36
    },
    "asked back": {
-    "turns": 40,
-    "understood": 40,
-    "right": 40,
+    "turns": 39,
+    "understood": 39,
+    "right": 39,
     "silent": 0,
-    "reasons": 46,
-    "grounded": 46,
-    "own_words": 40
+    "reasons": 47,
+    "grounded": 47,
+    "own_words": 39
    },
    "abstract": {
     "turns": 20,
@@ -182,28 +187,19 @@
  },
  "off_template_probe_1": {
   "turns": 20,
-  "understood": 18,
-  "right": 18,
-  "misses": [
-   {
-    "said": "Should I worry if the cat knocks it over?",
-    "reply": "That's a close call. Porcelain might or might not break under a bump."
-   },
-   {
-    "said": "Do you think a morrow could survive a betrayal?",
-    "reply": "I don't know the word survive yet. What does survive mean?"
-   }
-  ],
+  "understood": 20,
+  "right": 20,
+  "misses": [],
   "rows": [
    {
     "said": "My aunt gave me a bonnick. It's a porcelain vase.",
-    "reply": "A bonnick? What is a bonnick? Got it: a bonnick is a porcelain vase.",
+    "reply": "Got it: a bonnick is a porcelain vase.",
     "right": true
    },
    {
     "said": "Should I worry if the cat knocks it over?",
-    "reply": "That's a close call. Porcelain might or might not break under a bump.",
-    "right": false
+    "reply": "Yes, a bonnick would probably break if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
    },
    {
     "said": "Is it see-through?",
@@ -222,7 +218,7 @@
    },
    {
     "said": "Are tarvels bendy?",
-    "reply": "Yes, a tarvel is flexible, because it is made of leather and leather is flexible.",
+    "reply": "Yes, a tarvel is bendy, because it is made of leather and leather is flexible.",
     "right": true
    },
    {
@@ -237,17 +233,17 @@
    },
    {
     "said": "I knocked my glimmet off the table and it broke into pieces.",
-    "reply": "Oh no. So the glimmet breaks under a bump. I'll remember that.",
+    "reply": "Oh no. So the glimmet breaks when it is dropped. I'll remember that.",
     "right": true
    },
    {
     "said": "So is a glimmet delicate?",
-    "reply": "Yes, a glimmet is fragile, because it broke under a bump.",
+    "reply": "Yes, a glimmet is probably fragile, because it broke when you dropped it.",
     "right": true
    },
    {
     "said": "What if I gave it a light tap?",
-    "reply": "No, a glimmet might not break under a light tap, because it broke under a bump and a light tap is not enough to break it.",
+    "reply": "No, a glimmet wouldn't break under a light tap, because it broke when you dropped it and a light tap is not enough to break it.",
     "right": true
    },
    {
@@ -277,8 +273,8 @@
    },
    {
     "said": "Do you think a morrow could survive a betrayal?",
-    "reply": "I don't know the word survive yet. What does survive mean?",
-    "right": false
+    "reply": "No, a morrow wouldn't survive a betrayal, because a betrayal is too much for it.",
+    "right": true
    },
    {
     "said": "A plisk is a paper umbrella.",
@@ -299,30 +295,13 @@
  },
  "off_template_probe_2": {
   "turns": 15,
-  "understood": 11,
-  "right": 11,
-  "misses": [
-   {
-    "said": "Could it carry water?",
-    "reply": "I'm not sure what you mean. Can you tell me more?"
-   },
-   {
-    "said": "And if it fell off a shelf?",
-    "reply": "I'm not sure what you mean. Can you tell me more?"
-   },
-   {
-    "said": "Would a ferrin keep my head safe?",
-    "reply": "I'm not sure what you mean. Can you tell me more?"
-   },
-   {
-    "said": "Can light pass through a drannet?",
-    "reply": "I don't know the word pass yet. What does pass mean?"
-   }
-  ],
+  "understood": 15,
+  "right": 15,
+  "misses": [],
   "rows": [
    {
     "said": "My grandad left me a stoppel. It is a little jug made of clay.",
-    "reply": "A stoppel? What is a stoppel? Got it: a stoppel is a clay jug.",
+    "reply": "Got it: a stoppel is a clay jug.",
     "right": true
    },
    {
@@ -332,13 +311,13 @@
    },
    {
     "said": "Could it carry water?",
-    "reply": "I'm not sure what you mean. Can you tell me more?",
-    "right": false
+    "reply": "Yes, a stoppel is good for holding water.",
+    "right": true
    },
    {
     "said": "And if it fell off a shelf?",
-    "reply": "I'm not sure what you mean. Can you tell me more?",
-    "right": false
+    "reply": "Yes, a stoppel would probably break if you dropped it, because it is made of clay, clay is fragile and a drop is too much for it.",
+    "right": true
    },
    {
     "said": "A ferrin is a hat made of steel.",
@@ -347,12 +326,12 @@
    },
    {
     "said": "Would a ferrin keep my head safe?",
-    "reply": "I'm not sure what you mean. Can you tell me more?",
-    "right": false
+    "reply": "Yes, a ferrin is good for protecting, because protecting needs something hard, it is made of steel, steel is hard, protecting needs something sturdy and steel is sturdy.",
+    "right": true
    },
    {
     "said": "Is it bendy?",
-    "reply": "No, a ferrin is probably not flexible, because it is made of steel.",
+    "reply": "No, a ferrin is probably not bendy, because it is made of steel.",
     "right": true
    },
    {
@@ -382,8 +361,8 @@
    },
    {
     "said": "Can light pass through a drannet?",
-    "reply": "I don't know the word pass yet. What does pass mean?",
-    "right": false
+    "reply": "Yes, a drannet is good for seeing through.",
+    "right": true
    },
    {
     "said": "Is it tough?",
@@ -393,6 +372,59 @@
    {
     "said": "How come?",
     "reply": "Because it is made of crystal and crystal is not sturdy.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_3": {
+  "turns": 9,
+  "understood": 9,
+  "right": 9,
+  "misses": [],
+  "rows": [
+   {
+    "said": "My cousin sent me a pindle. It's a stoneware tumbler.",
+    "reply": "Got it: a pindle is a tumbler. I don't know the word stoneware yet. What is stoneware?",
+    "right": true
+   },
+   {
+    "said": "Would it shatter if my dog shoved it off the table?",
+    "reply": "Yes, a pindle would probably shatter if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Can I drink from it?",
+    "reply": "Yes, a pindle is good for holding water.",
+    "right": true
+   },
+   {
+    "said": "Is it flimsy?",
+    "reply": "Yes, a pindle is flimsy, because flimsy is the opposite of sturdy, it is made of porcelain and porcelain is not sturdy.",
+    "right": true
+   },
+   {
+    "said": "A garrow is a bucket made of tin.",
+    "reply": "Got it: a garrow is a metal bucket.",
+    "right": true
+   },
+   {
+    "said": "Could it hold rainwater?",
+    "reply": "Yes, a garrow is good for holding water, because holding water needs something waterproof, it is made of metal and metal is waterproof.",
+    "right": true
+   },
+   {
+    "said": "Would it endure a kick?",
+    "reply": "Yes, a garrow would probably endure a hit, because it is made of metal, metal is sturdy and a hit is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Their bond is a kind of friendship. Let's call it a selvin.",
+    "reply": "Got it: I'll call it a selvin.",
+    "right": true
+   },
+   {
+    "said": "Could a selvin weather a betrayal?",
+    "reply": "Yes, a selvin would break under a betrayal, because a betrayal is too much for it.",
     "right": true
    }
   ]

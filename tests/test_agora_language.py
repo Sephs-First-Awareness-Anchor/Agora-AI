@@ -26,17 +26,25 @@ One combined test. Its bug roster names each check:
                            naming ("let's call it..."), "how come?", scenery words
   L7 frozen results      - docs/stage4_results.json keeps the first runs and the measured
                            totals the write-up reports
+  L8 words off the map   - Sir's Dec 11 note: base knowledge and the map should carry words
+                           the map lacks. A real word ('endure', 'rainwater') is read through
+                           the general knowledge pack; a made-up doing ('zinged') gets its
+                           strength from what it did to a thing of known toughness; a made-up
+                           outcome ('flonk') is narrowed to break-or-hold and asked; and words
+                           learned in a talk are still known after a restart
 """
+import copy
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from engine.agora_language import Language  # noqa: E402
-from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, load_map,  # noqa: E402
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, load_map,  # noqa: E402
                                   off_template_exam, run_exam, taught_applicator)
 
 
@@ -93,10 +101,13 @@ class TestAgoraLanguage(unittest.TestCase):
         # L6 off template
         p1 = off_template_exam(app, OFF_TEMPLATE)
         p2 = off_template_exam(app, OFF_TEMPLATE_2)
-        if p1["right"] < 18:
+        p3 = off_template_exam(app, OFF_TEMPLATE_3)
+        if p1["right"] < 19:
             bugs.append(f"L6 probe 1 {p1['right']}/{p1['turns']}")
-        if p2["right"] < 11:
+        if p2["right"] < 14:
             bugs.append(f"L6 probe 2 {p2['right']}/{p2['turns']}")
+        if p3["right"] < 8:
+            bugs.append(f"L6 probe 3 {p3['right']}/{p3['turns']}")
 
         # L7 frozen results
         path = os.path.join(ROOT, "docs", "stage4_results.json")
@@ -105,13 +116,41 @@ class TestAgoraLanguage(unittest.TestCase):
                 d = json.load(f)
             fr = d["first_runs"]
             if fr["template_exam_seed_1"]["right"] != 202 or fr["off_template_probe_1"]["right"] != 11 \
-                    or fr["off_template_probe_2"]["right"] != 2:
+                    or fr["off_template_probe_2"]["right"] != 2 or fr["off_template_probe_3"]["right"] != 4:
                 bugs.append("L7 first runs changed")
             tot = d["template_exam"]["total"]
             if tot["grounded"] != tot["reasons"] or tot["right"] != tot["turns"]:
                 bugs.append(f"L7 frozen totals {tot}")
         except (OSError, KeyError, ValueError) as e:
             bugs.append(f"L7 results unreadable: {e}")
+
+        # L8 words off the map
+        store = os.path.join(tempfile.mkdtemp(), "words.json")
+        L = Language(load_map(), copy.deepcopy(app), store=store)
+        L.respond("A garrow is a bucket made of tin.")
+        reply, ms = L.respond("Would it endure a kick?")
+        if ms[-1].kind != "breaks" or ms[-1].yes is not False or "endure" not in reply:
+            bugs.append(f"L8 'endure a kick' not read through the pack: {reply!r}")
+        reply, ms = L.respond("Could it hold rainwater?")
+        if ms[-1].other != "hold_liquid" or ms[-1].yes is not True:
+            bugs.append(f"L8 'rainwater' not read as water: {reply!r}")
+        L.respond("I zinged my cup and it broke.")
+        z = L.coined.get("zing")
+        if z is None or L.g.dim(z, "force") is None or L.g.dim(z, "force") <= L.g.dim("cup", "resistance"):
+            bugs.append("L8 'zinged' got no strength from breaking a cup")
+        reply, ms = L.respond("Would a hammer break if I zinged it?")
+        if ms[-1].yes is not False:
+            bugs.append(f"L8 learned doing not used: {reply!r}")
+        reply, ms = L.respond("Would a garrow flonk if I dropped it?")
+        if ms[-1].kind != "outcome_word" or "hold up" not in reply:
+            bugs.append(f"L8 'flonk' not narrowed to break or hold: {reply!r}")
+        reply, ms = L.respond("It would break.")
+        if ms[-1].kind != "breaks" or ms[-1].yes is not False:
+            bugs.append(f"L8 'flonk' answer not used: {reply!r}")
+        L2 = Language(load_map(), copy.deepcopy(app), store=store)
+        reply, ms = L2.respond("Would a garrow flonk if I hit it?")
+        if ms[-1].act != "ask" or ms[-1].yes is not False or "flonk" not in reply:
+            bugs.append(f"L8 words lost after a restart: {reply!r}")
 
         self.assertEqual(bugs, [], "\n".join(bugs))
 

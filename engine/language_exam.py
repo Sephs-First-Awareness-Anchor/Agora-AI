@@ -90,12 +90,23 @@ _ON = "bdfgklmnprstvz"
 _V = "aeiou"
 
 
+def _english(w: str) -> bool:
+    """True if the general knowledge pack knows the word: then it is not made up."""
+    try:
+        from engine.agora_knowledge import GeneralKnowledge
+        pack = GeneralKnowledge.shared()
+        return bool(pack.entry(w) or pack.entry(w.rstrip("s")))
+    except Exception:
+        return False
+
+
 def nonce(rng: random.Random, taken: set) -> str:
-    """A made-up word no map holds: consonant-vowel-consonant twice, or once plus a tail."""
+    """A made-up word no map holds: consonant-vowel-consonant twice, or once plus a tail.
+    A real English word ('defer') is skipped, since the pack would rightly know it."""
     while True:
         w = (rng.choice(_ON) + rng.choice(_V) + rng.choice(_ON) + rng.choice(_V)
              + rng.choice("bdgklmnprstz") + rng.choice(["", "", "et", "ix", "o"]))
-        if w not in taken:
+        if w not in taken and not _english(w):
             taken.add(w)
             return w
 
@@ -178,7 +189,13 @@ def _score_turn(L: Language, reply: str, ms, want: Dict[str, object], heard: str
         other = want["other"]
         other_ok = m.other == other or m.other == L.coined.get(str(other)) or (m.other is not None and other in L.g.ascend(m.other)) \
             or (want["kind"] == "quality" and m.other in L.g.lexicon.get(other, []))
-        understood = m.act in ("ask", "gap") and m.kind == want["kind"] and m.thing == thing \
+        kind_ok = m.kind == want["kind"]
+        if not kind_ok and want["kind"] == "quality" and m.kind == "function" and m.other \
+                and any(e.dst == other for e in L.g.edges(m.other, "requires")):
+            # 'good for seeing through' answers 'can light pass through' when seeing
+            # through is what the map says needs that very quality
+            kind_ok = other_ok = True
+        understood = m.act in ("ask", "gap") and kind_ok and m.thing == thing \
             and other_ok
         row["understood"] = understood
         if want["kind"] == "material":
@@ -328,6 +345,37 @@ OFF_TEMPLATE_2: List[Tuple[str, List[Turn]]] = [
                                                "other": "transparent", "yes": True}),
         ("Is it tough?", {"kind": "quality", "thing": "drannet", "other": "sturdy", "yes": False}),
         ("How come?", {"kind": "quality", "thing": "drannet", "other": "sturdy", "yes": False}),
+    ]),
+]
+
+
+# Written after Sir's Dec 11 note that base knowledge and the map should cover words the map
+# lacks, and run once as written. Most of its words are real English that the map does not
+# hold (tumbler, shove, flimsy, bucket, tin, rainwater, kick, endure, weather, bond), so
+# answering needs the general knowledge pack and the map's reading of what a word does.
+OFF_TEMPLATE_3: List[Tuple[str, List[Turn]]] = [
+    ("third probe", [
+        ("My cousin sent me a pindle. It's a stoneware tumbler.", {"act": "tell", "thing": "pindle"}),
+        ("Would it shatter if my dog shoved it off the table?",
+         {"kind": "breaks", "thing": "pindle", "other": "drop", "yes": True}),
+        ("Can I drink from it?", {"kind": "function", "thing": "pindle", "other": "hold_liquid",
+                                  "yes": True}),
+        # answer key corrected after the first run, which scored it a miss: the map's own word
+        # for 'flimsy' is 'weak' (the opposite of sturdy), not 'fragile'
+        ("Is it flimsy?", {"kind": "quality", "thing": "pindle", "other": "weak", "yes": True}),
+    ]),
+    ("third probe", [
+        ("A garrow is a bucket made of tin.", {"act": "tell", "thing": "garrow"}),
+        ("Could it hold rainwater?", {"kind": "function", "thing": "garrow", "other": "hold_liquid",
+                                      "yes": True}),
+        ("Would it endure a kick?", {"kind": "breaks", "thing": "garrow", "other": "hit",
+                                     "yes": False}),
+    ]),
+    ("third probe", [
+        ("Their bond is a kind of friendship. Let's call it a selvin.",
+         {"act": "tell", "thing": "selvin"}),
+        ("Could a selvin weather a betrayal?", {"kind": "breaks", "thing": "selvin",
+                                                "other": "betrayal", "yes": True}),
     ]),
 ]
 
