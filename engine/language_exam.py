@@ -181,6 +181,8 @@ def _score_turn(L: Language, reply: str, ms, want: Dict[str, object], heard: str
     m = ms[-1]
     said = str(want.get("thing", ""))
     thing = L.coined.get(said, L.coined.get(said.rstrip("s")))
+    if thing is None and said in L.g.concepts:
+        thing = said                              # a word the map had from the start
     row = {"reply": reply}
     if "act" in want:
         understood = m.act == want["act"] and (want["act"] == "gap" or m.thing == thing)
@@ -205,6 +207,14 @@ def _score_turn(L: Language, reply: str, ms, want: Dict[str, object], heard: str
         row["silent"] = m.act == "gap"
         got, of = L.grounded(m)
         row["reasons"], row["grounded"] = of, got
+    # the pattern probe also asks how it was said: in a shape learned from the person or
+    # in the base frame, and with which words
+    if "shaped" in want:
+        shaped = L.last_shape is not None
+        row["shaped"] = shaped
+        row["right"] = row["right"] and shaped == want["shaped"]
+    if "says" in want:
+        row["right"] = row["right"] and str(want["says"]) in reply.lower()
     total, outside = L.own_words(reply, heard)
     row["outside_words"] = outside
     return row
@@ -213,10 +223,12 @@ def _score_turn(L: Language, reply: str, ms, want: Dict[str, object], heard: str
 def run_exam(app: Applicator, seed: int = 1, per_kind: int = 10) -> Dict[str, object]:
     by_kind: Dict[str, Dict[str, int]] = {}
     rows = []
+    shapes = {"heard": 0, "abstract": 0, "answered_in": 0}   # sentence shapes from the talks
     for kind, turns in conversations(seed, per_kind):
         L = Language(load_map(), copy.deepcopy(app))       # a fresh Agora for each talk
         for text, want in turns:
             reply, ms = L.respond(text)
+            shapes["answered_in"] += L.last_shape is not None
             r = _score_turn(L, reply, ms, want, text)
             r.update(kind=kind, said=text)
             rows.append(r)
@@ -229,9 +241,12 @@ def run_exam(app: Applicator, seed: int = 1, per_kind: int = 10) -> Dict[str, ob
             t["reasons"] += r.get("reasons", 0)
             t["grounded"] += r.get("grounded", 0)
             t["own_words"] += not r["outside_words"]
+        learned = [x for x in L.patterns.learned() if x.heard]
+        shapes["heard"] += len(learned)
+        shapes["abstract"] += sum(x.abstract() for x in learned)
     total = {k: sum(v[k] for v in by_kind.values()) for k in
              ("turns", "understood", "right", "silent", "reasons", "grounded", "own_words")}
-    return {"seed": seed, "by_kind": by_kind, "total": total,
+    return {"seed": seed, "by_kind": by_kind, "total": total, "shapes": shapes,
             "misses": [r for r in rows if not r["right"]], "sample": rows[:14]}
 
 
@@ -255,7 +270,8 @@ def stage4_exam(seeds=(1, 2, 3)) -> Dict[str, object]:
     app = taught_applicator()
     runs = [run_exam(app, s) for s in seeds]
     total = {k: sum(r["total"][k] for r in runs) for k in runs[0]["total"]}
-    return {"runs": runs, "total": total}
+    shapes = {k: sum(r["shapes"][k] for r in runs) for k in runs[0]["shapes"]}
+    return {"runs": runs, "total": total, "shapes": shapes}
 
 
 # ---------------------------------------------------------------- off the templates
@@ -376,6 +392,81 @@ OFF_TEMPLATE_3: List[Tuple[str, List[Turn]]] = [
          {"act": "tell", "thing": "selvin"}),
         ("Could a selvin weather a betrayal?", {"kind": "breaks", "thing": "selvin",
                                                 "other": "betrayal", "yes": True}),
+    ]),
+]
+
+
+# Written after Sir's Dec 11 note that the map gives a new word its rough meaning and the
+# finer shades come through exposure and use, and run once as written. Each talk gives a
+# word a first reading, then uses it in a way that should sharpen or correct it.
+OFF_TEMPLATE_4: List[Tuple[str, List[Turn]]] = [
+    ("use probe", [
+        ("A dravel is a porcelain bowl.", {"act": "tell", "thing": "dravel"}),
+        ("Would it break if I kicked it?", {"kind": "breaks", "thing": "dravel", "other": "hit",
+                                           "yes": True}),
+        ("I kicked my dravel and nothing happened.", {"act": "report", "thing": "dravel"}),
+        ("Would it break if I kicked it again?", {"kind": "breaks", "thing": "dravel",
+                                                  "other": "hit", "yes": False}),
+        ("What if I hit it?", {"kind": "breaks", "thing": "dravel", "other": "hit", "yes": True}),
+    ]),
+    ("use probe", [
+        ("The tank in my kitchen is made of glass.", {"act": "tell", "thing": "tank"}),
+        ("Would it break if I dropped it?", {"kind": "breaks", "thing": "tank", "other": "drop",
+                                             "yes": True}),
+        ("It is a container for fish.", {"act": "tell", "thing": "tank"}),
+        ("What is a tank?", {"kind": "kind_of", "thing": "tank", "other": "container", "yes": True}),
+    ]),
+    ("use probe", [
+        ("My pitcher is made of clay.", {"act": "tell", "thing": "pitcher"}),
+        ("Would it break if I dropped it?", {"kind": "breaks", "thing": "pitcher", "other": "drop",
+                                             "yes": True}),
+        ("Could it hold water?", {"kind": "function", "thing": "pitcher", "other": "hold_liquid",
+                                  "yes": True}),
+    ]),
+]
+
+
+# Fifth probe (Dec 11, after Sir's word that sentence structuring should evolve through
+# use from the base templates): written before it was run, scored on its first run. It
+# checks that a shape heard with different words becomes Agora's to answer in, that a
+# shape heard once or with the same words does not, that a question asked in the base
+# frame is answered in it, that a "huh?" sends it back to the base frame, and that a
+# learned shape lets it read a word it has never heard.
+PATTERN_PROBE: List[Tuple[str, List[Turn]]] = [
+    ("pattern probe", [
+        # Expected 'yes' when written; on the first run Agora asked what a bottle is made
+        # of, and the map does not say, so asking is the right answer (corrected after)
+        ("If I threw a bottle, would it break?", {"act": "gap", "thing": "bottle"}),
+        ("If I tapped a window, would it crack?", {"kind": "breaks", "thing": "window", "other": "tap",
+                                                  "yes": False, "shaped": True,
+                                                  "says": "if you tapped a window, it"}),
+        ("If I dropped a pillow, would it be fine?", {"kind": "breaks", "thing": "pillow",
+                                                     "other": "drop", "yes": False, "shaped": False,
+                                                     "says": "would be fine"}),
+        ("If I threw a pillow, would it be fine?", {"kind": "breaks", "thing": "pillow",
+                                                   "other": "throw", "yes": False, "shaped": True,
+                                                   "says": "if you threw a pillow, it would"}),
+        ("Would a teapot break if you dropped it?", {"kind": "breaks", "thing": "teapot",
+                                                    "other": "drop", "yes": True, "shaped": False}),
+        ("If I squeezed a mirror, would it break?", {"kind": "breaks", "thing": "mirror",
+                                                    "other": "squeeze", "yes": True, "shaped": True}),
+        ("Huh?", {"kind": "breaks", "thing": "mirror", "other": "squeeze", "yes": True,
+                  "shaped": False}),
+        ("If I hit a brick, would it break?", {"kind": "breaks", "thing": "stone", "other": "hit",
+                                              "yes": False, "shaped": True,
+                                              "says": "if you hit a stone, it"}),
+    ]),
+    ("pattern probe", [
+        ("When I threw my bottle, it shattered.", {"act": "report", "thing": "bottle"}),
+        ("When I dropped my teapot, it cracked.", {"act": "report", "thing": "teapot"}),
+        ("When I tapped my mirror, it splooned.", {"act": "gap", "thing": "mirror",
+                                                   "says": "did the mirror break when you tapped it"}),
+        ("It held up.", {"act": "report", "thing": "mirror"}),
+        ("Would dropping a window break it?", {"kind": "breaks", "thing": "window", "other": "drop",
+                                              "yes": True, "shaped": False}),
+        ("Would tapping a bottle break it?", {"kind": "breaks", "thing": "bottle", "other": "tap",
+                                             "yes": False, "shaped": True,
+                                             "says": "tapping a bottle wouldn't break it"}),
     ]),
 ]
 

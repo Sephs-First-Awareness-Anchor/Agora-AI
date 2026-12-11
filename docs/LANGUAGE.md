@@ -16,11 +16,13 @@ kept in `docs/stage4_results.json` under `first_runs`.
 |---|---|---|
 | Template conversations, seed 1 | 202 of 211 right, 208 understood, 192 replies all in its own words | 210 of 210 right |
 | Template conversations, seeds 1 to 5 (1,044 turns) | not run until after the seed 1 fixes | 1,044 right, 0 silent |
-| Reasons given, seeds 1 to 5 | 272 of 272 on the map (seed 1) | 1,409 of 1,409 on the map |
+| Reasons given, seeds 1 to 5 | 272 of 272 on the map (seed 1) | 1,379 of 1,379 on the map |
 | Replies all in its own words, seeds 1 to 5 | 192 of 211 (seed 1) | 1,044 of 1,044 |
 | Off-template probe 1 (20 turns) | 11 right | 20 right |
 | Off-template probe 2 (15 turns) | 2 right | 15 right |
 | Off-template probe 3 (9 turns, words the map lacks) | 4 right | 9 right |
+| Off-template probe 4 (12 turns, meaning through use) | 12 right (2 slips the scorer passed) | 12 right |
+| Pattern probe (14 turns, sentence shapes) | 10 right (1 slip the scorer passed) | 14 right |
 
 Probe 3 was written after Sir's Dec 11 note ("that is where the base level of knowledge
 is suppose to help... it should be able to infer about a words meaning hence the map")
@@ -39,6 +41,88 @@ expected "flimsy" to mean "fragile", but the map's own word for flimsy is "weak"
 opposite of sturdy. The template count moved from 1,045 to 1,044 because made-up words
 now skip real English words ("defer" had come up as a made-up word). A fair score now
 needs conversations written by someone who has not seen the code (Sir, his sister, Ephi).
+
+The reasons count fell from 1,409 to 1,379 when Agora stopped offering a lived experience
+as a reason for the opposite answer ("it held when you kicked it" given as why a hit would
+break it). Every reason it does give is still a fact on the map.
+
+## Meaning that sharpens through use
+
+Sir, Dec 11: "The map is to assist in determining meaning among new words the finer
+nuances between those words can be further determined through exposure and use cases it
+then reasons on."
+
+**What the code did before:** it couldn't. A word read through the pack was only a second
+name for the concept it reached, so "kick" was "hit" for good, and the pack's guess for a
+noun was stored as firmly as something the person said.
+
+**What it does now:**
+- A doing word reached through the pack gets its own entry under the one it was read as.
+  It borrows that word's strength until use says otherwise. "I kicked my vase and nothing
+  happened" contradicts a hit's strength, so the kick gets a strength of its own and Agora
+  says "So a kick is softer than a hit." A cup then breaks under a hit and survives a kick.
+- The pack's placement of a noun is kept as a tentative guess. When the person says what
+  the thing is, the told kind wins and the guess loses its weight: "Got it: a tank is a
+  glass container. I had taken it for a car." The old guess is kept, weakened, not wiped.
+- Tumbler: the map already holds "tumbler" as a drinking glass, and the map wins over the
+  pack's first sense (a gymnast).
+
+Probe 4 (12 turns: a made-up bowl kicked and hit, the tank, a clay pitcher) was written
+for this and run once: 12 of 12. Reading its replies showed two slips the scorer passed,
+both fixed: "a tank is a glass kitchen" (a place word taken for the kind) and a kick that
+left a thing whole being given as a reason a hit would break it.
+
+Still open: refining a noun from how it is used ("I drank from my tank" suggesting a
+container) beyond what the person tells it outright.
+
+## Sentence shapes that grow from the base frames
+
+Sir, Dec 11: this "should also play into the template creation and developmental
+evolution for its own sentence structuring", and "I don't wanna forgo the already
+established base templates it evolves from currently just wanna adopt the reasoning into
+development".
+
+**What the code did before:** every reply came from the base frames in
+`Language.say`, and nothing the person said changed how Agora put a sentence together.
+The older app hub (`engine/agora_mind.py`) already promotes whole lines the owner says
+twice, but whole lines only, with no slots and no check.
+
+**What it does now** (`engine/sentence_patterns.py`): the base frames stay exactly where
+they were and are the root everything grows from.
+- **Hearing.** A sentence Agora understood is kept as its shape, never as the sentence:
+  grammar words as said, meaning words as slots for their role. "If I dropped a cup,
+  would it break?" is kept as `if <you> <act:past> <thing:a> , would it <outcome:base>`,
+  recorded as grown from the base would-question frame. This follows usage-based
+  construction learning: item-based first, abstract once heard with different words in it
+  (Tomasello 2003; Goldberg 2006).
+- **Reasoning before use.** A shape becomes Agora's own only when it was heard twice with
+  different words in it, its mood fits the meaning (a "when it broke" shape can't answer a
+  would-question), and Agora's own sentence in that shape reads back, through its own
+  reader, as the same thing, the same doing and the same end. A shape that fails the
+  read-back is kept and marked as not fitting that meaning, not deleted.
+- **Use.** Asked in a learned shape, Agora answers in it ("No, if you tapped a plate, it
+  might not crack"). People answer in the structure they were asked in (structural
+  priming, Bock 1986; alignment, Pickering and Garrod 2004). Asked in the base frame, it
+  answers in the base frame. Once one learned shape is clearly the person's usual way,
+  it becomes Agora's default for that meaning.
+- **Confusion counts.** "Huh?" or "what?" after a shaped answer counts against the shape,
+  and Agora says the answer again in its base frame.
+- **Reading.** A learned shape tells Agora where an unknown word sits. After "When I
+  dropped my bowl, it broke" and "When I tapped my plate, it cracked", the sentence "When
+  I dropped my vase, it glorped" is read as an outcome, and Agora asks "Did the vase break
+  when you dropped it, or did it hold up?" Before, it took "glorped" for a thing.
+- **Kept across a restart** through the same journal as the words.
+
+The pattern probe (14 turns) was written for this and run once: 10 of 14. Its misses:
+a question Agora couldn't answer didn't count toward its shape, "it be would probably
+fine" (the subject ran into "be"), and "hit" read as present tense ("hit" is the same in
+the past). The scorer also passed "the bottle breaks when it is threw", a slip in the base
+frame that is now "thrown". One answer key was corrected after the run: it expected a
+yes about a bottle, but the map does not say what a bottle is made of, so Agora asking
+was right. The base frame also now says "would be fine", not "would fine".
+
+In the template talks the shapes are heard (214) but none becomes abstract, because each
+talk asks only once or twice: the base frames carry the template exam as before.
 
 ## Words the map does not hold
 
@@ -158,7 +242,9 @@ From probe 1:
 - `tools/run_stage4.py`: writes `docs/stage4_results.json`.
 - `engine/word_grounding.py`: reading words off the map through the general knowledge
   pack (relation walks, synonym voting, meaning overlap, joined words).
-- `tests/test_agora_language.py`: one combined test, bug roster L1 to L8.
+- `engine/sentence_patterns.py`: sentence shapes grown from the base frames, with the
+  read-back check, provenance and the confusion count.
+- `tests/test_agora_language.py`: one combined test, bug roster L1 to L10.
 
 ## Limits, said plainly
 
@@ -175,6 +261,9 @@ From probe 1:
   the 500 most common content words, 14% of the top 8,000. The pack and the map's
   inference now carry many words past that, and words learned in a talk are kept across
   a restart through the journal.
+- **Shapes cover one kind of meaning so far.** Shapes are learned and used for
+  break-or-hold talk, where the person says most. Quality, use and kind answers still come
+  only from their base frames.
 - **Not yet in the app.** `Language` is not hooked into the app's conversation screen;
   when it is, the journal file needs a home in the app's data folder.
 - **WordNet stays** as a lookup until the map's own lexicon covers more.

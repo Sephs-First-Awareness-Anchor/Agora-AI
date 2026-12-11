@@ -18,6 +18,10 @@ Everything here runs on the starting map: no language model, no stored replies.
               sure, because of which facts). A grammar puts that meaning into words taken
               from the map's own lexicon, and every reason it gives is a fact the map holds.
               When the map has nothing to go on, Agora says so and asks.
+  patterns    the base frames above are where Agora's sentences start. Shapes it hears
+              grow from them (engine/sentence_patterns.py): a shape heard with different
+              words becomes Agora's to use once it reads its own sentence back and finds it
+              says what it means. The base frames are never removed; they are the fallback.
 
 The grammar is the scripted part, as Sir allowed for Agora ("purposely scripted and
 directed"): rules for articles, tense, modals and joining clauses. What is said is not.
@@ -34,6 +38,7 @@ from engine.concept_graph import ConceptGraph
 from engine.concept_methods import Applicator, Blackboard, Question
 from engine.convergence import Converger, is_under
 from engine.word_grounding import WordGrounder
+from engine.sentence_patterns import DETS, MODALS, PEOPLE, PatternBook, mood_of, to_statement
 
 # Closed-class words: grammar, not knowledge. They carry no concept of their own here.
 GRAMMAR = {
@@ -60,6 +65,8 @@ CONTRACTIONS = {"it's": "it is", "what's": "what is", "that's": "that is", "let'
 TEMPER = {"light": 0.5, "gentle": 0.5, "soft": 0.5, "slight": 0.5, "little": 0.6,
           "hard": 1.5, "heavy": 1.5, "big": 1.3, "strong": 1.4}
 IRREGULAR_PAST = {"hit": "hit", "throw": "threw", "break": "broke", "make": "made"}
+IRREGULAR_PARTICIPLE = {"throw": "thrown", "break": "broken", "hit": "hit", "make": "made",
+                        "fall": "fallen", "shake": "shaken", "tear": "torn", "beat": "beaten"}
 
 
 def _past(verb: str) -> str:
@@ -73,6 +80,11 @@ def _past(verb: str) -> str:
             and verb[-3] not in "aeiou":
         return verb + verb[-1] + "ed"              # drop -> dropped, tap -> tapped
     return verb + "ed"
+
+
+def _participle(verb: str) -> str:
+    """'it is thrown', not 'it is threw'."""
+    return IRREGULAR_PARTICIPLE.get(verb) or _past(verb)
 
 
 def _gerund(phrase: str) -> str:
@@ -119,6 +131,11 @@ class Language:
         self.coined: Dict[str, str] = {}       # new word -> its concept
         self.from_pack: Dict[str, str] = {}    # word -> how the word pack led to the map
         self.pending: Optional[Tuple[str, str, str, str]] = None   # word asked about
+        self.pending_report = False            # the word came in a statement, not a question
+        # sentence shapes heard, grown from the base frames (engine/sentence_patterns.py)
+        self.patterns = PatternBook()
+        self.asked_shape: Optional[Tuple[str, Tuple[str, ...]]] = None
+        self.last_shape: Optional[Tuple[str, Tuple[str, ...]]] = None
         # Everything Agora adds to the map in talk is written to a journal, so what it
         # learned is still there after a restart: the journal is replayed onto the map.
         self.journal: List[list] = []
@@ -164,6 +181,22 @@ class Language:
         elif kind == "dim":
             _, concept, d, v = op
             g.concepts[concept].dims[d] = v
+        elif kind == "pattern":                 # a sentence shape heard (never the sentence)
+            _, key, sk, filler = op
+            self.patterns.hear(key, sk, filler)
+        elif kind == "pattern_confused":        # talk after it was used showed confusion
+            _, key, sk = op
+            self.patterns.confused(key, sk)
+        elif kind == "pattern_misfit":          # it did not carry this meaning when read back
+            _, key, sk, meaning = op
+            s = self.patterns.shapes.get((key, tuple(sk)))
+            if s is not None:
+                s.misfits.add(meaning)
+        elif kind == "pattern_used":
+            _, key, sk = op
+            s = self.patterns.shapes.get((key, tuple(sk)))
+            if s is not None:
+                s.used += 1
 
     def _replay(self, path: str) -> None:
         try:
@@ -225,8 +258,10 @@ class Language:
         return f"{_article(w)} {w}"
 
     def _parents(self, x: str) -> List[str]:
-        ps = [e.dst for e in self.g.edges(x, "is_a")] + [e.dst for e in self.g.edges(x, "instance_of")]
-        return sorted(ps, key=lambda p: p == "thing")     # 'thing' only holds a place
+        es = [e for e in self.g.edges(x, "is_a") + self.g.edges(x, "instance_of") if e.f >= 0.5]
+        # what was told comes before a guess; 'thing' only holds a place
+        es.sort(key=lambda e: (e.dst == "thing", e.source == "pack", e.dst == "act"))
+        return [e.dst for e in es]
 
     def _tokens(self, text: str) -> List[str]:
         return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
@@ -236,9 +271,12 @@ class Language:
         return [w for w, senses in self.conv.words(text) if not senses and w not in GRAMMAR]
 
     def _coined_in(self, tokens: List[str]) -> Optional[str]:
+        """The new thing a sentence names. A doing word with a sense of its own ('kick')
+        is not a thing."""
         for t in tokens:
             for w, c in self.coined.items():
-                if t in (w, w + "s", w + "es"):
+                if t in (w, w + "s", w + "es") and not (c in self.g.concepts
+                                                        and self.g.concepts[c].sort == "act"):
                     return c
         return None
 
@@ -283,6 +321,136 @@ class Language:
         return thing
 
     def _hear_one(self, text: str) -> Meaning:
+        """Hear one sentence, then keep the shape it was said in."""
+        low = text.lower().strip()
+        if self.last_answer is not None and self.last_answer.act == "ask" and re.fullmatch(
+                r"(what|huh|sorry|come again|what do you mean|i don't understand|"
+                r"i do not understand|i don't follow)[?.!]*", low):
+            # the answer did not land. If it was said in a learned shape, that counts
+            # against the shape; either way Agora says it again in its base frame
+            if self.last_shape:
+                key, sk = self.last_shape
+                self._do(["pattern_confused", key, list(sk)])
+            self.last_shape = None
+            m = self.last_answer
+            m.said_as["plain"] = "yes"
+            return m
+        self.asked_shape = None
+        self.last_shape = None
+        m = self._hear_inner(text)
+        self._notice_shape(text, m)
+        return m
+
+    # ------------------------------------------------------------------ sentence shapes
+    def _raw(self, text: str) -> List[str]:
+        text = re.sub(r"[a-z]+'[a-z]+", lambda mt: CONTRACTIONS.get(mt.group(0), mt.group(0)),
+                      text.lower()).replace("-", " ")
+        return re.findall(r"[a-z]+(?:'[a-z]+)?|,", text)
+
+    def _senses_of(self, t: str) -> List[str]:
+        out = list(self.conv.lookup(t))
+        if t in self.coined:
+            out.append(self.coined[t])
+        lem = self.grounder.lemma(t)
+        if lem != t:
+            out += self.conv.lookup(lem)
+            if lem in self.coined:
+                out.append(self.coined[lem])
+        return out
+
+    def _outcome_tok(self, t: str) -> bool:
+        return t not in GRAMMAR and any(is_under(self.g, c, "break_apart") or c in HELD
+                                        for c in self._senses_of(t))
+
+    @staticmethod
+    def _form(t: str, adj: bool = False) -> str:
+        if adj:
+            return "adj"
+        if t.endswith("ing"):
+            return "ger"
+        if t.endswith("ed") or t in ("broke", "threw", "made", "fell", "tore", "bent", "split"):
+            return "past"
+        if t.endswith("s") and not t.endswith("ss"):
+            return "s"
+        return "base"
+
+    def _skeleton(self, text: str, thing: str, act: str, unknown: str = "") -> List[str]:
+        """The shape of a sentence: grammar words as said, meaning words as role slots."""
+        raw = self._raw(text)
+        out: List[str] = []
+        i = 0
+        while i < len(raw):
+            t = raw[i]
+            nxt = raw[i + 1] if i + 1 < len(raw) else ""
+            if t == unknown:
+                out.append("?")
+            elif t in PEOPLE:
+                out.append(PEOPLE[t])
+            elif t in DETS and nxt and nxt != unknown and thing in self._senses_of(nxt):
+                out.append(f"<thing:{'a' if t == 'an' else t}>")
+                i += 1
+            elif t not in GRAMMAR and thing in self._senses_of(t):
+                out.append("<thing:bare>")
+            elif t not in GRAMMAR and act in self._senses_of(t):
+                form = self._form(t)
+                if form == "base" and _past(t) == t and any(x in MODALS for x in raw):
+                    form = "past"               # 'if I hit it, would it...': hit is past here
+                out.append(f"<act:{form}>")
+            elif self._outcome_tok(t):
+                adj = any(c in HELD for c in self._senses_of(t))
+                out.append(f"<outcome:{self._form(t, adj)}>")
+            else:
+                out.append(t)
+            i += 1
+        return out
+
+    def _notice_shape(self, text: str, m: Meaning) -> None:
+        """Keep the shape of a sentence Agora understood: what happened to a thing, or a
+        would-question about it. Only the shape and which concepts filled it are kept."""
+        # a question Agora could not answer was still said in a shape
+        if m.kind != "breaks" or m.act not in ("ask", "report", "gap") or not (m.thing and m.other):
+            return
+        if m.said_as.get("plain") or m.said_as.get("direct"):
+            return
+        sk = self._skeleton(text, m.thing, m.other)
+        if not (any(t.startswith("<act") for t in sk) and any(t.startswith("<outcome") for t in sk)
+                and (any(t.startswith("<thing") for t in sk) or "it" in sk)):
+            return
+        asking = m.act != "report"
+        key = f"breaks.{'ask' if asking else 'tell'}.{mood_of(tuple(sk))}"
+        self._do(["pattern", key, sk, f"{m.thing}|{m.other}"])
+        if asking:
+            self.asked_shape = (key, tuple(sk))
+
+    def _read_by_shape(self, text: str, toks: List[str], unknown: List[str],
+                       asking: bool) -> Optional[Meaning]:
+        """One unknown word, in a sentence whose shape Agora has heard with different
+        words in it: the slot it sits in says what the word is about."""
+        if len(unknown) != 1 or " " in unknown[0]:
+            return None
+        w = unknown[0]
+        known = [t for t in toks if t != w]
+        reading = self.conv.read(" ".join(known))
+        thing = self._thing_of(known, reading)
+        act = reading.roles.get("act")
+        if thing is None or act is None or self.g.dim(act, "force") is None:
+            return None
+        sk = self._skeleton(text, thing, act, unknown=w)
+        if "?" not in sk:
+            return None
+        hit = self.patterns.role_of(sk, sk.index("?"))
+        if hit is None or hit[0] != "outcome":
+            return None
+        self.pending = (w, thing, act, text)
+        self.pending_report = not asking
+        m = Meaning("gap", "outcome_word", thing, act, unknown=[w])
+        m.said_as["by_shape"] = hit[1].text
+        if not asking:
+            m.said_as["report"] = "yes"
+        self.last_answer = m
+        return m
+
+    def _hear_inner(self, text: str) -> Meaning:
         g = self.g
         text = re.sub(r"[a-z]+'[a-z]+", lambda mt: CONTRACTIONS.get(mt.group(0), mt.group(0)),
                       text.lower()).replace("-", " ")
@@ -329,6 +497,10 @@ class Language:
                 self._coin(w, f"word_{w}", [])
                 self._link(f"word_{w}", "is_a", "thing", 4.0, 4.0, "told")
             unknown = []
+        if unknown:
+            m = self._read_by_shape(text, toks, unknown, asking)
+            if m is not None:
+                return m
         if not asking and unknown:
             return self._learn_word(text, toks, unknown)
         bare_coined = self._coined_in(toks)
@@ -528,8 +700,9 @@ class Language:
                 continue
             if nounish and "v" in pos:
                 gr = G.ground(w, doing, depth=3, pos="v")
-                if gr is not None and not gr.flipped:    # 'a kick' is one kicking
-                    self._name(lemma, gr.concept, coined=False, how=gr.how())
+                if gr is not None and not gr.flipped and gr.path[:1] and gr.path[0].startswith("kind:"):
+                    # 'a kick' is one kicking: a kind of doing, by the pack's is-a line
+                    self._sense(lemma, w, gr)
                     continue
             if (nounish and "n" in pos) or pos == {"n"}:
                 kg = G.kind_for(w)
@@ -541,7 +714,9 @@ class Language:
                 self._name(lemma, concept, coined=True, how=how)
                 if w != lemma:
                     self._name(w, concept, coined=False)
-                self._link(concept, "is_a", parent, 4.0, 4.0, "pack")
+                # a first guess from the pack, held lightly: what the person tells or shows
+                # about the word later outweighs it (see _place)
+                self._link(concept, "is_a", parent, 1.0, 1.0, "pack")
                 continue
             if "v" in pos:
                 others = any(is_act(c) for t in toks if t != w for c in self.conv.lookup(t))
@@ -550,9 +725,17 @@ class Language:
                 for how in tries:
                     if how == "act":
                         gr = G.ground(w, is_act, depth=3, pos="v")
+                        if gr is None:
+                            # last, a doing filed elsewhere ('kick' is a kind of propel, near
+                            # 'strike'), only through an is-a step, the line least likely to
+                            # wander (Budanitsky and Hirst found is-a paths the most reliable)
+                            gr = G.ground(w, doing, depth=3, pos="v")
+                            if gr is not None and not (gr.path[:1] and gr.path[0].startswith("kind:")):
+                                gr = None
                         if gr is not None and not gr.flipped:
-                            self._name(lemma, gr.concept, coined=False, how=gr.how())
+                            self._sense(lemma, w, gr)
                             placed = True
+                            break
                     else:
                         pr = G.pole(w, self._poles())
                         if pr is not None:
@@ -576,6 +759,24 @@ class Language:
             left.append(w)
         return left
 
+    def _sense(self, lemma: str, said: str, gr) -> str:
+        """A doing word reached through the pack gets a sense of its own, under the doing
+        the pack led to ('kick' under 'hit'). It borrows that doing's strength until use
+        shows it differs; then it keeps its own (see _learn_event). So 'kick' and 'hit'
+        start alike and can grow apart."""
+        g = self.g
+        concept = f"word_{lemma}"
+        if concept not in g.concepts:
+            self._add(concept, g.concepts[gr.concept].families or {"Existence"}, {}, "act",
+                      g.home.get(gr.concept, "Existence"))
+            self._link(concept, "is_a", gr.concept, 1.0, 1.0, "pack")
+            if "act" in g.concepts and gr.concept != "act" and not is_under(g, gr.concept, "act"):
+                self._link(concept, "is_a", "act", 4.0, 4.0, "pack")
+        self._name(lemma, concept, coined=True, how=gr.how())
+        if said != lemma:
+            self._name(said, concept, coined=False)
+        return concept
+
     def _settle_pending(self, toks: List[str]) -> Optional[Meaning]:
         """After 'do you mean would it break, or would it hold up?': the answer names
         which end the new word means, and the question asked first is answered."""
@@ -590,6 +791,10 @@ class Language:
             return None
         self.pending = None
         self._name(word, end, coined=False, how=f"{word} (you told me)")
+        if self.pending_report:
+            # it was something that happened: now that the word is known, take it in
+            self.pending_report = False
+            return self._hear_inner(question)
         m = self._breaks(thing, act)
         if end == "whole_state":
             m.said_as["held"] = word
@@ -661,7 +866,11 @@ class Language:
         """The kinds and the materials a sentence names ('a glass cup' names both)."""
         g = self.g
         reading = self.conv.read(" ".join(toks))
-        lit = [c for ss in reading.senses.values() for c in ss]
+        # where it is ('in my kitchen') says where, not what it is
+        where = ("in", "on", "at", "near", "inside", "under", "beside", "by", "behind")
+        placed = {w for k, w in enumerate(toks) if any(
+            toks[j] in where for j in range(max(0, k - 3), k)) and k}
+        lit = [c for w, ss in reading.senses.items() if w not in placed for c in ss]
         kinds = [c for c in lit if g.concepts[c].sort in ("thing", "abstract")
                  and not is_under(g, c, "material") and not is_under(g, c, "food")
                  and not is_under(g, c, "purpose") and c not in ("referent", "kind_of")
@@ -678,10 +887,25 @@ class Language:
         """Put what a sentence says a thing is, or is made of, onto the map as told."""
         kinds, mats = self._kinds_and_stuff(toks)
         learned = []
+        g = self.g
         for k in kinds[:1]:
             if k != concept:
                 self._link(concept, "is_a", k, 4.0, 4.0, "told")
                 learned.append((concept, "is_a", k))
+                # a kind the pack guessed that does not fit what was told gives way
+                for e in list(g.edges(concept, "is_a")):
+                    if e.source == "pack" and e.dst != k and e.f >= 0.5 \
+                            and e.dst not in g.ascend(k) and k not in g.ascend(e.dst):
+                        self._link(concept, "is_a", e.dst, 0.0, 3.0, "told")
+                        learned.append((concept, "was_taken_for", e.dst))
+        for mm in mats[:1]:
+            # made of stuff: not a living thing or a body part, whatever the pack guessed
+            for e in list(g.edges(concept, "is_a")):
+                if e.source == "pack" and e.f >= 0.5 and any(
+                        is_under(g, e.dst, x) for x in ("living_thing", "body_part", "body")
+                        if x in g.concepts):
+                    self._link(concept, "is_a", e.dst, 0.0, 3.0, "told")
+                    learned.append((concept, "was_taken_for", e.dst))
         for mm in mats[:1]:
             self._link(concept, "made_of", mm, 4.0, 4.0, "told")
             learned.append((concept, "made_of", mm))
@@ -713,6 +937,18 @@ class Language:
             self._dim(act, "force", round(min(1.0, res + 0.1), 2) if broke else round(max(0.05, res - 0.1), 2))
             learned.append((act, "force", str(g.dim(act, "force"))))
             force = None                                # the thing's toughness is not changed by it
+        elif force is not None and res is not None and act in self.coined.values() \
+                and g.concepts[act].dims.get("force") is None \
+                and ((broke and force <= res) or (held and force >= res)):
+            # the strength it borrowed from the doing it was read as does not fit what
+            # happened: a kick that left a vase whole is softer than a hit. From now on
+            # it keeps a strength of its own, and the two are told apart
+            was = next((e.dst for e in g.edges(act, "is_a") if e.dst != "act"), None)
+            self._dim(act, "force", round(min(1.0, res + 0.1), 2) if broke else round(max(0.05, res - 0.1), 2))
+            learned.append((act, "force", str(g.dim(act, "force"))))
+            if was:
+                learned.append((act, "differs_from", was))
+            force = None
         own = g.concepts[thing].dims
         if force is not None and g.dim(thing, "resistance") is None:
             self._dim(thing, "resistance",
@@ -942,7 +1178,7 @@ class Language:
             why = self._quality_reason(thing, "fragile" if a.yes else "sturdy")
             if any(r[1] == "is" for r in why):
                 reasons += why
-            for e in lived[:1]:                 # what it went through before
+            for e in [e for e in lived if (e.f >= 0.5) == bool(a.yes)][:1]:   # what it went through
                 reasons.append((thing, "breaks_under" if e.f >= 0.5 else "holds_under", e.dst))
             force, res = g.dim(act, "force"), g.dim(thing, "resistance")
             if force is not None and res is not None:
@@ -1047,6 +1283,9 @@ class Language:
                 cond = f"if you {_past(self.word(m.other))} it"
             else:
                 cond = f"under {self.np(m.other)}"
+            if m.said_as.get("report"):         # it was told as something that happened
+                return (f"I don't know the word {w} yet. Did {self.np(m.thing, True)} break "
+                        f"when you {_past(self.word(m.other))} it, or did it hold up?")
             return (f"I don't know the word {w} yet. Do you mean would {self.np(m.thing)} "
                     f"break {cond}, or would it hold up?")
         if m.act == "gap" and m.kind == "new_word":
@@ -1074,6 +1313,15 @@ class Language:
             w, head = m.said_as["modifier"], m.said_as["head"]
             return (f"Got it: {self.np(m.thing)} is {_article(head)} {head}. "
                     f"I don't know the word {w} yet. What is {w}?")
+        if m.act == "tell" and any(r == "was_taken_for" for _, r, _ in m.learned):
+            old = next(o for _, r, o in m.learned if r == "was_taken_for")
+            kind = next(iter(self._parents(m.thing)), None)
+            mats = [e.dst for e in g.edges(m.thing, "made_of")]
+            desc = self.word(kind) if kind else "thing"
+            if mats:
+                desc = f"{self.word(mats[0])} {desc}"
+            return (f"Got it: {self.np(m.thing)} is {_article(desc)} {desc}. "
+                    f"I had taken it for {_article(self.word(old))} {self.word(old)}.")
         if m.act == "tell":
             kind = next(iter(self._parents(m.thing)), None)
             mats = [e.dst for e in g.edges(m.thing, "made_of")]
@@ -1085,12 +1333,15 @@ class Language:
         if m.act == "report":
             verb = self.word(m.other)
             if g.concepts[m.other].sort == "act":
-                when = f"when it is {_past(verb)}" if m.yes else f"being {_past(verb)}"
+                when = f"when it is {_participle(verb)}" if m.yes else f"being {_participle(verb)}"
             else:
                 when = f"under {self.np(m.other)}" if m.yes else self.np(m.other)
+            apart = next((o for s_, r, o in m.learned if r == "differs_from"), None)
+            note = (f" So {_article(verb)} {verb} is {'harder' if m.yes else 'softer'} than "
+                    f"{_article(self.word(apart))} {self.word(apart)}.") if apart else ""
             if m.yes:
-                return f"Oh no. So {self.np(m.thing, True)} breaks {when}. I'll remember that."
-            return f"Good. So {self.np(m.thing, True)} can take {when}. I'll remember that."
+                return f"Oh no. So {self.np(m.thing, True)} breaks {when}.{note} I'll remember that."
+            return f"Good. So {self.np(m.thing, True)} can take {when}.{note} I'll remember that."
         subj = self.np(m.thing)
         if m.kind == "material":
             sure = "" if m.strength >= 0.9 else "usually "
@@ -1118,7 +1369,14 @@ class Language:
                 if not (g.concepts[m.other].sort == "act" or m.said_as.get("verbal")) \
                         and not m.said_as.get("prep"):
                     cond = self.np(m.other)
-                main = f"{'Yes' if hold else 'No'}, {subj} {modal} {m.said_as['held']} {cond}"
+                held = m.said_as["held"]
+                if any(c in HELD for c in self.conv.lookup(held)):
+                    held = f"be {held}"                 # 'would it be fine': fine is not a doing
+                main = f"{'Yes' if hold else 'No'}, {subj} {modal} {held} {cond}"
+            shaped = self._in_shape(m)
+            if shaped:
+                why = self._because(m)
+                return f"{shaped}{', because ' + why if why else ''}."
         elif m.kind == "quality":
             q = m.said_as.get("quality") or self.word(m.other)
             self._said_for = {m.other: q}
@@ -1137,6 +1395,92 @@ class Language:
             main = f"{yes}"
         why = self._because(m)
         return f"{main}{', because ' + why if why else ''}."
+
+    def _breaks_words(self, m: Meaning) -> Tuple[str, str, str, bool]:
+        """Yes or no, the modal, and the outcome word, as the base frame says them."""
+        held = m.said_as.get("held")
+        claim = (not m.yes) if held else bool(m.yes)
+        modal = "would" if m.strength >= 0.85 else "would probably" if m.strength >= 0.65 else "might"
+        if not claim:
+            modal = "wouldn't" if m.strength >= 0.65 else "might not"
+        word = held or m.said_as.get("outcome", "break")
+        adj = any(c in HELD for c in self.conv.lookup(word))
+        return ("Yes" if claim else "No"), modal, word, adj
+
+    def _fill(self, sk: Tuple[str, ...], m: Meaning) -> Optional[str]:
+        yes, modal, word, adj = self._breaks_words(m)
+        verb = self.word(m.other)
+        out: List[str] = []
+        for i, t in enumerate(sk):
+            if t == "<yes>":
+                out.append(yes)
+            elif t == "<modal>":
+                out.append(modal)
+            elif t == "<you>":
+                out.append("you")
+            elif t.startswith("<thing:"):
+                det = t[7:-1]
+                if det == "the":
+                    out.append(self.np(m.thing, True))
+                elif det in ("my", "your", "our"):
+                    out.append({"my": "your", "your": "my", "our": "your"}[det] + " " + self.word(m.thing))
+                else:
+                    out.append(self.np(m.thing))
+            elif t.startswith("<act:"):
+                form = t[5:-1]
+                out.append(_past(verb) if form == "past" else _gerund(verb) if form == "ger"
+                           else verb + "s" if form == "s" else verb)
+            elif t.startswith("<outcome:"):
+                form = t[9:-1]
+                if (form == "adj") != adj:
+                    return None                         # 'be <fine>' cannot carry 'break'
+                if adj or (i and sk[i - 1] == "<modal>"):
+                    out.append(word)
+                else:
+                    out.append(_past(word) if form == "past" else _gerund(word) if form == "ger"
+                               else word + "s" if form == "s" else word)
+            else:
+                out.append(t)
+        text = " ".join(out).replace(" ,", ",")
+        return text[:1].upper() + text[1:]
+
+    def _reads_back(self, sentence: str, m: Meaning) -> bool:
+        """Agora reads its own sentence with its own reader: does it say what it means?
+        The same thing, the same doing, and the same end (breaks or holds)."""
+        clause = sentence.split(",", 1)[1] if sentence.split(" ")[0] in ("Yes,", "No,") else sentence
+        toks = self._tokens(clause)
+        reading = self.conv.read(clause)
+        act_ok = reading.roles.get("act") == m.other or \
+            any(m.other in self._senses_of(t) for t in toks if t not in GRAMMAR)
+        thing_ok = any(m.thing in self._senses_of(t) for t in toks if t not in GRAMMAR)
+        every = {c for t in toks for c in self._senses_of(t)}
+        breaking = any(is_under(self.g, c, "break_apart") for c in every)
+        holding = bool(every & HELD) or any(c in ("whole_state", "resistance_q", "hold") for c in every)
+        neg = reading.negated
+        reads_break = (breaking and not neg) or (holding and neg and not breaking)
+        reads_hold = (holding and not neg) or (breaking and neg)
+        meant_break = bool(m.yes)
+        return act_ok and thing_ok and (reads_break if meant_break else reads_hold)
+
+    def _in_shape(self, m: Meaning) -> Optional[str]:
+        """The answer to a would-question in a shape learned from the person, when the
+        reasoning allows it; None keeps the base frame."""
+        if m.said_as.get("plain") or m.act != "ask" or m.kind != "breaks" or m.yes is None:
+            return None
+        key = "breaks.ask.hyp"
+        asked = self.asked_shape[1] if self.asked_shape and self.asked_shape[0] == key else None
+        meaning = f"{m.thing}|{m.other}|{m.said_as.get('held') or m.said_as.get('outcome', 'break')}"
+        shape = self.patterns.for_answer(key, asked, meaning)
+        if shape is None:
+            return None
+        statement = to_statement(shape.skeleton)
+        sentence = self._fill(statement, m) if statement else None
+        if sentence is None or not self._reads_back(sentence, m):
+            self._do(["pattern_misfit", key, list(shape.skeleton), meaning])
+            return None
+        self._do(["pattern_used", key, list(shape.skeleton)])
+        self.last_shape = (key, shape.skeleton)
+        return sentence
 
     def _kind_from(self, m: Meaning) -> str:
         last = self.last_answer

@@ -22,6 +22,16 @@
    "turns": 9,
    "understood": 4,
    "right": 4
+  },
+  "off_template_probe_4": {
+   "turns": 12,
+   "understood": 12,
+   "right": 12
+  },
+  "pattern_probe": {
+   "turns": 14,
+   "understood": 14,
+   "right": 10
   }
  },
  "template_exam": {
@@ -37,8 +47,8 @@
    "understood": 1044,
    "right": 1044,
    "silent": 0,
-   "reasons": 1409,
-   "grounded": 1409,
+   "reasons": 1379,
+   "grounded": 1379,
    "own_words": 1044
   },
   "by_seed": [
@@ -47,8 +57,8 @@
     "understood": 210,
     "right": 210,
     "silent": 0,
-    "reasons": 286,
-    "grounded": 286,
+    "reasons": 280,
+    "grounded": 280,
     "own_words": 210
    },
    {
@@ -56,8 +66,8 @@
     "understood": 209,
     "right": 209,
     "silent": 0,
-    "reasons": 279,
-    "grounded": 279,
+    "reasons": 273,
+    "grounded": 273,
     "own_words": 209
    },
    {
@@ -65,8 +75,8 @@
     "understood": 209,
     "right": 209,
     "silent": 0,
-    "reasons": 282,
-    "grounded": 282,
+    "reasons": 276,
+    "grounded": 276,
     "own_words": 209
    },
    {
@@ -74,8 +84,8 @@
     "understood": 208,
     "right": 208,
     "silent": 0,
-    "reasons": 273,
-    "grounded": 273,
+    "reasons": 267,
+    "grounded": 267,
     "own_words": 208
    },
    {
@@ -83,8 +93,8 @@
     "understood": 208,
     "right": 208,
     "silent": 0,
-    "reasons": 289,
-    "grounded": 289,
+    "reasons": 283,
+    "grounded": 283,
     "own_words": 208
    }
   ],
@@ -103,8 +113,8 @@
     "understood": 36,
     "right": 36,
     "silent": 0,
-    "reasons": 42,
-    "grounded": 42,
+    "reasons": 36,
+    "grounded": 36,
     "own_words": 36
    },
    "asked back": {
@@ -183,7 +193,12 @@
     "said": "Could the zumubix crack if I dropped it?",
     "reply": "No, a zumubix wouldn't crack if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it."
    }
-  ]
+  ],
+  "sentence_shapes": {
+   "heard": 214,
+   "abstract": 0,
+   "answered_in": 0
+  }
  },
  "off_template_probe_1": {
   "turns": 20,
@@ -243,7 +258,7 @@
    },
    {
     "said": "What if I gave it a light tap?",
-    "reply": "No, a glimmet wouldn't break under a light tap, because it broke when you dropped it and a light tap is not enough to break it.",
+    "reply": "No, a glimmet wouldn't break under a light tap, because a light tap is not enough to break it.",
     "right": true
    },
    {
@@ -273,7 +288,7 @@
    },
    {
     "said": "Do you think a morrow could survive a betrayal?",
-    "reply": "No, a morrow wouldn't survive a betrayal, because a betrayal is too much for it.",
+    "reply": "No, a morrow wouldn't be survive a betrayal, because a betrayal is too much for it.",
     "right": true
    },
    {
@@ -414,7 +429,7 @@
    },
    {
     "said": "Would it endure a kick?",
-    "reply": "Yes, a garrow would probably endure a hit, because it is made of metal, metal is sturdy and a hit is not enough to break it.",
+    "reply": "Yes, a garrow would probably be endure if you kicked it, because it is made of metal, metal is sturdy and a kick is not enough to break it.",
     "right": true
    },
    {
@@ -425,6 +440,152 @@
    {
     "said": "Could a selvin weather a betrayal?",
     "reply": "Yes, a selvin would break under a betrayal, because a betrayal is too much for it.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_4": {
+  "turns": 12,
+  "understood": 12,
+  "right": 12,
+  "misses": [],
+  "rows": [
+   {
+    "said": "A dravel is a porcelain bowl.",
+    "reply": "Got it: a dravel is a porcelain bowl.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I kicked it?",
+    "reply": "Yes, a dravel would break if you kicked it, because it is made of porcelain, porcelain is fragile and a kick is too much for it.",
+    "right": true
+   },
+   {
+    "said": "I kicked my dravel and nothing happened.",
+    "reply": "Good. So the dravel can take being kicked. So a kick is softer than a hit. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I kicked it again?",
+    "reply": "No, a dravel wouldn't break if you kicked it, because it held when you kicked it.",
+    "right": true
+   },
+   {
+    "said": "What if I hit it?",
+    "reply": "Yes, a dravel would break if you hit it, because it is made of porcelain, porcelain is fragile and a hit is too much for it.",
+    "right": true
+   },
+   {
+    "said": "The tank in my kitchen is made of glass.",
+    "reply": "Got it: a tank is a glass car.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I dropped it?",
+    "reply": "Yes, a tank would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "It is a container for fish.",
+    "reply": "Got it: a tank is a glass container. I had taken it for a car.",
+    "right": true
+   },
+   {
+    "said": "What is a tank?",
+    "reply": "A tank is a kind of container.",
+    "right": true
+   },
+   {
+    "said": "My pitcher is made of clay.",
+    "reply": "Got it: a pitcher is a clay thing.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I dropped it?",
+    "reply": "Yes, a pitcher would probably break if you dropped it, because it is made of clay, clay is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Could it hold water?",
+    "reply": "Yes, a pitcher is good for holding water.",
+    "right": true
+   }
+  ]
+ },
+ "pattern_probe": {
+  "turns": 14,
+  "understood": 14,
+  "right": 14,
+  "misses": [],
+  "rows": [
+   {
+    "said": "If I threw a bottle, would it break?",
+    "reply": "I don't know enough about a bottle to say. What is it made of?",
+    "right": true
+   },
+   {
+    "said": "If I tapped a window, would it crack?",
+    "reply": "No, if you tapped a window, it might not crack, because a tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "If I dropped a pillow, would it be fine?",
+    "reply": "Yes, a pillow would be fine if you dropped it, because it is made of cloth, cloth is sturdy and a drop is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "If I threw a pillow, would it be fine?",
+    "reply": "Yes, if you threw a pillow, it would probably be fine, because it is made of cloth, cloth is sturdy and a throw is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Would a teapot break if you dropped it?",
+    "reply": "Yes, a teapot would probably break if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "If I squeezed a mirror, would it break?",
+    "reply": "Yes, if you squeezed a mirror, it might break, because it is made of glass, glass is fragile and a squeeze is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Huh?",
+    "reply": "Yes, a mirror might break if you squeezed it, because it is made of glass, glass is fragile and a squeeze is too much for it.",
+    "right": true
+   },
+   {
+    "said": "If I hit a brick, would it break?",
+    "reply": "No, if you hit a stone, it wouldn't break, because a hit is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "When I threw my bottle, it shattered.",
+    "reply": "Oh no. So the bottle breaks when it is thrown. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "When I dropped my teapot, it cracked.",
+    "reply": "Oh no. So the teapot breaks when it is dropped. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "When I tapped my mirror, it splooned.",
+    "reply": "I don't know the word splooned yet. Did the mirror break when you tapped it, or did it hold up?",
+    "right": true
+   },
+   {
+    "said": "It held up.",
+    "reply": "Good. So the mirror can take a tap. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Would dropping a window break it?",
+    "reply": "Yes, a window would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Would tapping a bottle break it?",
+    "reply": "No, tapping a bottle wouldn't break it, because a tap is not enough to break it.",
     "right": true
    }
   ]

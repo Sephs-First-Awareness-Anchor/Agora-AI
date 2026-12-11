@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3,  # noqa: E402
+                                  OFF_TEMPLATE_4, PATTERN_PROBE,
                                   off_template_exam,
                                   stage4_exam, taught_applicator)
 from engine.map_exams import word_coverage  # noqa: E402
@@ -30,6 +31,16 @@ FIRST_RUNS = {
     # Written and first run after Sir's note that base knowledge and the map should carry
     # words the map lacks, once the pack and map inference were in.
     "off_template_probe_3": {"turns": 9, "understood": 4, "right": 4},
+    # Written and first run after Sir's note that exposure and use should sharpen a word's
+    # meaning (a kick told apart from a hit, a tank's first guess corrected). Reading the
+    # replies after it showed two slips the scorer had passed, fixed after.
+    "off_template_probe_4": {"turns": 12, "understood": 12, "right": 12},
+    # Written and first run after Sir's note that his base templates should evolve through
+    # use, with reasoning. Its first scoring also had a scorer fault (it could not find a
+    # word the map holds from the start); the numbers are from the run with that fixed and
+    # Agora unchanged. Reading the replies showed one more slip the scorer passed: "it is
+    # threw".
+    "pattern_probe": {"turns": 14, "understood": 14, "right": 10},
 }
 
 
@@ -47,16 +58,21 @@ def main():
     p1 = off_template_exam(taught_applicator(), OFF_TEMPLATE)
     p2 = off_template_exam(taught_applicator(), OFF_TEMPLATE_2)
     p3 = off_template_exam(taught_applicator(), OFF_TEMPLATE_3)
+    p4 = off_template_exam(taught_applicator(), OFF_TEMPLATE_4)
+    pp = off_template_exam(taught_applicator(), PATTERN_PROBE)
     res = {
         "first_runs": FIRST_RUNS,
         "template_exam": {"seeds": list(seeds), "total": ex["total"],
                           "by_seed": [r["total"] for r in ex["runs"]],
                           "by_kind_seed_1": ex["runs"][0]["by_kind"],
                           "sample_seed_1": [{"said": x["said"], "reply": x["reply"]}
-                                            for x in ex["runs"][0]["sample"]]},
+                                            for x in ex["runs"][0]["sample"]],
+                          "sentence_shapes": ex["shapes"]},
         "off_template_probe_1": _brief(p1),
         "off_template_probe_2": _brief(p2),
         "off_template_probe_3": _brief(p3),
+        "off_template_probe_4": _brief(p4),
+        "pattern_probe": _brief(pp),
         "word_coverage": word_coverage(),
     }
     OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
@@ -67,6 +83,11 @@ def main():
     print(f"probe 1: {p1['right']}/{p1['turns']} (first run {FIRST_RUNS['off_template_probe_1']['right']})")
     print(f"probe 2: {p2['right']}/{p2['turns']} (first run {FIRST_RUNS['off_template_probe_2']['right']})")
     print(f"probe 3: {p3['right']}/{p3['turns']} (first run {FIRST_RUNS['off_template_probe_3']['right']})")
+    print(f"probe 4: {p4['right']}/{p4['turns']} (first run {FIRST_RUNS['off_template_probe_4']['right']})")
+    print(f"pattern probe: {pp['right']}/{pp['turns']} (first run {FIRST_RUNS['pattern_probe']['right']})")
+    sh = ex["shapes"]
+    print(f"sentence shapes in the template talks: {sh['heard']} heard, {sh['abstract']} taken "
+          f"as shapes, {sh['answered_in']} answers given in one")
     print(f"wrote {OUT.relative_to(ROOT)} in {time.time() - t:.1f}s")
 
 
