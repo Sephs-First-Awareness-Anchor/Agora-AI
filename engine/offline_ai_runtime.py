@@ -1522,6 +1522,12 @@ class OfflineAIRuntime:
             "rhythm": reading.rhythm,
             "features": list(reading.features),
         })
+        mind = getattr(self.ai, "mind", None) if self.ai else None
+        if mind is not None and (reading.is_music or reading.kind not in ("silence_like", "speech_like")):
+            try:
+                mind.observe_senses(heard=["music" if reading.is_music else str(reading.word)])
+            except Exception:
+                pass
         affect = getattr(self.ai, "affect", None) if self.ai else None
         gain = getattr(self._hearing(), "audio_gain", 1.0) or 1.0
         if affect is not None:
@@ -1728,6 +1734,14 @@ class OfflineAIRuntime:
     def _start_introduction(self, intro) -> bool:
         store = getattr(self, "name_store", None)
         name = intro.name
+        # Who was introduced goes into the shared mind, consent or not: knowing
+        # "Kayla is your sister" is not learning Kayla's voice.
+        mind = getattr(self.ai, "mind", None) if self.ai else None
+        if mind is not None and name:
+            try:
+                mind.observe_person(name, getattr(intro, "relation", "") or "")
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Mind could not keep the introduction: {e}")
         old = getattr(self, "_introduction", None)
         if old is not None:
             old.clear_recordings()

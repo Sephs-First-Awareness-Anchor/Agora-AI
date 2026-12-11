@@ -58,6 +58,11 @@ SELF_QUESTIONS = (
         r"\bwhat (kind of )?(things|stuff) (do )?(you|u) know\b"
         r"|\bwhat do (you|u) know\b"
         r"|\bwhat (things|stuff) (do )?(you|u) (understand|like)\b")),
+    ("opinion", re.compile(
+        r"\bwhat (do|did) (you|u) (think|make) (about|of) (that|it|this|them|him|her)\b"
+        r"|\bwhat('s| is) your (take|opinion)\b"
+        r"|\bhow (do|does) (you|u|that) (feel|sound) (about|to) (that|it|this)\b"
+        r"|^(any )?thoughts$")),
     ("thinking", re.compile(
         r"\bwhat (things |stuff )?(are |were )?(you|u) (thinking|think)( about| of)?\b"
         r"|\bwhat (things |stuff )?(you|u) (are |were |'re )?(thinking|think)\b"
@@ -130,7 +135,7 @@ def repair(text: str) -> Optional[str]:
 def self_question(text: str, last_kind: Optional[str] = None) -> Optional[str]:
     """Which question about itself this is, if any.
 
-    Kinds: wellbeing, thinking, knows, topic_offer, share, how_long, why.
+    Kinds: wellbeing, opinion, thinking, knows, topic_offer, share, how_long, why.
     `last_kind` is the kind it answered last, so a bare "what things" or
     "care to share" is read against it (ChatScript's rejoinder idea).
     """

@@ -125,6 +125,9 @@ MOVE_DOMAIN = {
     "knowledge_answer": "lexical",
     "self_answer": "expression",
     "reflection": "expression",
+    "memory_answer": "memory",
+    "reasoned": "memory",
+    "owner_question": "voice",
     "seed_line": "expression",
 }
 
@@ -140,6 +143,9 @@ MOVE_BASE_WEIGHT = {
     "knowledge_answer": 3.0,
     "self_answer": 3.0,
     "reflection": 0.9,
+    "memory_answer": 3.0,
+    "reasoned": 2.2,
+    "owner_question": 0.8,
     "seed_line": 0.35,
 }
 
@@ -174,11 +180,66 @@ SELF_ANSWER_FRAMES = {
                           "How about {thing}? You brought it up earlier."],
     "topic_offer_none": ["Anything you like. What's been going on with you today?",
                          "Tell me about your day, {name}. I'm still learning what I like to talk about."],
+    "opinion_low": ["That sounds hard, {name}. I'm sorry {fact}.",
+                    "Honestly? That sounds rough. I'm sorry {fact}."],
+    "opinion_up": ["I like that {fact}. That's good news.",
+                   "Honestly, I think it's great that {fact}."],
+    "opinion_even": ["I think it's interesting that {fact}. How do you feel about it?",
+                     "I'm glad you told me {fact}. What do you make of it?"],
+    "opinion_none": ["I'm not sure what to think yet, {name}. What do you think?"],
     "how_long": ["Not long! I just don't know that one yet. Can you tell me?",
                  "Honestly, I don't know it yet. What do you think?"],
     "why": ["Just curious, {name}. I like hearing what you're up to.",
             "No big reason. I'm getting to know you."],
 }
+
+# Speaking from the mind hub (agora_mind): what it was told, and what it
+# reasoned from it across every sense. {fact} is always the owner's own
+# words handed back ("Deeni loves the park").
+THOUGHT_FRAMES = {
+    "contradiction": ["Wait, I thought {old}. Did that change?",
+                      "Hold on, I had it that {old}. Is that different now?"],
+    "recognize": ["Is that {who}? I think I see a {what}.",
+                  "I see a {what}. Is that {who}?"],
+    "sound": ["I can hear {what}. You told me {fact}.",
+              "Is that {what} I hear? You said {fact}."],
+    "sight": ["I see {what}. You told me {fact}."],
+    "join": ["{Who} must have {feeling} that. You told me {fact}.",
+             "I bet {who} {feeling} that, since {fact}."],
+    "mood": ["That sounds like a lot. Maybe {thing} would help? You told me {fact}.",
+             "Rough one. You said {fact}. Maybe try that?"],
+    "recall": ["That reminds me, you told me {fact}.",
+               "Oh, and you said {fact}, right?"],
+    "named": ["{Name}, got it. Now I know {who}'s name.",
+              "{Name}! I'll remember that's {who}."],
+    "news": ["Oh, {fact}? Tell me more.",
+             "{Fact}? What happened then?"],
+    "missing": ["What's {who}'s name?",
+                "I don't know {who}'s name yet. What is it?"],
+    "ask_like": ["What does {who} love?",
+                 "What does {who} like to do?"],
+}
+MEMORY_ANSWER_FRAMES = {
+    "about": ["{facts}"],
+    "likes": ["{facts}"],
+    "today": ["Today {facts}"],
+    "none_yet": ["You haven't told me {what} yet. What is it?",
+                 "I don't know {what} yet. Will you tell me?"],
+    "unknown": ["You haven't told me about {who} yet. Tell me about them?"],
+    "name_only": ["I know the name {who}, but not much else yet. Tell me more?"],
+    "is_a_yes": ["Yes. {Who} is a {via}, and a {via} is a kind of {kind}."],
+    "is_a_same": ["Yes, {who} is a {kind}."],
+    "is_a_unsure": ["I'm not sure. I know {who} is a {via}, but not if that's a {kind}.",
+                    "I don't know that yet. Is {who} a {kind}?"],
+    "name": ["{Who}'s name is {name}."],
+}
+FOOD_CHECK_FRAMES = ["{Facts}. Is that a food? I'm still learning what's food.",
+                     "{Facts}, right? Is that something you eat?"]
+NAME_CURIOSITY_FRAMES = ["Who's {word}?", "Who's {word}? Tell me about them."]
+REACTION_GAP = 3               # replies between borrowed reactions, so it never becomes a tic
+
+# A new name that acts like something it knows: "Max barked" after Deeni barked.
+NAME_GUESS_FRAMES = ["Is {word} a {other} too?"]
 
 # Handing a first-person statement back keeps the reply on what was said.
 REFLECTION_FRAMES = ["Oh, {heard}? How's that going?",
@@ -266,6 +327,17 @@ MEANING_MAX_WORDS = 12        # per sense; a word with two senses says both
 
 def _tokens(text: str) -> List[str]:
     return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+_DEFINITIONAL = re.compile(
+    r"^\s*(?:it'?s|it is|its|that'?s|that is|a|an|the|means|like|kind of|sort of|"
+    r"\w+ means|\w+ is (?:a|an|like|when|kind|sort|the opposite)|it means)\b", re.IGNORECASE)
+
+
+def _a(noun: str) -> str:
+    """'a dog', 'an owl'."""
+    noun = (noun or "").strip()
+    return ("an " if noun[:1].lower() in "aeiou" else "a ") + noun if noun else noun
 
 
 def _cap(word: str) -> str:
@@ -599,9 +671,12 @@ class LearnedResponseComposer:
         self.knowledge = None
         self.ai_name = (ai_name or "").lower()
         self._just_learned: Optional[Dict[str, str]] = None
+        self._reaction_at = -REACTION_GAP          # when it last borrowed the owner's reaction
         # What the owner said lately, handed back in their own terms, and the
         # last question about itself it answered (for "why", "care to share").
         self._heard: deque = deque(maxlen=4)
+        # The shared mind hub (agora_mind.Mind), set by the core.
+        self.mind = None
         self._last_self_kind: Optional[str] = None
         self._valence = 0.0
         self._load_state()
@@ -670,6 +745,7 @@ class LearnedResponseComposer:
                 and not any(len(n) >= 3 and sounds_like(w, n) for n in skip)
                 and w not in self.lexicon.entries
                 and not (self.knowledge is not None and self.knowledge.knows(w))
+                and not (self.mind is not None and w in self.mind.entities)
                 and self.lexicon.candidates.get(w) is not None
                 and self.lexicon.candidates[w].occurrence_count <= 1]
 
@@ -749,6 +825,15 @@ class LearnedResponseComposer:
                 keys, extra = ["thinking_words"], {"things": " and ".join(things)}
             else:
                 keys, extra = ["thinking_none"], {}
+        elif kind == "opinion":
+            # Its view comes from the last thing it was told and how that felt.
+            news = getattr(self.mind, "last_news", None) if self.mind is not None else None
+            said = self.mind.realize(news[0]) if news else ""
+            if said:
+                tone = "low" if news[1] < -0.2 else "up" if news[1] > 0.2 else "even"
+                keys, extra = ["opinion_" + tone], {"fact": said}
+            else:
+                keys, extra = ["opinion_none"], {}
         elif kind == "knows":
             count = self._word_count()
             shown = "{:,}".format(int(round(count, -2))) if count >= 100 else str(count)
@@ -777,6 +862,114 @@ class LearnedResponseComposer:
         if variants and kind != "why":
             self._last_self_kind = kind
         return variants
+
+    def _show(self, word: str) -> str:
+        """A word as it should be said: "your sister", "Deeni", or the user's spelling."""
+        if self.mind is not None:
+            try:
+                shown = self.mind.display_for_word(word)
+            except Exception:
+                shown = None
+            if shown and shown != "you":
+                return shown
+        return self.memory.display(word)
+
+    def _mind_variants(self, user_text: str, asking: bool, fill) -> List[Variant]:
+        """Answer from what it was told, or say what it reasoned across its senses."""
+        mind = self.mind
+        if mind is None:
+            return []
+        variants: List[Variant] = []
+        if asking:
+            ans = mind.answer(user_text)
+            if ans is not None:
+                key = ans.kind
+                slots = dict(ans.slots)
+                if key == "is_a":
+                    verdict = slots.get("verdict")
+                    if verdict == "yes":
+                        key = "is_a_same" if slots.get("via") in ("", slots.get("kind")) else "is_a_yes"
+                    else:
+                        key = "is_a_unsure" if slots.get("via") else "none_yet"
+                        slots.setdefault("what", "that")
+                if ans.facts:
+                    said = [t for t in (mind.realize(k) for k in ans.facts) if t]
+                    if key == "today":
+                        # "you walked Deeni, had a long day, and took Deeni out"
+                        parts = [said[0]] + [re.sub(r"^you\s+", "", t) for t in said[1:]]
+                        slots["facts"] = (", ".join(parts[:-1]) + ", and " + parts[-1]
+                                          if len(parts) > 2 else " and ".join(parts))
+                    else:
+                        slots["facts"] = ". ".join(t[:1].upper() + t[1:] for t in said)
+                if key == "food_check":
+                    # "You love spaghetti. Is that a food?" - a yes teaches the word.
+                    for frame in FOOD_CHECK_FRAMES:
+                        text = fill(frame, facts=slots.get("facts", ""))
+                        if text:
+                            variants.append(Variant("inference_probe", text, slots["word"],
+                                                    {"word": slots["word"], "relation": "kind",
+                                                     "other": "food", "focus": True,
+                                                     "facts": list(ans.facts)}))
+                    return variants
+                for frame in MEMORY_ANSWER_FRAMES.get(key, []):
+                    text = fill(frame, **{k: v for k, v in slots.items() if isinstance(v, str)})
+                    if text:
+                        text = text if text[-1:] in ".!?" else text + "."
+                        variants.append(Variant("memory_answer", text, "",
+                                                {"focus": True, "facts": list(ans.facts),
+                                                 "kind": key}))
+                return variants
+        thoughts = mind.think()
+        # News about someone else, handed back in the owner's words.
+        for key in mind.turn_facts[:1]:
+            fact = mind.facts.get(key)
+            if fact is not None and fact.subject not in ("user", "surroundings") \
+                    and fact.relation in ("did", "does", "is", "has", "wants", "at",
+                                          "makes_feel", "likes", "loves", "hates", "lives", "works"):
+                for frame in THOUGHT_FRAMES["news"]:
+                    text = fill(frame, fact=mind.realize(key))
+                    if text:
+                        variants.append(Variant("reflection", text, "", {"facts": [key]}))
+        for t in thoughts[:3]:
+            if t.kind in ("who", "guess"):
+                # Asked as a probe, so the owner's answer is kept as who they are.
+                move = "curiosity_probe" if t.kind == "who" else "inference_probe"
+                frames = NAME_CURIOSITY_FRAMES if t.kind == "who" else NAME_GUESS_FRAMES
+                for frame in frames:
+                    text = fill(frame, word=t.slots["word"], other=t.slots.get("other", ""))
+                    if text:
+                        variants.append(Variant(move, text, t.slots["word"],
+                                                {"word": t.slots["word"], "who": t.kind == "who",
+                                                 "relation": "kind", "other": t.slots.get("other", ""),
+                                                 "focus": True, "_thought": t}))
+                continue
+            for frame in THOUGHT_FRAMES.get(t.kind, []):
+                text = fill(frame, **t.slots)
+                if text:
+                    variants.append(Variant("reasoned", text, "",
+                                            {"facts": list(t.facts), "thought": t.kind,
+                                             "focus": t.priority >= 2.4,
+                                             "_thought": t}))
+        if not asking and not any(v.slots.get("focus") for v in variants):
+            lowered = " ".join(_tokens(user_text))
+            for q in mind.promoted_questions():
+                if " ".join(_tokens(q)) != lowered:
+                    variants.append(Variant("owner_question", q, ""))
+        return variants
+
+    def _owner_reaction(self, thought_kind: Optional[str] = None) -> Optional[str]:
+        """The owner's own short reaction ("oh nice"), once they've used it twice."""
+        mind = self.mind
+        if mind is None or not mind.turn_facts:
+            return None
+        if mind.valence < -0.2:
+            sign = -1
+        elif mind.valence > 0.2 or thought_kind == "join":
+            sign = 1
+        else:
+            return None              # plain news gets no "oh no" or "that's awesome"
+        options = mind.promoted_reactions(sign)
+        return self.rng.choice(options) if options else None
 
     def grounded_percept(self, topic: str) -> Optional[str]:
         if not self.evolution:
@@ -829,7 +1022,10 @@ class LearnedResponseComposer:
         fams = _families(intent)
         topics = self.topics_in(user_text)
         # Continuity: fall back to the most recent topic if this turn has none
-        topic = topics[0] if topics else (self.memory.recent_topics[-1] if self.memory.recent_topics else "")
+        # Continuity: a greeting may pick up the last topic; news carries its own.
+        social = any(INTENT_FAMILY.get(b) == "social" for b in _base_intents(intent))
+        topic = topics[0] if topics else (self.memory.recent_topics[-1]
+                                          if (self.memory.recent_topics and social) else "")
         slots = {"name": user_name or "friend"}
         shown = self.memory.display
         assoc = self.memory.strongest_association(topic, exclude=topics + [topic]) if topic else None
@@ -838,7 +1034,7 @@ class LearnedResponseComposer:
         def fill(frame: str, **extra) -> Optional[str]:
             values = dict(slots)
             for key, val in extra.items():
-                values[key] = shown(val) if key in ("topic", "assoc", "word") else val
+                values[key] = self._show(val) if key in ("topic", "assoc", "word") else val
             for key in list(values.keys()):
                 values[_cap(key)] = _cap(str(values[key]))
             try:
@@ -900,7 +1096,10 @@ class LearnedResponseComposer:
             kind = None
         self_answers = self._self_answers(kind, topics, fill) if kind else []
         variants.extend(self_answers)
-        meanings = [] if self_answers else self._meaning_variants(user_text, fill)
+        minded = [] if self_answers else self._mind_variants(user_text, asking, fill)
+        variants.extend(minded)
+        answered = any(v.move == "memory_answer" for v in minded)
+        meanings = [] if (self_answers or answered) else self._meaning_variants(user_text, fill)
         variants.extend(meanings)
         heard = None if (asking or self_answers) else reflect(user_text)
         if heard:
@@ -910,9 +1109,24 @@ class LearnedResponseComposer:
                     variants.append(Variant("reflection", text, topic, {"heard": heard}))
             self._heard.append(heard)
         names = ((user_name or "").lower(),)
-        probing = [] if (answer_in_kind or meanings or self_answers) else self.unknown_words(user_text, names)[:2]
+        probing = [] if (answer_in_kind or meanings or self_answers or answered) \
+            else self.unknown_words(user_text, names)[:2]
+        raw_words = {w.lower(): w for w in re.findall(r"[A-Za-z0-9']+", user_text or "")}
         for word in probing:
             guess = self.knowledge.guess(word) if self.knowledge is not None else None
+            if not guess and self.mind is not None:
+                found = self.mind.guess_kind(word)
+                if found:
+                    guess = ("kind", found[0])
+            surface = raw_words.get(word, word)
+            if not guess and surface[:1].isupper() and surface != (user_text or "").strip()[:len(surface)]:
+                # A name said mid-sentence: ask who, not what.
+                for frame in NAME_CURIOSITY_FRAMES:
+                    text = fill(frame, word=word)
+                    if text:
+                        variants.append(Variant("curiosity_probe", text, word,
+                                                {"word": word, "who": True}))
+                continue
             if guess:
                 # It can relate the word to one it knows: check that guess.
                 relation, other = guess
@@ -999,6 +1213,9 @@ class LearnedResponseComposer:
             coherence_power = 2.0 - (maturity - LEXICAL_MATURITY_THRESHOLD) / (1 - LEXICAL_MATURITY_THRESHOLD)
         curiosity = (style or {}).get("curiosity", 0.5)
         recent = set(self.memory.recent_outputs)
+        # Once it has something real to say, the stock lines step back.
+        has_content = any(v.move in ("reasoned", "reflection", "memory_answer", "self_answer",
+                                     "knowledge_answer") for v in variants)
 
         for v in variants:
             lineage = f"{_base_intents(intent)[0]}:{v.move}"
@@ -1016,14 +1233,31 @@ class LearnedResponseComposer:
                     weight *= 0.2
             if v.text in recent:
                 weight *= 0.15          # novelty pressure
+            if has_content and v.move == "seed_line":
+                weight *= 0.1           # a stock line only when it has nothing of its own
             v.weight = max(1e-6, weight)
 
         chosen = self.rng.choices(variants, weights=[v.weight for v in variants], k=1)[0]
+        if self.mind is not None:
+            thought = (chosen.slots or {}).get("_thought")
+            self.mind.note_spoken((chosen.slots or {}).get("facts") or [])
+            if thought is not None:
+                self.mind.mark_asked(thought)
+            if chosen.move in ("curiosity_probe", "inference_probe") and chosen.topic:
+                self.mind.focus_on(chosen.topic)
+            reaction = None
+            if chosen.move in ("reasoned", "reflection") \
+                    and self.generation - self._reaction_at >= REACTION_GAP:
+                reaction = self._owner_reaction((chosen.slots or {}).get("thought"))
+            if reaction and not chosen.text.lower().startswith(reaction.lower()):
+                chosen = Variant(chosen.move, f"{reaction}! {chosen.text}", chosen.topic, chosen.slots)
+                self._reaction_at = self.generation
         self._cull(intent, variants, chosen)
         self.generation += 1
         self.memory.recent_outputs.append(chosen.text)
+        slots = {k: v for k, v in (chosen.slots or {}).items() if not k.startswith("_")}
         self._last = {"intent": intent, "move": chosen.move, "text": chosen.text,
-                      "topic": chosen.topic, "slots": chosen.slots, "user_text": user_text}
+                      "topic": chosen.topic, "slots": slots, "user_text": user_text}
         return chosen.text
 
     def _cull(self, intent: str, variants: List[Variant], chosen: Variant):
@@ -1081,7 +1315,31 @@ class LearnedResponseComposer:
         word = slots.get("word") or last.get("topic")
         if not word:
             return
+        mind = self.mind
+        if mind is not None and slots.get("who"):
+            kind = mind.answer_who(word, user_text)
+            if kind:
+                key = word.lower()
+                owned = (mind.entities.get(key) or {}).get("owned")
+                self._just_learned = {"word": word, "relation": "said",
+                                      "other": f"your {kind}" if owned else _a(kind)}
+                return
         try:
+            named = mind is not None and word.lower() in mind.entities \
+                and not mind.entities[word.lower()].get("generic")
+            if last["move"] == "inference_probe" and named:
+                # Max is someone, not a word: the mind keeps what Max is.
+                if answers_yes(user_text):
+                    mind.confirm_kind(word, slots.get("other", ""))
+                    self._just_learned = {"word": word, "relation": "said",
+                                          "other": _a(slots.get("other", ""))}
+                    return
+                if answers_no(user_text):
+                    self._just_learned = None
+                    return
+            if last["move"] == "inference_probe" and mind is not None \
+                    and answers_yes(user_text) and mind.entities.get(word.lower()) is not None:
+                mind.confirm_kind(word, slots.get("other", ""))
             if last["move"] == "inference_probe":
                 if answers_yes(user_text):
                     self.knowledge.confirm(word, slots.get("relation", "like"), slots.get("other", ""))
@@ -1090,6 +1348,10 @@ class LearnedResponseComposer:
                     return
                 if answers_no(user_text) and len(_tokens(user_text)) <= 2:
                     return
+            # "Deeni loves the park" after "what's Deeni?" is news about
+            # Deeni, not what the word means; the mind keeps it as a fact.
+            if not _DEFINITIONAL.search(user_text or ""):
+                return
             if self.knowledge.learn_from_explanation(word, user_text):
                 record = self.knowledge.learned.get(word, {})
                 gloss = record.get("gloss", "")
@@ -1126,9 +1388,13 @@ class LearnedResponseComposer:
         move = self._last["move"]
         old = self.move_fitness.get(move, 0.5)
         self.move_fitness[move] = round(old + MOVE_FITNESS_LR * (satisfaction - old), 4)
-        if (explicit and satisfaction >= TEMPLATE_SUCCESS_THRESHOLD and self.evolution
+        # The owner carrying the topic on (implicit 0.75) is endorsement too:
+        # the app has no thumbs-up, so waiting for one meant never learning.
+        endorsed = satisfaction >= (TEMPLATE_SUCCESS_THRESHOLD if explicit else 0.75)
+        if (endorsed and self.evolution
                 and move not in ("seed_line", "curiosity_probe", "inference_probe",
-                                 "knowledge_answer", "self_answer", "reflection")):
+                                 "knowledge_answer", "self_answer", "reflection",
+                                 "memory_answer", "reasoned", "owner_question")):
             slot_values = dict(self._last.get("slots") or {})
             filled = set(slot_values.values())
             others = [w for w in self.topics_in(self._last.get("user_text", "")) if w not in filled]

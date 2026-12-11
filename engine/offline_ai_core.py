@@ -110,6 +110,8 @@ from .agora_hearing import SOUND_SEEDS, SoundSense
 from .agora_naming import ObjectLookup, VisualNamer, default_providers
 from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
 from .agora_knowledge import WordKnowledge
+from .agora_mind import Mind
+from .agora_dialogue import is_question
 
 # Pretrained library loader for first-boot data injection
 try:
@@ -497,6 +499,13 @@ class OfflineAI:
         self.knowledge = WordKnowledge(str(self.storage_dir / self.account_id / "knowledge"),
                                        lexical_gain=gains.get("lexical", 1.0))
         self.response_composer.knowledge = self.knowledge
+        # One shared mind: speech, sight, hearing and mood write facts into it,
+        # and reasoning reads across all of them (agora_mind).
+        self.mind = Mind(str(self.storage_dir / self.account_id / "mind"),
+                         knowledge=self.knowledge,
+                         owner_name=getattr(self, "user_name", "") or "")
+        self.mind.self_name = (getattr(self, "ai_name", "") or "").lower()
+        self.response_composer.mind = self.mind
         # Hearing beyond words: music, rhythm and other sounds of the room
         musical = "musician" in (self.specialization.primary.value,
                                  self.specialization.secondary.value)
@@ -1164,6 +1173,8 @@ class OfflineAI:
         concept["name_source"] = source
         if self.namer is not None:
             self.namer.names[label] = name
+        if getattr(self, "mind", None) is not None:
+            self.mind.observe_named_sight(name, label)
         evolution = getattr(self.language.order, "evolution_engine", None)
         if evolution is not None:
             evolution.record_grounding("INFORM", name, label)
@@ -1337,6 +1348,22 @@ class OfflineAI:
         
         # 5. Multimodal Grounding (Section VIII)
         self._process_multimodal_grounding(language_analysis["intent"], user_input, visual_analysis)
+
+        # 5.4 The mind hub: facts from what was said, what is seen and heard
+        # now, and the mood, so reasoning can work across all of them.
+        mind = getattr(self, "mind", None)
+        if mind is not None:
+            try:
+                objects = list((visual_analysis or {}).get("objects", []) or [])
+                namer = getattr(self, "namer", None)
+                if namer is not None:
+                    objects = [getattr(namer, "names", {}).get(o, o) for o in objects]
+                mind.observe_senses(seen=objects[:3],
+                                    heard=list((visual_analysis or {}).get("sounds", []) or [])[:2])
+                mind.observe_mood(getattr(getattr(self, "affect", None), "valence", 0.0) or 0.0)
+                mind.observe_utterance(user_input, is_question=is_question(user_input))
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Mind observe failed: {e}")
 
         # 5.5 Composer learns topics, associations and the user's own phrasing
         composer = getattr(self, "response_composer", None)
@@ -1686,6 +1713,8 @@ class OfflineAI:
             self.vision.save_state()
         if getattr(self, "response_composer", None) is not None:
             self.response_composer.save_state()
+        if getattr(self, "mind", None) is not None:
+            self.mind.save()
 
         # Expression Persistence
         expr_path = self.storage_dir / self.account_id / "expression_state.json"
