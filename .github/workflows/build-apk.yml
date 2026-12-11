@@ -131,6 +131,13 @@ jobs:
           BUILDOZER_WARN_ON_ROOT: 0
         timeout-minutes: 150
 
+      - name: Explain a failed package step
+        if: failure()
+        run: |
+          # Gradle's own reason when packaging fails: Buildozer hides the stack trace.
+          cd .buildozer/android/platform/build-*/dists/agoraai 2>/dev/null || exit 0
+          ./gradlew assembleDebug --stacktrace 2>&1 | grep -E "Caused by|Exception|What went wrong" -A3 | head -80 | tee -a "$GITHUB_WORKSPACE/build.log" || true
+
       - name: Verify APK output
         if: always()
         run: |
