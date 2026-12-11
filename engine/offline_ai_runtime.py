@@ -2016,6 +2016,12 @@ class OfflineAIRuntime:
         sound = hearing.recent_sound() if hearing is not None else None
         if sound is not None:
             context["sounds"] = [sound.word]
+        # For the concept map: the last listening break, quiet included, as plain words
+        # and two numbers (how loud, whether it had a beat). Never the sound itself.
+        last = getattr(hearing, "last_reading", None) if hearing is not None else None
+        if last is not None and time.time() - getattr(hearing, "last_heard_at", 0.0) <= 30.0:
+            context["sound"] = {"kind": last.kind, "loudness": last.loudness,
+                                "rhythm": bool(last.rhythm)}
         return context or None
     
     # ========================================================================

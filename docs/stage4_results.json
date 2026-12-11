@@ -32,6 +32,11 @@
    "turns": 14,
    "understood": 14,
    "right": 10
+  },
+  "sense_probe": {
+   "turns": 23,
+   "understood": 20,
+   "right": 19
   }
  },
  "template_exam": {
@@ -590,8 +595,131 @@
    }
   ]
  },
+ "sense_probe": {
+  "turns": 23,
+  "understood": 23,
+  "right": 23,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What do you hear?",
+    "reply": "I haven't heard anything yet.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I haven't seen anything stand out yet.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear music. It's loud, with a beat.",
+    "right": true
+   },
+   {
+    "said": "Was it loud?",
+    "reply": "Yes, it was loud.",
+    "right": true
+   },
+   {
+    "said": "Does it have a beat?",
+    "reply": "Yes, it has a beat.",
+    "right": true
+   },
+   {
+    "said": "Do you hear an alarm?",
+    "reply": "No, I hear music.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see something red and something moving.",
+    "right": true
+   },
+   {
+    "said": "What colour is it?",
+    "reply": "It's red.",
+    "right": true
+   },
+   {
+    "said": "Is anything moving?",
+    "reply": "Yes, something is moving.",
+    "right": true
+   },
+   {
+    "said": "Can you hear anything?",
+    "reply": "It's quiet.",
+    "right": true
+   },
+   {
+    "said": "Is it loud?",
+    "reply": "No, it's quiet.",
+    "right": true
+   },
+   {
+    "said": "Have you heard music before?",
+    "reply": "Yes, I've heard music twice.",
+    "right": true
+   },
+   {
+    "said": "Have you ever heard an alarm?",
+    "reply": "No, I haven't heard an alarm yet.",
+    "right": true
+   },
+   {
+    "said": "What's that sound?",
+    "reply": "I hear an alarm. It's loud.",
+    "right": true
+   },
+   {
+    "said": "Is an alarm dangerous?",
+    "reply": "Yes, an alarm can be dangerous.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "Nothing just now. The last thing I heard was an alarm about 7 minutes ago.",
+    "right": true
+   },
+   {
+    "said": "What did you see earlier?",
+    "reply": "I saw something red and something moving about 8 minutes ago.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see a zib.",
+    "right": true
+   },
+   {
+    "said": "Have you seen a zib before?",
+    "reply": "Yes, I've seen a zib twice.",
+    "right": true
+   },
+   {
+    "said": "Who is talking?",
+    "reply": "I hear talking, but I don't know whose voice it is.",
+    "right": true
+   },
+   {
+    "said": "Would a glass vase break if I dropped it?",
+    "reply": "Yes, a glass vase would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "What did you hear?",
+    "reply": "I heard talking just now.",
+    "right": true
+   },
+   {
+    "said": "Have you heard music before?",
+    "reply": "Yes, I've heard music twice.",
+    "right": true
+   }
+  ]
+ },
  "word_coverage": {
-  "map_words": 1845,
+  "map_words": 1911,
   "top_500": {
    "content_words": 464,
    "map_knows": 256,
@@ -599,23 +727,23 @@
   },
   "top_1000": {
    "content_words": 954,
-   "map_knows": 405,
-   "share": 0.425
+   "map_knows": 412,
+   "share": 0.432
   },
   "top_2000": {
    "content_words": 1942,
-   "map_knows": 623,
-   "share": 0.321
+   "map_knows": 636,
+   "share": 0.327
   },
   "top_4000": {
    "content_words": 3928,
-   "map_knows": 862,
-   "share": 0.219
+   "map_knows": 887,
+   "share": 0.226
   },
   "top_8000": {
    "content_words": 7917,
-   "map_knows": 1121,
-   "share": 0.142
+   "map_knows": 1156,
+   "share": 0.146
   }
  }
 }

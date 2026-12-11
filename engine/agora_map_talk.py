@@ -9,13 +9,18 @@ once, and what Agora learns in talk (new words, what broke, which sentence shape
 owner uses) kept in a journal in the companion's own data folder, so it is still there
 after the app restarts.
 
+Since the senses stage it also holds what Agora sees and hears (engine/agora_sense_map.py):
+the app hands each turn's camera and ear readings to observe(), they become experience
+on the same map, and questions about them ("What do you hear?", "Was it loud?", "Have you
+seen something red before?") are answered from it.
+
 The map talks about things: what they are, what they are made of, what they can take and
 what they are good for. The rest of the app's talk (people, pets, plans, the day, what is
-seen and heard) stays with the mind hub (engine/agora_mind.py) for now. So MapTalk first
+the day) stays with the mind hub (engine/agora_mind.py) for now. So MapTalk first
 decides whether a sentence is map talk, from what the map itself finds in it, before it
 hears the sentence: that keeps a sentence like "My dog Deeni loves the park" from being
 taken as a new word for a thing. Bringing the senses and the mind hub onto the map is the
-next stage (Sir, Dec 11).
+work after this.
 """
 
 import logging
@@ -39,6 +44,8 @@ class MapTalk:
         self.L = None
         self.turn = 0
         self.last_turn = -99                   # the last turn the map answered
+        self.last_was_sense = False
+        self.senses = None
 
     # ------------------------------------------------------------------ setup
     def _language(self):
@@ -52,7 +59,23 @@ class MapTalk:
                 app = trained_applicator()
             os.makedirs(self.data_dir, exist_ok=True)
             self.L = Language(load_map(), app, store=os.path.join(self.data_dir, "journal.json"))
+            from engine.agora_sense_map import SenseMap
+            self.senses = SenseMap(self.L, **({"clock": self._clock} if self._clock else {}))
         return self.L
+
+    _clock = None                              # tests may set a clock before the first turn
+
+    # ------------------------------------------------------------------ the senses
+    def observe(self, seen=None, sound=None):
+        """This turn's camera labels and sound reading, onto the map as experience."""
+        if not seen and not sound:
+            return []
+        try:
+            self._language()
+            return self.senses.observe(seen=seen, sound=sound)
+        except Exception as e:                 # the senses must never stop the conversation
+            logger.error(f"[MAP TALK] senses: {e}")
+            return []
 
     # ------------------------------------------------------------------ is it map talk
     def wants(self, text: str) -> bool:
@@ -63,7 +86,7 @@ class MapTalk:
         if not low:
             return False
         L = self._language()
-        recent = self.turn - self.last_turn <= RECENT
+        recent = not self.last_was_sense and self.turn - self.last_turn <= RECENT
         if L.pending is not None:
             return True                        # it asked what a word meant; this answers it
         if recent and (CONFUSED.fullmatch(low) or FOLLOW_UP.match(low)):
@@ -107,6 +130,12 @@ class MapTalk:
         map could make nothing of it (then the rest of the app answers)."""
         self.turn += 1
         try:
+            self._language()
+            recent = self.last_was_sense and self.turn - self.last_turn <= RECENT
+            said = self.senses.answer(text, recent=recent)
+            if said:
+                self.last_turn, self.last_was_sense = self.turn, True
+                return said
             if not self.wants(text):
                 return None
             reply, ms = self.L.respond(text)
@@ -120,5 +149,5 @@ class MapTalk:
             return None                        # "I'm not sure what you mean": let others try
         if m.act == "gap" and m.kind == "new_word":
             return None                        # a name for something: the mind hub's job
-        self.last_turn = self.turn
+        self.last_turn, self.last_was_sense = self.turn, False
         return reply

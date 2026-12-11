@@ -484,3 +484,82 @@ def off_template_exam(app: Applicator, talks=None) -> Dict[str, object]:
             rows.append(r)
     return {"turns": len(rows), "understood": sum(bool(r["understood"]) for r in rows),
             "right": sum(bool(r["right"]) for r in rows), "rows": rows}
+
+
+# ---------------------------------------------------------------- the senses on the map
+# Written before it was first run (Dec 11, the senses stage). Each step either feeds
+# Agora what the camera and the ear delivered (as the app does each turn) or asks it
+# something; an ask is scored on whether Agora answered at all (understood) and whether
+# the answer held the words the check names (right). The clock is a fake one, so "just
+# now" and "minutes ago" are tested without waiting.
+SENSE_PROBE: List[Tuple] = [
+    ("ask", "What do you hear?", ["haven't heard"]),
+    ("ask", "What do you see?", ["haven't seen"]),
+    ("feel", 10, None, {"kind": "music_like", "loudness": 0.3, "rhythm": "t1"}),
+    ("ask", "What do you hear?", ["music", "loud", "beat"]),
+    ("ask", "Was it loud?", ["yes"]),
+    ("ask", "Does it have a beat?", ["yes"]),
+    ("ask", "Do you hear an alarm?", ["no", "music"]),
+    ("feel", 20, ["red thing", "movement"], None),
+    ("ask", "What do you see?", ["red", "moving"]),
+    ("ask", "What colour is it?", ["red"]),
+    ("ask", "Is anything moving?", ["yes"]),
+    ("feel", 40, None, {"kind": "silence_like", "loudness": 0.01, "rhythm": None}),
+    ("ask", "Can you hear anything?", ["quiet"]),
+    ("ask", "Is it loud?", ["no"]),
+    ("feel", 60, None, {"kind": "music_like", "loudness": 0.03, "rhythm": None}),
+    ("ask", "Have you heard music before?", ["twice"]),
+    ("ask", "Have you ever heard an alarm?", ["no"]),
+    ("feel", 80, None, {"kind": "alarm_like", "loudness": 0.4, "rhythm": None}),
+    ("ask", "What's that sound?", ["alarm"]),
+    ("ask", "Is an alarm dangerous?", ["yes"]),
+    ("ask@", 480, "What do you hear?", ["nothing just now", "alarm", "minutes ago"]),
+    ("ask", "What did you see earlier?", ["red", "ago"]),
+    ("feel", 500, ["zib"], None),
+    ("ask", "What do you see?", ["zib"]),
+    ("feel", 600, ["zib"], None),
+    ("ask", "Have you seen a zib before?", ["twice"]),
+    ("feel", 610, None, {"kind": "speech_like", "loudness": 0.1, "rhythm": None}),
+    ("ask", "Who is talking?", ["talking"]),
+    ("ask", "Would a glass vase break if I dropped it?", ["break"]),
+    ("restart",),
+    ("ask", "What did you hear?", ["talking"]),
+    ("ask", "Have you heard music before?", ["twice"]),
+]
+
+
+def sense_probe(data_dir: str, probe=None) -> Dict[str, object]:
+    """Run the senses probe through the app's own bridge (engine/agora_map_talk.py)."""
+    from engine.agora_map_talk import MapTalk
+    from engine.map_exams import trained_applicator
+    trained = trained_applicator()
+    clock = {"t": 0.0}
+
+    def fresh():
+        mt = MapTalk(data_dir, applicator=trained)
+        mt._clock = lambda: clock["t"]
+        return mt
+
+    mt = fresh()
+    asks = understood = right = 0
+    log = []
+    for step in (probe or SENSE_PROBE):
+        if step[0] == "feel":
+            clock["t"] = float(step[1])
+            mt.observe(seen=step[2], sound=step[3])
+            continue
+        if step[0] == "restart":
+            mt = fresh()
+            continue
+        if step[0] == "ask@":
+            clock["t"] = float(step[1])
+            text, want = step[2], step[3]
+        else:
+            text, want = step[1], step[2]
+        reply = mt.answer(text)
+        asks += 1
+        ok = reply is not None and all(w in reply.lower() for w in want)
+        understood += reply is not None
+        right += ok
+        log.append({"said": text, "reply": reply, "want": want, "right": ok})
+    return {"asks": asks, "understood": understood, "right": right, "log": log}

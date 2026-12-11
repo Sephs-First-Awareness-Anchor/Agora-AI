@@ -8,13 +8,14 @@ show them. Everything else is measured fresh each time this runs.
 """
 import json
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3,  # noqa: E402
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, sense_probe,  # noqa: E402
                                   OFF_TEMPLATE_4, PATTERN_PROBE,
                                   off_template_exam,
                                   stage4_exam, taught_applicator)
@@ -41,6 +42,9 @@ FIRST_RUNS = {
     # Agora unchanged. Reading the replies showed one more slip the scorer passed: "it is
     # threw".
     "pattern_probe": {"turns": 14, "understood": 14, "right": 10},
+    # Written and first run when the senses came onto the map (Sir, Dec 11): what the
+    # camera and the ear deliver, fed in as the app does, then asked about.
+    "sense_probe": {"turns": 23, "understood": 20, "right": 19},
 }
 
 
@@ -60,6 +64,10 @@ def main():
     p3 = off_template_exam(taught_applicator(), OFF_TEMPLATE_3)
     p4 = off_template_exam(taught_applicator(), OFF_TEMPLATE_4)
     pp = off_template_exam(taught_applicator(), PATTERN_PROBE)
+    with tempfile.TemporaryDirectory() as tmp:
+        sp = sense_probe(tmp)
+    sp = {"turns": sp["asks"], "understood": sp["understood"], "right": sp["right"],
+          "rows": sp["log"]}
     res = {
         "first_runs": FIRST_RUNS,
         "template_exam": {"seeds": list(seeds), "total": ex["total"],
@@ -73,6 +81,7 @@ def main():
         "off_template_probe_3": _brief(p3),
         "off_template_probe_4": _brief(p4),
         "pattern_probe": _brief(pp),
+        "sense_probe": _brief(sp),
         "word_coverage": word_coverage(),
     }
     OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
@@ -85,6 +94,7 @@ def main():
     print(f"probe 3: {p3['right']}/{p3['turns']} (first run {FIRST_RUNS['off_template_probe_3']['right']})")
     print(f"probe 4: {p4['right']}/{p4['turns']} (first run {FIRST_RUNS['off_template_probe_4']['right']})")
     print(f"pattern probe: {pp['right']}/{pp['turns']} (first run {FIRST_RUNS['pattern_probe']['right']})")
+    print(f"sense probe: {sp['right']}/{sp['turns']} (first run {FIRST_RUNS['sense_probe']['right']})")
     sh = ex["shapes"]
     print(f"sentence shapes in the template talks: {sh['heard']} heard, {sh['abstract']} taken "
           f"as shapes, {sh['answered_in']} answers given in one")

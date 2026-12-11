@@ -205,7 +205,18 @@ edible | quality | | edible, eat, food, tasty |
 slippery | quality | | slippery, slick, slide | leads_to slip ~0.6
 wet | quality | | wet, damp, soaked, soaking | opposite_of dry; causes slippery ~0.5
 dry | quality | | dry, dried |
-colour | quality | | color, colour, red, blue, green, yellow, black, white, brown |
+colour | quality | | color, colour, colors, colours, shade |
+red_c < colour | quality | | red, reddish |
+orange_c < colour | quality | | orange, orangey |
+yellow_c < colour | quality | | yellow, yellowish |
+green_c < colour | quality | | green, greenish |
+blue_c < colour | quality | | blue, bluish |
+purple_c < colour | quality | | purple, violet |
+pink_c < colour | quality | | pink, pinkish |
+brown_c < colour | quality | | brown, brownish |
+black_c < colour | quality | | black |
+white_c < colour | quality | | white |
+gray_c < colour | quality | | gray, grey, greyish, grayish |
 sturdy | quality | | strong, sturdy, solid, durable, tough | opposite_of weak
 weak | quality | | weak, flimsy, feeble |
 heavy | quality | | heavy, weighty | opposite_of light_weight
@@ -320,6 +331,21 @@ smell_p | act | | smell, smells, smelled, sniff |
 taste_p | act | | taste, tastes, tasted |
 light_p | quality | | light, bright, shine, shining, glow | opposite_of dark
 dark | quality | | dark, darkness, dim, shadow |
+# What Agora perceives. Sounds are things that happen to be heard; each kind gets the
+# experience Agora has of it as evidence on its links (engine/agora_sense_map.py).
+sound_c | thing | | sound, sounds, noise, noises |
+talking_s < sound_c | thing | | talking, talk, speech, speaking, voices, chatter, conversation | sounds_like voice
+music_s < sound_c | thing | | music, song, songs, tune, tunes, melody, singing | has_property rhythm_q ~0.8; good_for calm ~0.6
+noise_s < sound_c | thing | | noise, racket, din, clatter, banging |
+alarm_s < sound_c | thing | | alarm, alarms, siren, sirens, beeping, beep | has_property loud ~0.9; means dangerous ~0.6
+silence_s < sound_c | thing | | silence, quiet, stillness, hush | has_property quiet
+machine_s < sound_c | thing | | machine sound, machine, machines, hum, humming, buzzing, engine, motor |
+rhythm_q | quality | | rhythm, rhythmic, beat, beats, steady beat, tempo |
+pitch_q | quality | | pitch, high pitched, low pitched, note, notes |
+moving_v | quality | | moving, movement, motion, moved |
+seen_thing < thing | thing | | sight, sights |
+# Agora itself, as the one who sees and hears: its experiences are links from here.
+agora_me < agent | agent | | |
 
 ## Knowledge
 know | state | | know, knows, knew, known, knowledge, aware |

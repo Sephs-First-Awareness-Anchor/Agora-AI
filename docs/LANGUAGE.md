@@ -23,6 +23,7 @@ kept in `docs/stage4_results.json` under `first_runs`.
 | Off-template probe 3 (9 turns, words the map lacks) | 4 right | 9 right |
 | Off-template probe 4 (12 turns, meaning through use) | 12 right (2 slips the scorer passed) | 12 right |
 | Pattern probe (14 turns, sentence shapes) | 10 right (1 slip the scorer passed) | 14 right |
+| Sense probe (23 questions, what Agora sees and hears) | 19 right, 20 answered | 23 right |
 
 Probe 3 was written after Sir's Dec 11 note ("that is where the base level of knowledge
 is suppose to help... it should be able to infer about a words meaning hence the map")
@@ -123,6 +124,48 @@ was right. The base frame also now says "would be fine", not "would fine".
 
 In the template talks the shapes are heard (214) but none becomes abstract, because each
 talk asks only once or twice: the base frames carry the template exam as before.
+
+## What Agora sees and hears, on the map
+
+Sir asked how the map and its reasoning play into the other senses (Dec 11). Until now
+the camera and the ear for sounds fed only the older mind hub. Now
+`engine/agora_sense_map.py` puts what they deliver on the concept map too, so Agora
+reasons on what it was told and what it perceived in one place.
+
+- **What the senses deliver stays plain.** The camera already reports a colour that
+  stood out, sudden movement and things the owner named; the ear reports one kind of
+  sound (talking, music, noise, an alarm, a machine, quiet), how loud it was and whether
+  it had a beat. The app hands those words and two readings to the map each turn. No
+  sound, no picture and no voice features go any further.
+- **New concepts on the starting map.** The single "colour" concept became eleven
+  colours under it. Sound and its kinds, rhythm, pitch and movement joined the
+  Perception family, with a few starting guesses: music usually has a beat, an alarm is
+  usually loud and can mean danger, silence is quiet.
+- **Experience is evidence.** Each time Agora perceives one, "Agora perceives music"
+  gains one more piece of evidence. What a sound was like moves what it knows of that
+  kind of sound: hearing soft music moves "music is loud" toward "sometimes". So "Is
+  music loud?" is answered from the starting guess and from what it heard: "Sometimes.
+  Music can be loud. Of the times I've heard music, 1 of 2 were loud."
+- **A sight the map has no word for** (a name the owner gave something it saw) gets its
+  own concept, a tentative kind of sight, and sharpens as it is seen again.
+- **What it can answer:** "What do you hear?", "Was it loud?", "Does it have a beat?",
+  "Do you hear an alarm?", "What do you see?", "What colour is it?", "Is anything
+  moving?", "Have you heard music before?", "What did you see earlier?", "Is an alarm
+  dangerous?". With nothing heard yet it says so; it never makes up a reading.
+- **Voices stay unknown.** Talking is heard as talking. "Who is talking?" gets "I hear
+  talking, but I don't know whose voice it is." Learning a voice needs that person's own
+  consent and is never done here.
+- **Kept across a restart** in the same journal as words and shapes: counts and the
+  latest scene per sense, written only when the scene changes.
+
+The sense probe (23 questions) was written for this and run once: 19 right, 20 answered.
+Its misses: "Is anything moving?" and "Is an alarm dangerous?" went unanswered, "Have you
+seen a zib before?" was answered as if asking what it sees now, and "Who is talking?"
+went unanswered. "I see zib" also lacked its "a". All are fixed.
+
+Methods: symbol grounding, tying words to what the senses deliver (Harnad 1990), and
+cross-channel word learning, where a word and a percept that keep coming together bind
+(Roy and Pentland 2002). The counts are weighed like every other link on the map.
 
 ## Words the map does not hold
 
@@ -245,6 +288,10 @@ From probe 1:
 - `engine/sentence_patterns.py`: sentence shapes grown from the base frames, with the
   read-back check, provenance and the confusion count.
 - `tests/test_agora_language.py`: one combined test, bug roster L1 to L10.
+- `engine/agora_map_talk.py`: the map in the app's conversation, and the senses fed in.
+- `engine/agora_sense_map.py`: what is seen and heard, as experience on the map.
+- `tests/test_map_in_app.py` and `tests/test_senses_on_map.py`: combined checks through
+  the app, bug rosters A1 to A4 and S1 to S6.
 
 ## Limits, said plainly
 
@@ -268,7 +315,12 @@ From probe 1:
   into the app's conversation: a sentence about things (what they are made of, what they
   can take, what they are good for, a new word for one) is answered by reasoning on the
   map, and its journal lives in the companion's own data folder, so what it learns
-  survives a restart. Talk about people, pets, plans and the day stays with the older
-  mind hub until the senses and that hub move onto the map. The map file is now packed
-  into the app build (buildozer had left out .txt files).
+  survives a restart. What Agora sees and hears is now on the map too. Talk about
+  people, pets, plans and the day stays with the older mind hub until that hub moves
+  onto the map. The map file is now packed into the app build (buildozer had left out
+  .txt files).
+- **The senses are only as fine as their readings.** Sight gives colours that stand out,
+  movement and named things, not what an object is; hearing gives one kind of sound per
+  listening break. The map can only reason as finely as that. Seeing and hearing in the
+  same moment are not yet linked to each other.
 - **WordNet stays** as a lookup until the map's own lexicon covers more.
