@@ -1,0 +1,1547 @@
+{
+ "map": {
+  "dangling": [],
+  "no_sort": [],
+  "defs_without_dimension_values": [],
+  "concepts": 452,
+  "links": 578,
+  "pathways": 0,
+  "library": 0,
+  "words": 1845,
+  "concepts_by_home_family": {
+   "Adaptation": 7,
+   "Agency": 21,
+   "Body": 13,
+   "Causality": 4,
+   "Change": 16,
+   "Communication": 8,
+   "Composition": 7,
+   "Context": 10,
+   "Distinction": 5,
+   "Emotion": 12,
+   "Evaluation": 11,
+   "Existence": 8,
+   "Function": 67,
+   "Identity": 7,
+   "Information": 8,
+   "Interaction": 14,
+   "Knowledge": 14,
+   "Life": 32,
+   "Logic": 7,
+   "Matter": 26,
+   "Motion": 3,
+   "Motivation": 8,
+   "Norms": 8,
+   "Organization": 6,
+   "Perception": 7,
+   "Possession": 9,
+   "Possibility": 8,
+   "Properties": 31,
+   "Quantity": 11,
+   "Sociality": 28,
+   "Space": 11,
+   "State": 12,
+   "Time": 13
+  },
+  "families_reached": 34,
+  "families_missing": [],
+  "bytes": 38252
+ },
+ "exams": {
+  "A_convergence": {
+   "sentences": [
+    {
+     "text": "The glass might break if I drop it",
+     "roles": {
+      "modality": "possible",
+      "outcome": "break_apart",
+      "condition": "if",
+      "agent": "self",
+      "act": "drop",
+      "thing": "drinking_glass",
+      "order": "drop before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": true,
+     "expected": true,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       true,
+       0.75
+      ],
+      [
+       "material_ladder",
+       true,
+       0.81
+      ]
+     ],
+     "families": [
+      "Agency",
+      "Body",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Function",
+      "Identity",
+      "Interaction",
+      "Life",
+      "Logic",
+      "Matter",
+      "Motion",
+      "Possibility",
+      "Properties",
+      "Sociality",
+      "Space",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "drinking_glass breaks under drop",
+       "yes": true,
+       "strength": 0.75,
+       "by": "force_dynamics",
+       "certain": false
+      },
+      {
+       "question": "drinking_glass is fragile",
+       "yes": true,
+       "strength": 0.75,
+       "by": "quality_spaces"
+      },
+      {
+       "question": "what drop sets off",
+       "follows": [
+        "fall_down",
+        "impact"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "A steel bowl won't break if you drop it",
+     "roles": {
+      "outcome": "break_apart",
+      "condition": "if",
+      "agent": "listener",
+      "act": "drop",
+      "thing": "steel_bowl",
+      "order": "drop before break_apart"
+     },
+     "negated": true,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": false,
+     "expected": false,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       false,
+       0.95
+      ]
+     ],
+     "families": [
+      "Agency",
+      "Body",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Function",
+      "Identity",
+      "Interaction",
+      "Life",
+      "Logic",
+      "Matter",
+      "Motion",
+      "Possibility",
+      "Sociality",
+      "Space",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "steel_bowl breaks under drop",
+       "yes": false,
+       "strength": 0.95,
+       "by": "force_dynamics",
+       "certain": true
+      },
+      {
+       "question": "steel_bowl is fragile",
+       "yes": false,
+       "strength": 0.95,
+       "by": "quality_spaces"
+      },
+      {
+       "question": "what drop sets off",
+       "follows": [
+        "fall_down",
+        "impact"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "A stone won't crack if you drop it",
+     "roles": {
+      "outcome": "break_apart",
+      "condition": "if",
+      "agent": "listener",
+      "act": "drop",
+      "thing": "stone",
+      "order": "drop before break_apart"
+     },
+     "negated": true,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": false,
+     "expected": false,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       false,
+       0.9
+      ]
+     ],
+     "families": [
+      "Agency",
+      "Body",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Function",
+      "Identity",
+      "Interaction",
+      "Life",
+      "Logic",
+      "Matter",
+      "Motion",
+      "Possibility",
+      "Properties",
+      "Sociality",
+      "Space",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "stone breaks under drop",
+       "yes": false,
+       "strength": 0.9,
+       "by": "force_dynamics",
+       "certain": true
+      },
+      {
+       "question": "stone is fragile",
+       "yes": false,
+       "strength": 0.95,
+       "by": "quality_spaces"
+      },
+      {
+       "question": "what drop sets off",
+       "follows": [
+        "fall_down",
+        "impact"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "If you hit the window with a hammer it will shatter",
+     "roles": {
+      "condition": "if",
+      "agent": "listener",
+      "act": "hit",
+      "outcome": "break_apart",
+      "thing": "window",
+      "order": "hit before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": true,
+     "expected": true,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       true,
+       0.9
+      ]
+     ],
+     "families": [
+      "Agency",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Function",
+      "Identity",
+      "Interaction",
+      "Life",
+      "Logic",
+      "Matter",
+      "Possibility",
+      "Properties",
+      "Sociality",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "window breaks under hit",
+       "yes": true,
+       "strength": 0.9,
+       "by": "force_dynamics",
+       "certain": true
+      },
+      {
+       "question": "window is fragile",
+       "yes": true,
+       "strength": 0.75,
+       "by": "quality_spaces"
+      }
+     ]
+    },
+    {
+     "text": "The agreement could fall apart after the betrayal",
+     "roles": {
+      "modality": "possible",
+      "outcome": "break_apart",
+      "act": "betrayal",
+      "thing": "agreement",
+      "order": "betrayal before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": true,
+     "expected": true,
+     "right": true,
+     "routes": [
+      [
+       "evidence_weight",
+       true,
+       0.9
+      ],
+      [
+       "kind_ladder",
+       true,
+       0.85
+      ],
+      [
+       "force_dynamics",
+       true,
+       0.9
+      ],
+      [
+       "association_hops",
+       true,
+       0.77
+      ],
+      [
+       "structure_mapping",
+       true,
+       0.79
+      ]
+     ],
+     "families": [
+      "Agency",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Interaction",
+      "Possibility",
+      "Sociality",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "agreement breaks under betrayal",
+       "yes": true,
+       "strength": 0.9,
+       "by": "evidence_weight",
+       "certain": false
+      },
+      {
+       "question": "agreement is fragile",
+       "yes": false,
+       "strength": 0.75,
+       "by": "quality_spaces"
+      }
+     ]
+    },
+    {
+     "text": "Our friendship might break after a slight",
+     "roles": {
+      "modality": "possible",
+      "outcome": "break_apart",
+      "act": "slight",
+      "thing": "friendship",
+      "order": "slight before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": false,
+     "expected": false,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       false,
+       0.95
+      ]
+     ],
+     "families": [
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Interaction",
+      "Possibility",
+      "Sociality",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "friendship breaks under slight",
+       "yes": false,
+       "strength": 0.95,
+       "by": "force_dynamics",
+       "certain": false
+      },
+      {
+       "question": "friendship is fragile",
+       "yes": false,
+       "strength": 0.85,
+       "by": "quality_spaces"
+      }
+     ]
+    },
+    {
+     "text": "The truce could collapse after a provocation",
+     "roles": {
+      "modality": "possible",
+      "outcome": "break_apart",
+      "act": "provocation",
+      "thing": "truce",
+      "order": "provocation before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": true,
+     "gives_way": true,
+     "expected": true,
+     "right": true,
+     "routes": [
+      [
+       "force_dynamics",
+       true,
+       0.7
+      ]
+     ],
+     "families": [
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Interaction",
+      "Possibility",
+      "Properties",
+      "Sociality",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "truce breaks under provocation",
+       "yes": true,
+       "strength": 0.7,
+       "by": "force_dynamics",
+       "certain": false
+      },
+      {
+       "question": "truce is fragile",
+       "yes": true,
+       "strength": 0.65,
+       "by": "quality_spaces"
+      }
+     ]
+    },
+    {
+     "text": "The vase could break if the cat knocks it off the shelf",
+     "roles": {
+      "modality": "possible",
+      "outcome": "break_apart",
+      "condition": "if",
+      "act": "bump",
+      "thing": "vase",
+      "order": "bump before break_apart"
+     },
+     "negated": false,
+     "thing_right": true,
+     "act_right": false,
+     "gives_way": null,
+     "expected": true,
+     "right": false,
+     "routes": [],
+     "families": [
+      "Agency",
+      "Causality",
+      "Change",
+      "Composition",
+      "Existence",
+      "Function",
+      "Identity",
+      "Interaction",
+      "Life",
+      "Logic",
+      "Matter",
+      "Possibility",
+      "Properties",
+      "State",
+      "Time"
+     ],
+     "derived": [
+      {
+       "question": "vase is fragile",
+       "yes": true,
+       "strength": 0.73,
+       "by": "quality_spaces"
+      }
+     ]
+    }
+   ],
+   "right": 7,
+   "asked": 8,
+   "glass_sentence": {
+    "families_reached": [
+     "Agency",
+     "Body",
+     "Causality",
+     "Change",
+     "Composition",
+     "Existence",
+     "Function",
+     "Identity",
+     "Interaction",
+     "Life",
+     "Logic",
+     "Matter",
+     "Motion",
+     "Possibility",
+     "Properties",
+     "Sociality",
+     "Space",
+     "State",
+     "Time"
+    ],
+    "directive_families_reached": [
+     "Existence",
+     "Properties",
+     "Agency",
+     "Space",
+     "Time",
+     "Interaction",
+     "Change",
+     "Causality",
+     "Possibility"
+    ],
+    "directive_families_missing": [],
+    "other_families": [
+     "Body",
+     "Composition",
+     "Function",
+     "Identity",
+     "Life",
+     "Logic",
+     "Matter",
+     "Motion",
+     "Sociality",
+     "State"
+    ],
+    "ranked": [
+     [
+      "Function",
+      1.0
+     ],
+     [
+      "Possibility",
+      1.0
+     ],
+     [
+      "Change",
+      1.0
+     ],
+     [
+      "Logic",
+      1.0
+     ],
+     [
+      "Agency",
+      1.0
+     ],
+     [
+      "Identity",
+      1.0
+     ],
+     [
+      "Space",
+      1.0
+     ],
+     [
+      "Motion",
+      1.0
+     ],
+     [
+      "Sociality",
+      0.6
+     ],
+     [
+      "Life",
+      0.6
+     ],
+     [
+      "Existence",
+      0.6
+     ],
+     [
+      "Matter",
+      0.5
+     ],
+     [
+      "State",
+      0.5
+     ],
+     [
+      "Composition",
+      0.5
+     ],
+     [
+      "Interaction",
+      0.5
+     ],
+     [
+      "Body",
+      0.5
+     ],
+     [
+      "Time",
+      0.5
+     ],
+     [
+      "Properties",
+      0.5
+     ],
+     [
+      "Causality",
+      0.4
+     ]
+    ]
+   }
+  },
+  "B_fragility": {
+   "asked": 30,
+   "right": 30,
+   "wrong": 0,
+   "silent": 0,
+   "several_routes": 5,
+   "rows": [
+    {
+     "q": "goblet breaks_under drop",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "goblet has_property fragile",
+     "expected": true,
+     "said": true,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "goblet has_property transparent",
+     "expected": true,
+     "said": true,
+     "by": "material_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "goblet can_be repair",
+     "expected": false,
+     "said": false,
+     "by": "material_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "thermos breaks_under drop",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "thermos has_property fragile",
+     "expected": false,
+     "said": false,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "thermos has_property transparent",
+     "expected": false,
+     "said": false,
+     "by": "material_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ornament breaks_under drop",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ornament has_property fragile",
+     "expected": true,
+     "said": true,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "flowerpot breaks_under drop",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "flowerpot has_property fragile",
+     "expected": true,
+     "said": true,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "anvil breaks_under hammer_blow",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "anvil has_property fragile",
+     "expected": false,
+     "said": false,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "snow_globe breaks_under drop",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "snow_globe has_property transparent",
+     "expected": true,
+     "said": true,
+     "by": "material_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire breaks_under provocation",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire breaks_under slight",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire needs care_act",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire can_be repair",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire has_property transparent",
+     "expected": false,
+     "said": false,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire made_of glass",
+     "expected": false,
+     "said": false,
+     "by": "structure_mapping",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "ceasefire has_property fragile",
+     "expected": true,
+     "said": true,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "coalition breaks_under betrayal",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "coalition breaks_under slight",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "fragile_agreement breaks_under argument",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "agreement breaks_under argument",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "fragile_agreement has_property fragile",
+     "expected": true,
+     "said": true,
+     "by": "quality_spaces",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "sturdy_friendship breaks_under argument",
+     "expected": false,
+     "said": false,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "sturdy_friendship breaks_under betrayal",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "fragile_trust breaks_under argument",
+     "expected": true,
+     "said": true,
+     "by": "force_dynamics",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    }
+   ]
+  },
+  "C_combinations": {
+   "all_untaught": {
+    "asked": 26,
+    "right": 12,
+    "wrong": 14,
+    "silent": 0,
+    "several_routes": 13,
+    "rows": [
+     {
+      "q": "steel_hammer used_for strike",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "wood_chair used_for sit_on",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "glass_window used_for see_through",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "rubber_boot used_for walk_in",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "porcelain_teapot used_for brew_tea",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "stone_bridge used_for cross_gap",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "steel_helmet used_for protect_head",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "plastic_umbrella used_for keep_dry",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "cloth_pillow used_for rest_head",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "wood_ladder used_for climb_up",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "glass_bottle used_for hold_liquid",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "iron_key used_for open_lock",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "paper_umbrella used_for keep_dry",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "chocolate_teapot used_for brew_tea",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "glass_hammer used_for strike",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "steel_pillow used_for rest_head",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "paper_bridge used_for cross_gap",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "ice_teapot used_for brew_tea",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "wax_key used_for open_lock",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "rubber_knife used_for cut",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "glass_helmet used_for protect_head",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "paper_boot used_for walk_in",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "cloth_window used_for see_through",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "glass_slipper used_for walk_in",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "paper_ladder used_for climb_up",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "wood_window used_for see_through",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     }
+    ]
+   },
+   "held_out_before_teaching": {
+    "asked": 13,
+    "right": 6,
+    "wrong": 7,
+    "silent": 0,
+    "several_routes": 7,
+    "rows": [
+     {
+      "q": "wood_chair used_for sit_on",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "rubber_boot used_for walk_in",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "stone_bridge used_for cross_gap",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "plastic_umbrella used_for keep_dry",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "wood_ladder used_for climb_up",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "iron_key used_for open_lock",
+      "expected": true,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "chocolate_teapot used_for brew_tea",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "steel_pillow used_for rest_head",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "ice_teapot used_for brew_tea",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "rubber_knife used_for cut",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "paper_boot used_for walk_in",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "glass_slipper used_for walk_in",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "wood_window used_for see_through",
+      "expected": false,
+      "said": true,
+      "by": "kind_ladder",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     }
+    ]
+   },
+   "held_out_after_teaching": {
+    "asked": 13,
+    "right": 12,
+    "wrong": 1,
+    "silent": 0,
+    "several_routes": 7,
+    "rows": [
+     {
+      "q": "wood_chair used_for sit_on",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "rubber_boot used_for walk_in",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "stone_bridge used_for cross_gap",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "plastic_umbrella used_for keep_dry",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "wood_ladder used_for climb_up",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "iron_key used_for open_lock",
+      "expected": true,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "chocolate_teapot used_for brew_tea",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "steel_pillow used_for rest_head",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "ice_teapot used_for brew_tea",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "rubber_knife used_for cut",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "paper_boot used_for walk_in",
+      "expected": false,
+      "said": true,
+      "by": "constraint_propagation",
+      "routes_agreeing": 2,
+      "routes_disagreeing": 0
+     },
+     {
+      "q": "glass_slipper used_for walk_in",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     },
+     {
+      "q": "wood_window used_for see_through",
+      "expected": false,
+      "said": false,
+      "by": "constraint_propagation",
+      "routes_agreeing": 1,
+      "routes_disagreeing": 1
+     }
+    ]
+   },
+   "taught_on": 13,
+   "trust_after": {
+    "constraint_propagation": 0.93,
+    "kind_ladder": 0.47,
+    "structure_mapping": 0.5,
+    "association_hops": 0.5,
+    "evidence_weight": 0.5
+   }
+  },
+  "D_generalizing": {
+   "asked": 14,
+   "right": 13,
+   "wrong": 0,
+   "silent": 1,
+   "several_routes": 3,
+   "rows": [
+    {
+     "q": "kitten capable_of climb_up",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "kitten capable_of hunt",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "puppy capable_of swim",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "puppy capable_of bark",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "toddler permitted drive",
+     "expected": false,
+     "said": false,
+     "by": "deontic_logic",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "toddler permitted play",
+     "expected": true,
+     "said": true,
+     "by": "deontic_logic",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "toddler needs care_act",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "sapling made_of wood",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "penguin_chick capable_of fly",
+     "expected": false,
+     "said": false,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "penguin_chick capable_of swim",
+     "expected": true,
+     "said": true,
+     "by": "kind_ladder",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "storm causes wet",
+     "expected": true,
+     "said": true,
+     "by": "causal_model",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "drop causes impact",
+     "expected": true,
+     "said": true,
+     "by": "causal_model",
+     "routes_agreeing": 2,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "storm causes slippery",
+     "expected": true,
+     "said": null,
+     "by": null,
+     "routes_agreeing": 0,
+     "routes_disagreeing": 0
+    },
+    {
+     "q": "drop causes rain",
+     "expected": false,
+     "said": false,
+     "by": "causal_model",
+     "routes_agreeing": 1,
+     "routes_disagreeing": 0
+    }
+   ]
+  },
+  "E_hearsay": {
+   "first_answer": {
+    "asked": 420,
+    "right": 334,
+    "wrong": 74,
+    "silent": 12,
+    "held_back": 0,
+    "held_back_would_miss": 0
+   },
+   "first_answer_taught": {
+    "asked": 420,
+    "right": 376,
+    "wrong": 32,
+    "silent": 12,
+    "held_back": 0,
+    "held_back_would_miss": 0
+   },
+   "transient_with_shapes": {
+    "asked": 420,
+    "right": 372,
+    "wrong": 27,
+    "silent": 21,
+    "held_back": 9,
+    "held_back_would_miss": 5,
+    "shapes_kept": 15,
+    "shape_bytes": 2132
+   },
+   "transient_no_shapes": {
+    "asked": 420,
+    "right": 376,
+    "wrong": 32,
+    "silent": 12,
+    "held_back": 0,
+    "held_back_would_miss": 0,
+    "shapes_kept": 0,
+    "shape_bytes": 2
+   }
+  }
+ },
+ "word_coverage": {
+  "map_words": 1845,
+  "top_500": {
+   "content_words": 464,
+   "map_knows": 256,
+   "share": 0.552
+  },
+  "top_1000": {
+   "content_words": 954,
+   "map_knows": 405,
+   "share": 0.425
+  },
+  "top_2000": {
+   "content_words": 1942,
+   "map_knows": 623,
+   "share": 0.321
+  },
+  "top_4000": {
+   "content_words": 3928,
+   "map_knows": 862,
+   "share": 0.219
+  },
+  "top_8000": {
+   "content_words": 7917,
+   "map_knows": 1121,
+   "share": 0.142
+  }
+ }
+}

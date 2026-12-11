@@ -1,0 +1,546 @@
+# Agora's starting map.
+# Authored by Sunni (Sir) Morningstar and Cael Devo.
+#
+# Written in our own words. Outside frameworks (NSM, FrameNet, WordNet, ConceptNet,
+# SUMO and the rest) guided which distinctions to draw; none of their data is copied.
+#
+# One concept per line:
+#   name {ExtraFamily ...} < parent, parent | sort | dim=value ... | word, word ... | links
+# Links are separated by ';'. Each is   [!]kind target [~frequency] [@condition]
+#   '!' means the link is known not to hold; '~0.7' gives how often it holds.
+# '## Family' starts a family; concepts below it live there (and in any {extras}).
+# 'def quality: dim op value' defines a quality by a dimension instead of storing it.
+# Dimensions run 0..1. resistance: how much stress a thing takes before it gives way.
+# force: how much stress an event puts on what it meets. melting: heat a thing withstands.
+# A field left empty is inherited from the parent (sort) or simply absent.
+
+def fragile: resistance < 0.35
+def sturdy: resistance >= 0.6
+def heat_proof: melting >= 0.6
+def heavy: weight >= 0.6
+def light_weight: weight < 0.3
+def hot: temperature >= 0.7
+def cold: temperature < 0.3
+def soft: hardness < 0.35
+def hard: hardness >= 0.6
+def big: size >= 0.6
+def small: size < 0.3
+
+## Existence
+thing | thing | | thing, things, something, anything, everything, object, stuff, item |
+entity < thing | thing | | entity, being |
+abstract_thing < thing | abstract | | idea, concept, notion |
+event < thing | event | | event, happening, occurrence, happen, happens, happened |
+presence | quality | | presence, present, here, there is, exists, exist |
+absence | quality | | absence, absent, missing, gone, nothing, none | opposite_of presence
+real | quality | | real, actual, true to life | opposite_of imaginary
+imaginary | quality | | imaginary, pretend, made up, fake |
+
+## Identity
+self {Agency} < person | agent | | i, me, my, mine, myself, self |
+listener {Agency} < person | agent | | you, your, yours, yourself |
+other_person {Agency} < person | agent | | he, him, his, she, her, hers, they, them, their, someone, somebody |
+referent < thing | thing | | it, its, this, that, these, those |
+name_label {Information} < sign | abstract | | name, names, named, called, label |
+continuity | quality | | continuity, still, remain, remains, same as before |
+individual < entity | thing | | individual, one, single |
+
+## Distinction
+sameness | quality | | same, alike, identical, equal | opposite_of difference
+difference | quality | | difference, different, differ, unlike, distinct |
+similarity | quality | | similar, like, resembles, resemble |
+opposite | quality | | opposite, contrary, reverse |
+kind_of | abstract | | kind, sort, type, category, class |
+
+## Composition
+whole < thing | thing | | whole, entire, intact, complete | opposite_of piece
+piece < thing | thing | | piece, pieces, part, parts, bit, bits, fragment, fragments, shard, shards | part_of whole
+surface_part < piece | thing | | surface, side, face |
+edge_part < piece | thing | | edge, edges, rim, border, boundary |
+handle_part < piece | thing | | handle, grip |
+lid < piece | thing | | lid, cap, top |
+crack < piece | thing | | crack, cracks, cracked, chip, chipped | leads_to break_apart ~0.6
+
+## Quantity
+amount | quality | | amount, quantity, much, many, lots, plenty |
+number_q < amount | quality | | number, count, one, two, three, four, five, ten, hundred |
+few < amount | quality | | few, little, little bit, small amount | opposite_of many_q
+many_q < amount | quality | | many, lots, a lot, plenty, several |
+more_q < amount | quality | | more, extra, additional | opposite_of less_q
+less_q < amount | quality | | less, fewer |
+size_q | quality | | size, big, large, huge, small, tiny, little |
+degree_q | quality | | degree, very, quite, slightly, somewhat, extremely, too |
+half | quality | | half, partly |
+all_q {Logic} | quality | | all, every, each, entire, always |
+none_q {Logic} | quality | | none, no, never, not any |
+
+## Space
+place | place | | place, spot, location, where, somewhere, area |
+up | place | | up, above, over, high, top | opposite_of down
+down | place | | down, below, under, low, bottom |
+ground < place | place | hardness=0.9 | ground, floor, earth surface, pavement |
+height | quality | | height, tall, high up | enables fall_down
+near_q | quality | | near, close, nearby, beside, next to | opposite_of far_q
+far_q | quality | | far, away, distant |
+inside_q | quality | | inside, in, within, into | opposite_of outside_q
+outside_q | quality | | outside, out, outdoors |
+direction | quality | | direction, toward, towards, left, right, forward, back |
+distance | quality | | distance, far away, length, how far |
+
+## Time
+moment | time | | moment, time, instant, when, while |
+now | time | | now, today, currently, right now | before later
+later | time | | later, soon, afterwards, after, tomorrow, next |
+earlier | time | | earlier, before, ago, yesterday, previously, once | before now
+duration | time | | duration, long, while, hours, minutes, days, years |
+day | time | | day, days, daytime | opposite_of night
+night | time | | night, nights, evening, dark hours |
+morning < day | time | | morning, mornings, dawn |
+season | time | | season, seasons |
+summer < season | time | temperature=0.85 | summer, summertime | opposite_of winter
+winter < season | time | temperature=0.1 | winter, wintertime |
+again | time | | again, repeat, repeated, recurring, every time |
+sequence | time | | sequence, order of events, first, then, next, last, finally |
+
+## Change
+change | event | | change, changes, changed, changing, alter |
+become < change | event | | become, becomes, became, turn into, turns into |
+grow_change < change | event | | grow, grows, grew, grown, growth, increase | opposite_of shrink
+shrink < change | event | | shrink, shrinks, shrank, decrease, reduce, reduction |
+break_apart < change | event | | break, breaks, broke, broken, breaking, shatter, shatters, shattered, smash, smashed, snap, snapped, crack apart, crack, cracks, cracked, fall apart, falls apart, fell apart, falling apart, collapse, collapses, collapsed | causes broken; leads_to loss ~0.8; leads_to piece
+melt < change | event | | melt, melts, melted, melting | causes liquid_state
+freeze < change | event | | freeze, freezes, froze, frozen, freezing | opposite_of melt; causes solid_state
+burn < change | event | | burn, burns, burned, burnt, fire | causes damage
+damage < change | event | | damage, damaged, harm done, ruin, ruined | leads_to loss ~0.6; opposite_of repair
+wear_out < damage | event | | wear, worn, wear out, worn out | causes damage
+repair < change | event | | repair, repaired, fix, fixed, mend, mended, restore | causes whole_state; opposite_of break_apart
+decay < change | event | | rot, rots, rotten, decay, decays | causes damage
+rust < decay | event | | rust, rusts, rusted, rusty | causes damage
+begin | event | | start, starts, started, begin, begins, began, beginning | opposite_of end_
+end_ | event | | end, ends, ended, stop, stops, stopped, finish, finished |
+replace < change | event | | replace, replaced, replacement, new one |
+
+## Causality
+cause_c | abstract | | cause, causes, caused, reason, because, since, due to, makes |
+effect_c | abstract | | effect, result, consequence, outcome, so, therefore |
+dependence | abstract | | depend, depends, rely on, relies on |
+loss | event | | loss, lose, loses, lost, losing | leads_to sadness ~0.7; opposite_of gain
+
+## Interaction
+stress_c | event | | stress, strain, pressure, load, force | causes break_apart ~0.3
+impact < stress_c | event | force=0.5 | impact, hits the ground, crash, collision, collide, smash into | before break_apart
+tap < stress_c | event | force=0.1 | tap, taps, tapped, touch lightly, nudge |
+bump < stress_c | event | force=0.25 | bump, bumps, bumped, knock, knocked |
+hit < stress_c | event | force=0.6 | hit, hits, strike, strikes, struck, punch, punched, slam |
+hammer_blow < hit | event | force=0.85 | hammering, hammer blow, pound, pounded |
+crush < stress_c | event | force=0.95 | crush, crushed, squash, squashed, run over, drives over |
+squeeze < stress_c | event | force=0.3 | squeeze, squeezed, press, pressed, grip tightly |
+heat_stress < stress_c | event | force=0.4 temperature=0.9 | heat, heated, boiling, flame, oven |
+contact | event | | contact, touch, touches, touched, meet, meets |
+push | event | | push, pushes, pushed, shove |
+pull | event | | pull, pulls, pulled, tug, drag |
+exchange | event | | exchange, trade, swap, give and take |
+resistance_q | quality | | resistance, resist, resists, withstand, hold up, holds up, tough |
+
+## Possibility
+possible | quality | | possible, possibly, can, could, might, may, maybe, perhaps, potential, chance | opposite_of impossible
+impossible | quality | | impossible, cannot, can't, couldn't, no way |
+likely | quality | | likely, probably, probable, usually, often | opposite_of unlikely
+unlikely | quality | | unlikely, rarely, seldom, hardly |
+risk | quality | | risk, risky, danger of, liable, prone, at risk | leads_to harm ~0.4
+condition_c {Logic} | abstract | | if, unless, provided, in case, whenever, when |
+limit | quality | | limit, limits, limited, only, at most, can't exceed |
+ability | quality | | able, ability, capable, capability, skill, can do |
+
+## Agency
+agent < entity | agent | | agent, doer, actor |
+person {Life Sociality} < agent, living_thing | agent | weight=0.6 size=0.6 | person, people, human, humans, man, woman, men, women, somebody | capable_of act; capable_of say; capable_of walk; needs food; needs care_act ~0.5
+act | act | | act, acts, action, do, does, did, done, doing, deed |
+choose < act | act | | choose, chooses, chose, chosen, choice, decide, decided, pick |
+intend < act | act | | intend, intended, mean to, plan to, on purpose, deliberately |
+try < act | act | | try, tries, tried, attempt, attempted |
+drop {Motion Space} < act | act | force=0.45 | drop, drops, dropped, dropping, let go, let fall, fumble | causes fall_down; before impact
+release < act | act | | release, released, let go of, put down |
+hold < act | act | | hold, holds, held, holding, grip, grasp | prevents fall_down
+carry < act | act | | carry, carries, carried, carrying, bring, brought |
+throw {Motion} < act | act | force=0.6 | throw, throws, threw, thrown, toss, tossed | causes impact
+handle_act < act | act | | handle, handled, handling, use with care |
+use_act < act | act | | use, uses, used, using, employ |
+make_act < act | act | | make, makes, made, making, build, built, create, created |
+care_act {Sociality} < act | act | | care, take care, careful, carefully, gently, gentle, look after, tend | prevents damage; helps whole_state
+help_act {Sociality Norms} < act | act | | help, helps, helped, helping, assist, support | leads_to gratitude ~0.6
+harm_act {Norms Evaluation} < act | act | | hurt, hurts, harm, harms, harmed, injure, injured, attack | leads_to pain ~0.7
+drive < act | act | | drive, drives, drove, driving |
+driver < person | agent | | driver, drivers, motorist | capable_of drive
+play < act | act | | play, plays, played, playing, game |
+work_act < act | act | | work, works, worked, working, job |
+
+## Evaluation
+good | quality | | good, fine, nice, great, well, positive | opposite_of bad
+bad | quality | | bad, awful, terrible, poor, negative |
+harm | quality | | harm, harmful, damage done, hurtful | opposite_of benefit
+benefit | quality | | benefit, helpful, useful, good for |
+safe | quality | | safe, safely, safety, secure | opposite_of dangerous
+dangerous | quality | | dangerous, unsafe, hazard, harmful |
+valuable | quality | | valuable, precious, worth, treasured, expensive | needs care_act ~0.6
+cheap | quality | | cheap, inexpensive, worthless |
+prefer | quality | | prefer, preferred, rather, favorite |
+better | quality | | better, best, improved | opposite_of worse
+worse | quality | | worse, worst |
+
+## Properties
+quality_c | quality | | quality, property, trait, feature, characteristic |
+transparent | quality | | transparent, clear, see-through, see through | opposite_of opaque
+opaque | quality | | opaque, cloudy, solid color |
+brittle | quality | | brittle, breakable, fragile, delicate, easily broken | contradicts flexible
+flexible | quality | | flexible, bendy, bends, pliable, stretchy |
+waterproof | quality | | waterproof, watertight, keeps water out, water resistant | contradicts absorbent
+absorbent | quality | | absorbent, soaks up, soggy, soaks |
+sharp | quality | | sharp, pointed, keen | opposite_of blunt
+blunt | quality | | blunt, dull |
+smooth | quality | | smooth, slick, polished | opposite_of rough
+rough | quality | | rough, coarse, bumpy |
+insulating | quality | | insulating, keeps warm, warm, cozy |
+edible | quality | | edible, eat, food, tasty |
+slippery | quality | | slippery, slick, slide | leads_to slip ~0.6
+wet | quality | | wet, damp, soaked, soaking | opposite_of dry; causes slippery ~0.5
+dry | quality | | dry, dried |
+colour | quality | | color, colour, red, blue, green, yellow, black, white, brown |
+sturdy | quality | | strong, sturdy, solid, durable, tough | opposite_of weak
+weak | quality | | weak, flimsy, feeble |
+heavy | quality | | heavy, weighty | opposite_of light_weight
+light_weight | quality | | light, lightweight |
+hot | quality | | hot, warm, boiling, burning | opposite_of cold
+cold | quality | | cold, cool, chilly, freezing, icy |
+soft | quality | | soft, squishy, fluffy, cushy | opposite_of hard
+hard | quality | | hard, rigid, stiff |
+fragile | quality | | fragile, delicate, frail, breakable | similar_to brittle
+loud | quality | | loud, noisy | opposite_of quiet
+quiet | quality | | quiet, silent, soft spoken |
+
+## State
+condition_s | state | | condition, state, shape it's in |
+whole_state < condition_s | state | | intact, unbroken, whole, in one piece, fine | opposite_of broken
+broken < condition_s | state | | broken, shattered, smashed, cracked, ruined, wrecked | has_property sharp ~0.5
+open_s < condition_s | state | | open, opened | opposite_of closed_s
+closed_s < condition_s | state | | closed, shut |
+full_s < condition_s | state | | full, filled | opposite_of empty_s
+empty_s < condition_s | state | | empty, emptied |
+liquid_state < condition_s | state | | liquid, runny, melted |
+solid_state < condition_s | state | | solid, frozen solid |
+asleep < condition_s | state | | asleep, sleeping | opposite_of awake
+awake < condition_s | state | | awake, up |
+ready < condition_s | state | | ready, prepared, set |
+
+## Function
+purpose | abstract | | purpose, for, used for, so that, in order to |
+artifact < thing | thing | | artifact, made thing, man-made |
+tool < artifact | thing | | tool, tools, instrument, device |
+container < artifact | thing | | container, containers, vessel, holder | used_for hold_things
+cup < container | thing | size=0.15 weight=0.15 | cup, cups, mug, mugs | used_for hold_liquid; made_of porcelain ~0.6
+drinking_glass < cup | thing | | glass, glasses, tumbler, wine glass | made_of glass
+bowl < container | thing | size=0.2 | bowl, bowls | used_for hold_liquid ~0.7; used_for hold_food
+plate < artifact | thing | size=0.2 | plate, plates, dish, dishes | used_for hold_food; made_of porcelain ~0.7
+bottle < container | thing | size=0.2 | bottle, bottles, jar, jars | used_for hold_liquid
+vase < container | thing | size=0.3 | vase, vases | used_for hold_flowers; made_of porcelain ~0.6
+teapot < container | thing | size=0.25 | teapot, teapots, kettle | used_for brew_tea; made_of porcelain
+umbrella < artifact | thing | size=0.4 | umbrella, umbrellas, brolly | used_for keep_dry; made_of oilcloth
+hammer < tool | thing | size=0.25 | hammer, hammers, mallet | used_for strike; made_of steel
+knife < tool | thing | size=0.15 | knife, knives, blade | used_for cut; has_property sharp; made_of steel
+spoon < tool | thing | size=0.1 | spoon, spoons, ladle | used_for stir; made_of metal
+key < tool | thing | size=0.05 | key, keys | used_for open_lock; made_of metal
+pen < tool | thing | size=0.05 | pen, pens, pencil, marker | used_for write_down
+chair < artifact | thing | size=0.45 | chair, chairs, seat, stool, bench | used_for sit_on; made_of wood ~0.6
+pillow < artifact | thing | size=0.3 | pillow, pillows, cushion | used_for rest_head; made_of cloth
+window < artifact | thing | size=0.5 | window, windows, windowpane, pane | used_for see_through; made_of glass
+door < artifact | thing | size=0.6 | door, doors, gate | used_for close_off; made_of wood ~0.6
+bridge < artifact | thing | size=0.95 weight=0.95 | bridge, bridges | used_for cross_gap; made_of stone ~0.5
+ladder < tool | thing | size=0.6 | ladder, ladders, stepladder | used_for climb_up; made_of wood ~0.5
+helmet < artifact | thing | size=0.2 | helmet, helmets, hard hat | used_for protect_head; made_of plastic ~0.6
+boot < artifact | thing | size=0.2 | boot, boots, shoe, shoes, sneaker, sneakers | used_for walk_in; made_of leather ~0.6
+slipper < boot | thing | | slipper, slippers |
+coat < artifact | thing | size=0.4 | coat, coats, jacket, jackets, sweater | used_for keep_warm; made_of cloth
+roof < artifact | thing | size=0.9 | roof, roofs, ceiling | used_for keep_dry; part_of house
+house < artifact | thing | size=0.95 weight=0.95 | house, houses, home, building, buildings | used_for live_in
+phone < tool | thing | size=0.1 weight=0.1 | phone, phones, cellphone, mobile, smartphone | used_for talk_far; made_of glass ~0.5; made_of plastic ~0.5; has_property valuable
+screen < piece | thing | | screen, screens, display | made_of glass; part_of phone
+toy < artifact | thing | size=0.15 | toy, toys | used_for play
+sword < tool | thing | size=0.4 | sword, swords | used_for cut; made_of steel
+bag < container | thing | size=0.3 | bag, bags, sack | used_for carry_things; made_of cloth ~0.5
+boat < artifact | thing | size=0.8 | boat, boats, ship, canoe | used_for float_on_water
+book < artifact | thing | size=0.15 | book, books, notebook | made_of paper; used_for read_from
+car < tool | thing | size=0.85 weight=0.95 | car, cars, truck, trucks, vehicle | used_for travel; made_of metal; requires driver
+ornament < artifact | thing | size=0.1 | ornament, ornaments, figurine, decoration | made_of porcelain ~0.5; has_property valuable ~0.5
+mirror < artifact | thing | size=0.4 | mirror, mirrors | made_of glass; used_for see_self
+# purposes and what each needs of the thing that serves it
+hold_things < purpose | abstract | | hold, keep in |
+hold_liquid < hold_things | abstract | | hold water, hold a drink, holds liquid | requires waterproof
+hold_food < hold_things | abstract | | hold food, serve food |
+hold_flowers < hold_liquid | abstract | | hold flowers |
+brew_tea < hold_liquid | abstract | | brew tea, make tea, steep | requires heat_proof
+keep_dry < purpose | abstract | | keep dry, stay dry, keep the rain off | requires waterproof
+strike < purpose | abstract | | strike, drive nails, pound | requires sturdy; requires hard
+cut < purpose | abstract | | cut, slice, chop | requires hard
+stir < purpose | abstract | | stir, mix | requires hard ~0.7
+open_lock < purpose | abstract | | unlock, open the lock | requires hard
+sit_on < purpose | abstract | | sit, sit on, sitting | requires sturdy; requires hard ~0.8
+rest_head < purpose | abstract | | rest your head, lie on | requires soft
+see_through < purpose | abstract | | see through, look through, let light in | requires transparent
+cross_gap < purpose | abstract | | cross, get across, span | requires sturdy; requires hard ~0.8
+climb_up < purpose | abstract | | climb up, reach high | requires sturdy; requires hard ~0.8
+protect_head < purpose | abstract | | protect, shield | requires sturdy; requires hard ~0.8
+walk_in < purpose | abstract | | walk in, wear on feet | requires flexible
+keep_warm < purpose | abstract | | keep warm, warm up | requires insulating
+close_off < purpose | abstract | | close off, shut out | requires sturdy ~0.7
+carry_things < purpose | abstract | | carry things |
+float_on_water < purpose | abstract | | float, stay afloat |
+write_down < purpose | abstract | | write, writes, wrote, written, writing, note down |
+read_from < purpose | abstract | | read, reads, reading |
+talk_far < purpose | abstract | | call, phone call, text |
+live_in < purpose | abstract | | live, lives, living in, dwell |
+travel < purpose | abstract | | travel, ride, go places, trip |
+see_self < purpose | abstract | | see yourself, reflection |
+play_with < purpose | abstract | | play with |
+
+## Information
+sign | abstract | | sign, signs, symbol, signal, mark |
+meaning_c | abstract | | meaning, means, meant, sense, definition |
+message | abstract | | message, messages, note, letter, text |
+word_c < sign | abstract | | word, words, term |
+picture | abstract | | picture, pictures, image, photo, drawing |
+fact | abstract | | fact, facts, information, info, data |
+story | abstract | | story, stories, tale, account |
+news | abstract | | news, update, report |
+
+## Perception
+see_p | act | | see, sees, saw, seen, look, looks, looked, watch, watched, notice, noticed, spot | perceives light_p
+hear_p | act | | hear, hears, heard, listen, listened, sound, sounds |
+touch_p | act | | feel, felt, touch, touched |
+smell_p | act | | smell, smells, smelled, sniff |
+taste_p | act | | taste, tastes, tasted |
+light_p | quality | | light, bright, shine, shining, glow | opposite_of dark
+dark | quality | | dark, darkness, dim, shadow |
+
+## Knowledge
+know | state | | know, knows, knew, known, knowledge, aware |
+believe | state | | believe, believes, believed, belief, think, thinks, thought, suppose, reckon |
+sure | state | | sure, certain, certainly, definitely, surely | opposite_of unsure
+unsure {Possibility} | state | | unsure, uncertain, maybe, might, perhaps, not sure, doubt, doubts, wonder |
+guess | act | | guess, guessed, estimate, suppose |
+learn {Adaptation} | act | | learn, learns, learned, learnt, study, studied, find out | causes know
+understand | state | | understand, understands, understood, get it, makes sense |
+remember | act | | remember, remembers, remembered, recall, recalled, memory | opposite_of forget
+forget | act | | forget, forgets, forgot, forgotten |
+truth | quality | | true, truth, right, correct | opposite_of falsehood
+falsehood | quality | | false, untrue, wrong, incorrect, lie, lies |
+idea | abstract | | idea, ideas, thought, notion |
+question_c {Communication} | abstract | | question, questions, ask, asks, asked, why, what, how |
+answer_c {Communication} | abstract | | answer, answers, answered, reply, replied |
+
+## Logic
+if_then < condition_c | abstract | | if, then, provided that |
+not_l | abstract | | not, no, never, don't, doesn't, didn't, isn't, won't |
+and_l | abstract | | and, also, too, both |
+or_l | abstract | | or, either, otherwise |
+contradiction | abstract | | contradiction, contradicts, inconsistent, can't both |
+consistent | quality | | consistent, fits, makes sense | opposite_of contradiction
+therefore | abstract | | therefore, so, thus, hence |
+
+## Emotion
+feeling | state | | feeling, feelings, feel, emotion, emotions, mood |
+happiness < feeling | state | | happy, happiness, glad, joy, pleased, delighted | opposite_of sadness
+sadness < feeling | state | | sad, sadness, unhappy, sorrow, grief, down, upset, hurt feelings |
+anger < feeling | state | | angry, anger, mad, furious, annoyed |
+fear < feeling | state | | afraid, fear, scared, frightened, worried, worry, anxious | opposite_of calm
+calm < feeling | state | | calm, relaxed, peaceful, at ease |
+love < feeling | state | | love, loves, loved, adore, fond |
+hope < feeling | state | | hope, hopes, hoped, hopeful |
+surprise < feeling | state | | surprise, surprised, shocked, startled |
+gratitude < feeling | state | | grateful, thankful, thanks, gratitude, appreciate |
+relief < feeling | state | | relief, relieved |
+pain {Body} < feeling | state | | pain, hurts, ache, aches, sore, painful | leads_to sadness ~0.5
+
+## Motivation
+need_m | state | | need, needs, needed, must have, require |
+want_m | state | | want, wants, wanted, wish, wishes, desire, would like |
+goal | abstract | | goal, goals, aim, target, objective |
+reward | abstract | | reward, prize, payoff, incentive |
+food < thing | thing | | food, meal, meals, snack, eat, dinner, lunch, breakfast |
+water_m {Nature Matter} < liquid | thing | resistance=1.0 | water, drink, drinks |
+rest_m | state | | rest, rests, rested, nap, break time |
+comfort | state | | comfort, comfortable, cozy |
+
+## Sociality
+relationship | abstract | resistance=0.5 | relationship, relationships, bond, connection, ties | needs care_act; breaks_under betrayal; can_be repair; leads_to loss ~0.3; !has_property transparent
+friendship < relationship | abstract | resistance=0.6 | friendship, friendships, friends with |
+family_tie < relationship | abstract | resistance=0.75 | family, families, relatives, kin |
+marriage < relationship | abstract | resistance=0.65 | marriage, married, spouse, husband, wife |
+agreement < relationship | abstract | resistance=0.5 | agreement, agreements, deal, deals, contract, pact, arrangement | needs care_act; breaks_under betrayal; can_be repair; requires trust
+alliance < agreement | abstract | resistance=0.55 | alliance, alliances, partnership, coalition |
+truce < agreement | abstract | resistance=0.3 | truce, armistice | prevents conflict
+promise < agreement | abstract | resistance=0.45 | promise, promises, promised, vow, pledge, word of honor |
+trust | state | resistance=0.35 | trust, trusts, trusted, trusting, faith in, rely | enables agreement; breaks_under betrayal; can_be repair ~0.7; needs time_together
+reputation | abstract | resistance=0.4 | reputation, good name, standing, respect | breaks_under scandal; can_be repair ~0.6; needs care_act
+peace | state | resistance=0.35 | peace, peaceful times, harmony | opposite_of conflict; breaks_under provocation; can_be repair; needs care_act
+conflict | event | | conflict, fight, fights, fighting, war, quarrel | leads_to harm ~0.6
+# social strains: what pushes against these bonds, and how hard
+strain_s {Interaction} < stress_c | event | | strain, tension, pressure, friction |
+slight < strain_s | event | force=0.15 | slight, snub, ignored, forgot to call, missed call |
+misunderstanding < strain_s | event | force=0.3 | misunderstanding, mix-up, confusion, miscommunication |
+argument < strain_s | event | force=0.45 | argument, arguments, argue, argued, disagreement, row, spat |
+provocation < strain_s | event | force=0.5 | provocation, provoke, provoked, threat, insult |
+broken_promise < strain_s | event | force=0.7 | broke a promise, broken promise, broke their word, let down |
+scandal < strain_s | event | force=0.75 | scandal, disgrace, exposed |
+betrayal < strain_s | event | force=0.9 | betrayal, betray, betrayed, cheat, cheated, backstab |
+apology {Communication} < act | act | | apology, apologize, apologise, apologized, sorry, make amends | enables repair; helps trust
+forgiveness < act | act | | forgive, forgives, forgave, forgiven, forgiveness | enables repair
+cooperation | event | | cooperate, cooperation, teamwork, work together | requires trust
+friend < person | agent | | friend, friends, buddy, pal, mate |
+stranger < person | agent | | stranger, strangers, unknown person |
+neighbor < person | agent | | neighbor, neighbour, neighbors |
+team < group_o | abstract | | team, teams, crew, squad |
+time_together | event | | time together, years together, shared history |
+
+## Communication
+say | act | | say, says, said, tell, tells, told, speak, speaks, spoke, talk, talks, talked, mention |
+ask_c < say | act | | ask, asks, asked, request, requested |
+listen < hear_p | act | | listen, listens, listened, pay attention |
+language | abstract | | language, languages, english, speech |
+voice | quality | | voice, voices, tone |
+agree_c < say | act | | agree, agrees, agreed, yes, okay, ok, sure |
+refuse < say | act | | refuse, refuses, refused, no, decline, declined |
+lie_c {Norms} < say | act | | lie, lies, lied, lying, deceive, deceived, mislead | leads_to broken_promise ~0.4
+
+## Organization
+order_o | abstract | | order, ordered, arrange, arranged, sorted, sequence |
+group_o | abstract | | group, groups, set, collection, bunch |
+rank | abstract | | rank, ranks, level, above, boss, in charge |
+rule_o {Norms} | abstract | | rule, rules, law, laws, policy |
+plan | abstract | | plan, plans, planned, schedule |
+system | abstract | | system, systems, structure, network |
+
+## Context
+situation | abstract | | situation, circumstances, case, setting, context |
+home_c < place | place | | home, at home, house |
+work_place < place | place | | work, office, at work, workplace |
+outdoors < place | place | | outdoors, outside, out there |
+weather {Nature} | event | | weather, forecast |
+rain {Nature} < weather | event | | rain, rains, rained, raining, rainy, shower, drizzle | causes wet
+snow {Nature} < weather | event | temperature=0.05 | snow, snows, snowed, snowing, snowy | causes wet ~0.6; causes slippery ~0.6
+storm {Nature} < weather | event | | storm, storms, stormy, thunderstorm | causes rain; causes damage ~0.3
+sunshine {Nature} < weather | event | temperature=0.75 | sun, sunny, sunshine | causes dry ~0.6
+wind {Nature} < weather | event | | wind, windy, breeze, gust |
+
+## Adaptation
+practice | act | | practice, practise, practiced, train, training, rehearse | causes skill
+skill | quality | | skill, skills, skilled, good at, knack |
+habit | abstract | | habit, habits, routine, usually do |
+adjust | act | | adjust, adjusted, adapt, adapted, change to fit |
+improve | act | | improve, improves, improved, get better, getting better |
+mistake | event | | mistake, mistakes, error, errors, wrong, oops | leads_to learn ~0.5
+correct_a | act | | correct, corrected, fix a mistake, set right |
+
+## Possession
+have_p | state | | have, has, had, having, got, own, owns, owned |
+belong | state | | belong, belongs, belonged, mine, yours, theirs |
+give_p {Interaction} | act | | give, gives, gave, given, hand over, gift, present |
+take_p {Interaction} | act | | take, takes, took, taken, grab |
+keep_p | act | | keep, keeps, kept, save, saved |
+lose_p < loss | event | | lose, loses, lost, misplace, misplaced |
+find_p | act | | find, finds, found, discover, discovered |
+gain | event | | gain, gained, win, won, earn, earned |
+steal {Norms} < take_p | act | | steal, steals, stole, stolen, theft, rob |
+
+## Life
+living_thing < entity | thing | | living thing, creature, organism, life | capable_of grow_change; needs water_m; needs food; can_be die
+animal < living_thing | thing | | animal, animals, beast, critter | capable_of move; capable_of eat; capable_of sleep
+mammal < animal | thing | | mammal, mammals | !capable_of fly; capable_of walk
+cat < mammal | thing | size=0.15 | cat, cats, kitty | capable_of climb_up; capable_of hunt
+dog < mammal | thing | size=0.25 | dog, dogs, hound | capable_of swim; capable_of fetch; capable_of bark
+horse < mammal | thing | size=0.8 weight=0.9 | horse, horses, pony | capable_of run; capable_of carry
+bat < mammal | thing | size=0.05 | bat, bats | capable_of fly
+bird < animal | thing | size=0.1 | bird, birds | capable_of fly; has_property feathered
+penguin < bird | thing | size=0.3 | penguin, penguins | !capable_of fly; capable_of swim
+fish < animal | thing | | fish, fishes | capable_of swim; !capable_of walk; needs water_m
+plant < living_thing | thing | | plant, plants | !capable_of move; !capable_of walk; needs sunshine
+tree < plant | thing | size=0.9 | tree, trees, oak, pine | made_of wood
+flower < plant | thing | size=0.05 resistance=0.2 | flower, flowers, rose, roses, blossom |
+grass < plant | thing | | grass, lawn |
+young < living_thing | thing | | young, baby, babies, infant, little one | needs care_act
+child < person | agent | size=0.3 | child, children, kid, kids, boy, girl, toddler | needs care_act; forbidden drive; permitted play
+adult < person | agent | | adult, adults, grown-up, grownup | permitted drive ~0.9; capable_of drive ~0.8
+eat | act | | eat, eats, ate, eaten, eating, feed, fed |
+sleep | act | | sleep, sleeps, slept, sleeping, nap |
+breathe | act | | breathe, breathes, breathed, breath, breathing |
+die | event | | die, dies, died, dead, death | leads_to loss
+born | event | | born, birth, hatch, hatched |
+move | event | | move, moves, moved, moving |
+walk {Motion} < move | event | | walk, walks, walked, walking, step |
+run {Motion} < move | event | | run, runs, ran, running, sprint |
+swim {Motion} < move | event | | swim, swims, swam, swimming |
+fly {Motion} < move | event | | fly, flies, flew, flown, flying |
+climb {Motion} < move | event | | climb, climbs, climbed, climbing |
+hunt < act | act | | hunt, hunts, hunted, hunting, chase |
+fetch < act | act | | fetch, fetches, fetched |
+bark < say | act | | bark, barks, barked |
+feathered | quality | | feathers, feathered |
+
+## Body
+body | thing | | body, bodies |
+hand < body_part | thing | | hand, hands, fingers, finger | part_of body
+body_part < piece | thing | | body part, limb |
+arm < body_part | thing | | arm, arms | part_of body
+leg < body_part | thing | | leg, legs, knee, knees | part_of body
+foot < body_part | thing | | foot, feet, toe, toes | part_of body
+head < body_part | thing | | head, heads, face | part_of body
+eye < body_part | thing | | eye, eyes | part_of head
+bone < body_part | thing | resistance=0.55 | bone, bones | breaks_under crush
+skin < body_part | thing | | skin |
+injury | event | | injury, injured, wound, bruise, cut myself | leads_to pain
+fall_down {Motion Space} < move | event | force=0.5 | fall, falls, fell, fallen, falling, tumble, trip | causes impact; requires height ~0.6
+slip {Motion} < fall_down | event | | slip, slips, slipped, slide, slid | causes fall_down ~0.7
+
+## Matter
+substance < thing | thing | | substance, stuff, material, matter |
+material < substance | thing | | material, materials |
+liquid < substance | thing | | liquid, liquids, fluid | has_property wet
+solid < substance | thing | | solid, solids |
+glass < material | thing | resistance=0.2 hardness=0.75 melting=0.8 weight=0.4 | glass, glassy | has_property transparent; has_property brittle; has_property waterproof; has_property smooth; !has_property flexible; breaks_under impact; needs care_act ~0.7; !can_be repair ~0.8; can_be replace
+crystal < glass | thing | resistance=0.15 | crystal, cut glass | has_property valuable
+ceramic < material | thing | resistance=0.25 hardness=0.7 melting=0.9 weight=0.4 | ceramic, ceramics, pottery, earthenware, china | has_property brittle; has_property waterproof; !has_property flexible; !has_property transparent
+porcelain < ceramic | thing | resistance=0.22 | porcelain, fine china |
+clay < ceramic | thing | resistance=0.3 | clay, terracotta |
+stone < material | thing | resistance=0.85 hardness=0.95 melting=0.95 weight=0.9 | stone, stones, rock, rocks, brick, bricks, marble, granite | has_property waterproof; !has_property flexible; !has_property transparent
+concrete < stone | thing | resistance=0.85 | concrete, cement |
+metal < material | thing | resistance=0.9 hardness=0.85 melting=0.9 weight=0.8 | metal, metals, metallic, aluminum, tin, copper | has_property waterproof; !has_property transparent; !has_property flexible ~0.7
+steel < metal | thing | resistance=0.95 hardness=0.9 | steel, stainless |
+iron < metal | thing | resistance=0.9 | iron | can_be rust
+wood < material | thing | resistance=0.65 hardness=0.6 melting=0.3 weight=0.4 | wood, wooden, timber, plank, planks | !has_property transparent; !has_property waterproof ~0.6; can_be burn
+paper < material | thing | resistance=0.7 hardness=0.1 melting=0.25 weight=0.05 | paper, papers, cardboard, card | has_property absorbent; has_property flexible; !has_property waterproof; !has_property transparent; can_be burn
+cloth < material | thing | resistance=0.9 hardness=0.05 melting=0.35 weight=0.1 | cloth, fabric, cotton, wool, silk, linen | has_property flexible; has_property insulating; !has_property transparent; !has_property waterproof ~0.7
+oilcloth < cloth | thing | | nylon, canvas, oilcloth, waterproof fabric, tarp | has_property waterproof
+leather < material | thing | resistance=0.9 hardness=0.4 melting=0.5 weight=0.3 | leather, hide | has_property flexible; has_property waterproof ~0.7; !has_property transparent
+plastic < material | thing | resistance=0.6 hardness=0.6 melting=0.45 weight=0.15 | plastic, plastics, vinyl | has_property waterproof
+rubber < plastic | thing | resistance=0.95 hardness=0.2 | rubber | has_property flexible; has_property waterproof
+ice < solid | thing | resistance=0.3 hardness=0.7 melting=0.05 temperature=0.0 weight=0.4 | ice, icy, ice cube | made_of water_m; has_property slippery; has_property transparent ~0.6; has_property brittle; can_be melt
+chocolate < food | thing | resistance=0.35 hardness=0.4 melting=0.15 weight=0.2 | chocolate | has_property edible; !has_property transparent; can_be melt
+wax < material | thing | resistance=0.35 hardness=0.3 melting=0.15 weight=0.2 | wax, candle wax | can_be melt; !has_property transparent; has_property waterproof
+sand < material | thing | resistance=0.5 hardness=0.3 | sand, dirt, soil, mud |
+feather < material | thing | weight=0.01 hardness=0.02 | feather |
+
+## Norms
+norm | abstract | | norm, norms, should, ought, supposed to |
+permission | abstract | | allowed, permitted, may, can, permission, ok to | opposite_of prohibition
+prohibition | abstract | | forbidden, not allowed, banned, mustn't, prohibited |
+obligation | abstract | | must, have to, has to, obliged, duty, required to |
+fairness | quality | | fair, fairness, just, unfair |
+right_m | quality | | right, the right thing, decent, kind, kindness | opposite_of wrong_m
+wrong_m | quality | | wrong, wicked, mean, cruel, unkind |
+self_defense < harm_act | act | | self defense, self-defense, defend yourself, protect yourself |
+# what people may, must and must not do; nearer kinds of act and doer win
+person | | | | forbidden harm_act; forbidden steal; forbidden lie_c; permitted help_act; permitted self_defense; obliged_to care_act ~0.6; permitted play
+
+## Motion
+fall_motion < move | event | | falling motion |
+roll {Motion} < move | event | | roll, rolls, rolled, rolling |
+slide_m < move | event | | slide, slides, slid, sliding |

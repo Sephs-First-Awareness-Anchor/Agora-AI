@@ -101,6 +101,11 @@ class ConceptGraph:
         self.inn: Dict[str, Dict[str, Dict[str, Edge]]] = defaultdict(lambda: defaultdict(dict))
         self.pathways: Counter = Counter()          # recorded derivations that worked
         self.library: Dict[str, Tuple[str, ...]] = {}   # recurring pathways promoted to named moves
+        self.defs: Dict[str, Tuple[str, str, float]] = {}  # quality defined by a dimension
+        self.lexicon: Dict[str, List[str]] = defaultdict(list)  # word -> concepts it can name
+        self.words: Dict[str, List[str]] = defaultdict(list)    # concept -> its words
+        self.home: Dict[str, str] = {}                  # concept -> the family it lives in
+        self.when: Dict[Tuple[str, str, str], str] = {}  # link -> the condition it holds under
 
     # ------------------------------------------------------------------ building
     def add(self, name: str, families: Iterable[str] = (), dims: Optional[Dict[str, float]] = None,
@@ -203,24 +208,28 @@ class ConceptGraph:
         """Follow one kind of link out of x into whatever family it leads to."""
         return self.edges(x, kind)
 
-    def chain(self, x: str, kind: str, depth: int = 6) -> List[Conclusion]:
-        """Follow a transitive link several steps, weighing each step by deduction."""
+    def chain(self, x: str, kind, depth: int = 6) -> List[Conclusion]:
+        """Follow a transitive link several steps, weighing each step by deduction.
+        `kind` may be one link kind or several (causes and leads_to chain together)."""
+        kinds = (kind,) if isinstance(kind, str) else tuple(kind)
+        label = kinds[0]
         out: List[Conclusion] = []
         frontier = [(x, 1.0, 0.9, ())]
         seen = {x}
         for _ in range(depth):
             nxt = []
             for node, f, c, path in frontier:
-                for e in self.edges(node, kind):
-                    if e.dst in seen:
-                        continue
-                    seen.add(e.dst)
-                    nf, nc = (e.f, e.c) if not path else deduction_tv(f, c, e.f, e.c)
-                    p = path + (e.key,)
-                    if len(p) > 1:
-                        out.append(Conclusion(Edge(x, kind, e.dst, nf, 1.0, "derived:chain"),
-                                              "chain", p, nf, nc))
-                    nxt.append((e.dst, nf, nc, p))
+                for k in kinds:
+                    for e in self.edges(node, k):
+                        if e.dst in seen or e.f < 0.5:
+                            continue
+                        seen.add(e.dst)
+                        nf, nc = (e.f, e.c) if not path else deduction_tv(f, c, e.f, e.c)
+                        p = path + (e.key,)
+                        if len(p) > 1:
+                            out.append(Conclusion(Edge(x, label, e.dst, nf, 1.0, "derived:chain"),
+                                                  "chain", p, nf, nc))
+                        nxt.append((e.dst, nf, nc, p))
             frontier = nxt
         return out
 
@@ -270,6 +279,15 @@ class ConceptGraph:
         self.link(name, "is_a", head, source="derived:compose")
         for e in self.edges(modifier, "has_property") + self.edges(modifier, "made_of"):
             self.link(name, e.kind, e.dst, e.pos, e.total, "derived:compose")
+        ups = set(self.ascend(modifier))
+        if ups & {"material", "food"}:
+            # a material modifier says what it is made of ('a glass hammer')
+            self.link(name, "made_of", modifier, 4.0, 4.0, "derived:compose")
+        rule = self.defs.get(modifier)
+        if rule:
+            # a defined quality modifier puts it on that side of its line ('a fragile truce')
+            d, op, v = rule
+            c.dims[d] = round(max(0.0, v - 0.1) if op in ("<", "<=") else min(1.0, v + 0.15), 2)
         return name
 
     def decompose(self, x: str, primes: Set[str]) -> List[str]:
@@ -358,13 +376,11 @@ class ConceptGraph:
                                       "hypothesize", tuple(sorted(shared)), f, c))
         return sorted(out, key=lambda c: -c.strength)
 
-    def intervene(self, x: str, depth: int = 4) -> List[Conclusion]:
-        """Set x on its own and see what follows (causes, enables, leads_to)."""
-        out = []
-        for kind in ("causes", "leads_to"):
-            out.extend(self.chain(x, kind, depth))
-            out.extend(Conclusion(Edge(x, kind, e.dst, e.f, 1.0, "given"), "intervene", (e.key,), e.f, e.c)
-                       for e in self.edges(x, kind))
+    def intervene(self, x: str, depth: int = 5) -> List[Conclusion]:
+        """Set x on its own and see what follows (causes and leads_to, chained together)."""
+        out = [Conclusion(Edge(x, e.kind, e.dst, e.f, 1.0, "given"), "intervene", (e.key,), e.f, e.c)
+               for k in ("causes", "leads_to") for e in self.edges(x, k) if e.f >= 0.5]
+        out.extend(self.chain(x, ("causes", "leads_to"), depth))
         return out
 
     def imagine(self, removed: Tuple[str, str, str], ask: Tuple[str, str, str]) -> bool:
@@ -433,26 +449,50 @@ class ConceptGraph:
     # ------------------------------------------------------------------ force dynamics
     def contest(self, force: float, x: str, dim: str = "resistance") -> Tuple[bool, float]:
         """Talmy: a force meets x's resistance; the stronger wins. Returns (gives way, margin)."""
-        r = self.concepts[x].dims.get(dim)
-        if r is None:
-            for anc in self.ascend(x):
-                r = self.concepts[anc].dims.get(dim)
-                if r is not None:
-                    break
+        r = self.dim(x, dim)
         if r is None:
             return False, 0.0
         return force > r, force - r
 
+    def materials(self, x: str) -> List[str]:
+        """What x is made of: its own material first, else its nearest kind's usual one."""
+        for node in [x] + self.ascend(x):
+            mats = sorted((e for e in self.edges(node, "made_of") if e.f >= 0.5),
+                          key=lambda e: -e.f)
+            if mats:
+                return [e.dst for e in mats]
+        return []
+
     def dim(self, x: str, d: str) -> Optional[float]:
-        """A quality value, inherited from the nearest kind that has one."""
-        v = self.concepts[x].dims.get(d)
-        if v is not None:
-            return v
-        for anc in self.ascend(x):
-            v = self.concepts[anc].dims.get(d)
+        """A quality value: x's own, else its material's, else the nearest kind's (and that
+        kind's usual material). A glass cup takes its resistance from glass, not from cups."""
+        if x not in self.concepts:
+            return None
+        for node in [x] + self.ascend(x):
+            v = self.concepts[node].dims.get(d)
             if v is not None:
                 return v
+            for e in sorted(self.edges(node, "made_of"), key=lambda e: -e.f):
+                if e.f < 0.5:
+                    continue
+                for m in [e.dst] + self.ascend(e.dst):
+                    v = self.concepts[m].dims.get(d)
+                    if v is not None:
+                        return v
         return None
+
+    def defined(self, x: str, quality: str) -> Optional[Tuple[bool, float]]:
+        """A quality defined by a dimension (fragile: resistance below 0.35), worked out
+        rather than stored. Returns (holds, margin) or None when x has no value on it."""
+        rule = self.defs.get(quality)
+        if not rule:
+            return None
+        d, op, v = rule
+        val = self.dim(x, d)
+        if val is None:
+            return None
+        holds = {"<": val < v, "<=": val <= v, ">": val > v, ">=": val >= v}[op]
+        return holds, abs(val - v)
 
     def stats(self) -> Dict[str, int]:
         n_edges = sum(len(ds) for ks in self.out.values() for ds in ks.values())

@@ -104,10 +104,10 @@
     "name": "kind_ladder"
    },
    "fixed_order_no_learning": {
-    "accuracy": 0.831,
+    "accuracy": 0.794,
     "asked": 1749,
     "by_situation": {
-     "analogy": "136/144 right, 8 wrong",
+     "analogy": "72/144 right, 72 wrong",
      "breaks": "52/52 right, 0 wrong",
      "cause": "48/48 right, 0 wrong",
      "compare": "41/41 right, 0 wrong",
@@ -119,11 +119,11 @@
      "what_if": "48/48 right, 0 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.894,
-    "precision": 0.995,
-    "right": 1453,
+    "mean_over_situations": 0.85,
+    "precision": 0.951,
+    "right": 1389,
     "silent": 288,
-    "wrong": 8
+    "wrong": 72
    },
    "learned_table": {
     "analogy": [
@@ -225,6 +225,7 @@
      "cause": "48/48 right, 0 wrong",
      "what_if": "24/48 right, 0 wrong"
     },
+    "constraint_propagation": {},
     "counterfactual": {
      "what_if": "48/48 right, 0 wrong"
     },
@@ -248,6 +249,7 @@
     "kind_ladder": {
      "inherit": "864/864 right, 0 wrong"
     },
+    "material_ladder": {},
     "quality_spaces": {
      "compare": "41/41 right, 0 wrong"
     },
@@ -329,10 +331,10 @@
     "wrong": 8
    },
    "untrained_first_answer": {
-    "accuracy": 0.808,
+    "accuracy": 0.809,
     "asked": 1749,
     "by_situation": {
-     "analogy": "97/144 right, 47 wrong",
+     "analogy": "98/144 right, 46 wrong",
      "breaks": "52/52 right, 0 wrong",
      "cause": "48/48 right, 0 wrong",
      "compare": "41/41 right, 0 wrong",
@@ -344,11 +346,11 @@
      "what_if": "48/48 right, 0 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.867,
-    "precision": 0.968,
-    "right": 1414,
+    "mean_over_situations": 0.868,
+    "precision": 0.969,
+    "right": 1415,
     "silent": 288,
-    "wrong": 47
+    "wrong": 46
    }
   },
   "noise_0.1": {
@@ -373,26 +375,26 @@
     "name": "kind_ladder"
    },
    "fixed_order_no_learning": {
-    "accuracy": 0.803,
+    "accuracy": 0.775,
     "asked": 1749,
     "by_situation": {
-     "analogy": "134/144 right, 8 wrong",
+     "analogy": "88/144 right, 54 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "34/48 right, 0 wrong",
+     "cause": "34/48 right, 2 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "45/48 right, 0 wrong",
-     "generalize": "144/144 right, 0 wrong",
+     "generalize": "140/144 right, 4 wrong",
      "inherit": "846/864 right, 18 wrong",
      "order": "66/72 right, 0 wrong",
      "unknown": "0/288 right, 1 wrong",
      "what_if": "43/48 right, 5 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.837,
-    "precision": 0.978,
-    "right": 1405,
-    "silent": 312,
-    "wrong": 32
+    "mean_over_situations": 0.802,
+    "precision": 0.942,
+    "right": 1355,
+    "silent": 310,
+    "wrong": 84
    },
    "learned_table": {
     "analogy": [
@@ -417,12 +419,12 @@
     ],
     "cause": [
      [
-      "causal_model",
-      0.99
-     ],
-     [
       "rule_chaining",
       0.97
+     ],
+     [
+      "causal_model",
+      0.94
      ]
     ],
     "compare": [
@@ -505,9 +507,10 @@
     },
     "category_guard": {},
     "causal_model": {
-     "cause": "34/48 right, 0 wrong",
-     "what_if": "24/48 right, 5 wrong"
+     "cause": "34/48 right, 2 wrong",
+     "what_if": "26/48 right, 5 wrong"
     },
+    "constraint_propagation": {},
     "counterfactual": {
      "what_if": "48/48 right, 0 wrong"
     },
@@ -531,6 +534,7 @@
     "kind_ladder": {
      "inherit": "846/864 right, 15 wrong"
     },
+    "material_ladder": {},
     "quality_spaces": {
      "compare": "41/41 right, 0 wrong"
     },
@@ -552,7 +556,7 @@
     "by_situation": {
      "analogy": "134/144 right, 8 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "34/48 right, 0 wrong",
+     "cause": "34/48 right, 2 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "45/48 right, 0 wrong",
      "generalize": "140/144 right, 4 wrong",
@@ -563,10 +567,10 @@
     },
     "cooperations": 265,
     "mean_over_situations": 0.935,
-    "precision": 0.981,
+    "precision": 0.98,
     "right": 1666,
-    "silent": 51,
-    "wrong": 32
+    "silent": 49,
+    "wrong": 34
    },
    "trained_first_answer": {
     "accuracy": 0.806,
@@ -574,7 +578,7 @@
     "by_situation": {
      "analogy": "134/144 right, 8 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "34/48 right, 0 wrong",
+     "cause": "34/48 right, 2 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "45/48 right, 0 wrong",
      "generalize": "144/144 right, 0 wrong",
@@ -585,10 +589,10 @@
     },
     "cooperations": 0,
     "mean_over_situations": 0.847,
-    "precision": 0.981,
+    "precision": 0.98,
     "right": 1410,
-    "silent": 312,
-    "wrong": 27
+    "silent": 310,
+    "wrong": 29
    },
    "trained_first_answer_cooperating": {
     "accuracy": 0.955,
@@ -596,7 +600,7 @@
     "by_situation": {
      "analogy": "134/144 right, 8 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "34/48 right, 0 wrong",
+     "cause": "34/48 right, 2 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "45/48 right, 0 wrong",
      "generalize": "144/144 right, 0 wrong",
@@ -607,32 +611,32 @@
     },
     "cooperations": 265,
     "mean_over_situations": 0.938,
-    "precision": 0.981,
+    "precision": 0.98,
     "right": 1670,
-    "silent": 47,
-    "wrong": 32
+    "silent": 45,
+    "wrong": 34
    },
    "untrained_first_answer": {
-    "accuracy": 0.786,
+    "accuracy": 0.788,
     "asked": 1749,
     "by_situation": {
-     "analogy": "103/144 right, 39 wrong",
+     "analogy": "106/144 right, 36 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "34/48 right, 0 wrong",
+     "cause": "34/48 right, 2 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "45/48 right, 0 wrong",
-     "generalize": "141/144 right, 3 wrong",
+     "generalize": "143/144 right, 1 wrong",
      "inherit": "846/864 right, 18 wrong",
      "order": "66/72 right, 0 wrong",
      "unknown": "0/288 right, 1 wrong",
-     "what_if": "47/48 right, 1 wrong"
+     "what_if": "45/48 right, 3 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.822,
-    "precision": 0.957,
-    "right": 1375,
-    "silent": 312,
-    "wrong": 62
+    "mean_over_situations": 0.821,
+    "precision": 0.958,
+    "right": 1378,
+    "silent": 310,
+    "wrong": 61
    }
   },
   "noise_0.2": {
@@ -657,26 +661,26 @@
     "name": "kind_ladder"
    },
    "fixed_order_no_learning": {
-    "accuracy": 0.736,
+    "accuracy": 0.716,
     "asked": 1749,
     "by_situation": {
-     "analogy": "132/144 right, 7 wrong",
+     "analogy": "106/144 right, 33 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "27/48 right, 0 wrong",
+     "cause": "27/48 right, 6 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "42/48 right, 0 wrong",
-     "generalize": "140/144 right, 4 wrong",
+     "generalize": "132/144 right, 12 wrong",
      "inherit": "759/864 right, 100 wrong",
      "order": "50/72 right, 0 wrong",
      "unknown": "0/288 right, 4 wrong",
      "what_if": "44/48 right, 4 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.782,
-    "precision": 0.915,
-    "right": 1287,
-    "silent": 343,
-    "wrong": 119
+    "mean_over_situations": 0.758,
+    "precision": 0.887,
+    "right": 1253,
+    "silent": 337,
+    "wrong": 159
    },
    "learned_table": {
     "analogy": [
@@ -701,12 +705,12 @@
     ],
     "cause": [
      [
-      "causal_model",
-      0.99
-     ],
-     [
       "rule_chaining",
       0.91
+     ],
+     [
+      "causal_model",
+      0.89
      ]
     ],
     "compare": [
@@ -763,12 +767,12 @@
     ],
     "what_if": [
      [
-      "causal_model",
-      0.99
-     ],
-     [
       "counterfactual",
       0.95
+     ],
+     [
+      "causal_model",
+      0.92
      ],
      [
       "evidence_weight",
@@ -795,9 +799,10 @@
      "what_if": "0/48 right, 3 wrong"
     },
     "causal_model": {
-     "cause": "27/48 right, 0 wrong",
-     "what_if": "21/48 right, 1 wrong"
+     "cause": "27/48 right, 6 wrong",
+     "what_if": "30/48 right, 4 wrong"
     },
+    "constraint_propagation": {},
     "counterfactual": {
      "what_if": "45/48 right, 3 wrong"
     },
@@ -822,6 +827,7 @@
      "inherit": "759/864 right, 90 wrong",
      "what_if": "0/48 right, 3 wrong"
     },
+    "material_ladder": {},
     "quality_spaces": {
      "compare": "41/41 right, 0 wrong"
     },
@@ -843,7 +849,7 @@
     "by_situation": {
      "analogy": "132/144 right, 7 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "27/48 right, 0 wrong",
+     "cause": "27/48 right, 6 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "42/48 right, 0 wrong",
      "generalize": "132/144 right, 12 wrong",
@@ -854,10 +860,10 @@
     },
     "cooperations": 213,
     "mean_over_situations": 0.846,
-    "precision": 0.92,
+    "precision": 0.916,
     "right": 1476,
-    "silent": 144,
-    "wrong": 129
+    "silent": 138,
+    "wrong": 135
    },
    "trained_first_answer": {
     "accuracy": 0.736,
@@ -865,21 +871,21 @@
     "by_situation": {
      "analogy": "132/144 right, 7 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "27/48 right, 0 wrong",
+     "cause": "27/48 right, 6 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "42/48 right, 0 wrong",
      "generalize": "140/144 right, 4 wrong",
      "inherit": "759/864 right, 100 wrong",
      "order": "50/72 right, 0 wrong",
      "unknown": "0/288 right, 4 wrong",
-     "what_if": "44/48 right, 4 wrong"
+     "what_if": "45/48 right, 3 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.782,
-    "precision": 0.915,
-    "right": 1287,
-    "silent": 343,
-    "wrong": 119
+    "mean_over_situations": 0.784,
+    "precision": 0.912,
+    "right": 1288,
+    "silent": 337,
+    "wrong": 124
    },
    "trained_first_answer_cooperating": {
     "accuracy": 0.848,
@@ -887,47 +893,47 @@
     "by_situation": {
      "analogy": "132/144 right, 7 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "27/48 right, 0 wrong",
+     "cause": "27/48 right, 6 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "42/48 right, 0 wrong",
      "generalize": "140/144 right, 4 wrong",
      "inherit": "759/864 right, 100 wrong",
      "order": "50/72 right, 0 wrong",
      "unknown": "196/288 right, 21 wrong",
-     "what_if": "44/48 right, 4 wrong"
+     "what_if": "45/48 right, 3 wrong"
     },
     "cooperations": 213,
-    "mean_over_situations": 0.85,
-    "precision": 0.916,
-    "right": 1483,
-    "silent": 130,
-    "wrong": 136
+    "mean_over_situations": 0.852,
+    "precision": 0.913,
+    "right": 1484,
+    "silent": 124,
+    "wrong": 141
    },
    "untrained_first_answer": {
-    "accuracy": 0.722,
+    "accuracy": 0.726,
     "asked": 1749,
     "by_situation": {
-     "analogy": "114/144 right, 25 wrong",
+     "analogy": "117/144 right, 22 wrong",
      "breaks": "52/52 right, 0 wrong",
-     "cause": "27/48 right, 0 wrong",
+     "cause": "27/48 right, 6 wrong",
      "compare": "41/41 right, 0 wrong",
      "deontic": "42/48 right, 0 wrong",
-     "generalize": "134/144 right, 10 wrong",
+     "generalize": "138/144 right, 6 wrong",
      "inherit": "759/864 right, 100 wrong",
      "order": "50/72 right, 0 wrong",
      "unknown": "0/288 right, 4 wrong",
      "what_if": "44/48 right, 4 wrong"
     },
     "cooperations": 0,
-    "mean_over_situations": 0.765,
-    "precision": 0.898,
-    "right": 1263,
-    "silent": 343,
-    "wrong": 143
+    "mean_over_situations": 0.77,
+    "precision": 0.899,
+    "right": 1270,
+    "silent": 337,
+    "wrong": 142
    }
   }
  },
- "seconds": 10.9,
+ "seconds": 13.9,
  "test_worlds": 8,
  "train_worlds": 8
 }

@@ -68,6 +68,13 @@ def m_evidence_weight(g: ConceptGraph, q: Question) -> Optional[Answer]:
                   "evidence_weight", (e.key,))
 
 
+def _leads_to(g: ConceptGraph, a: str, b: str) -> bool:
+    """Is b the same as a, a kind above a, or something a sets off?"""
+    if a == b or b in g.ascend(a):
+        return True
+    return any(c.edge.dst == b for c in g.intervene(a))
+
+
 def m_kind_ladder(g: ConceptGraph, q: Question) -> Optional[Answer]:
     deny = g.denied_by_kind(q.s, q.kind, q.o)
     if deny is not None:
@@ -75,7 +82,94 @@ def m_kind_ladder(g: ConceptGraph, q: Question) -> Optional[Answer]:
     for c in g.inherit(q.s, q.kind):
         if c.edge.dst == q.o:
             return _yes(c, "kind_ladder")
+    if q.kind == "breaks_under":
+        for c in g.inherit(q.s, q.kind) + [
+                _given(e) for e in g.edges(q.s, q.kind) if e.f >= 0.5]:
+            if _leads_to(g, q.o, c.edge.dst):
+                return Answer(True, c.strength * 0.95, "kind_ladder", c.support)
     return None
+
+
+def _given(e) -> Conclusion:
+    return Conclusion(e, "given", (e.key,), e.f, e.c)
+
+
+def quality(g: ConceptGraph, x: str, qual: str, _seen=None) -> Optional[Tuple[bool, float, str]]:
+    """Does x have this quality? Worked out by the first route that knows:
+    a definition on a dimension, x's own word, its material, its kinds, or a quality it
+    has that rules this one out. Returns (holds, strength, route) or None."""
+    seen = (_seen or set()) | {qual}
+    d = g.defined(x, qual)
+    if d is not None:
+        return d[0], 0.6 + min(0.35, d[1]), "definition"
+    own = g.edge(x, "has_property", qual)
+    if own is not None:
+        return own.f >= 0.5, expectation(max(own.f, 1 - own.f), own.c), "own"
+    for m in g.materials(x):
+        for node in [m] + g.ascend(m):
+            e = g.edge(node, "has_property", qual)
+            if e is not None:
+                return e.f >= 0.5, expectation(max(e.f, 1 - e.f), e.c) * 0.95, "material"
+    deny = g.denied_by_kind(x, "has_property", qual)
+    if deny is not None:
+        return False, expectation(1 - deny.f, deny.c), "kind"
+    for c in g.inherit(x, "has_property"):
+        if c.edge.dst == qual:
+            return True, c.strength, "kind"
+    for other in [e.dst for e in g.edges(qual, "contradicts")] + [
+            e.src for e in g.incoming(qual, "contradicts")]:
+        r = quality(g, x, other, seen) if other not in seen else None
+        if r and r[0]:
+            return False, r[1] * 0.9, "rules_out"
+    return None
+
+
+def m_material_ladder(g: ConceptGraph, q: Question) -> Optional[Answer]:
+    """What a thing is made of decides how it behaves (DOLCE's constitution)."""
+    if q.kind not in ("has_property", "breaks_under", "can_be"):
+        return None
+    for m in g.materials(q.s):
+        for node in [m] + g.ascend(m):
+            e = g.edge(node, q.kind, q.o)
+            if e is not None:
+                yes = e.f >= 0.5
+                return Answer(yes, expectation(max(e.f, 1 - e.f), e.c) * 0.95, "material_ladder",
+                              ((q.s, "made_of", m), e.key))
+            if q.kind == "breaks_under":
+                for e in g.edges(node, "breaks_under"):
+                    if e.f >= 0.5 and _leads_to(g, q.o, e.dst):
+                        return Answer(True, expectation(e.f, e.c) * 0.9, "material_ladder",
+                                      ((q.s, "made_of", m), e.key))
+    return None
+
+
+def m_constraint_propagation(g: ConceptGraph, q: Question) -> Optional[Answer]:
+    """Can x serve a purpose? The purpose's needs are constraints; one the thing cannot
+    meet rules it out (a paper umbrella cannot keep you dry: paper soaks up water)."""
+    if q.kind != "used_for":
+        return None
+    needs = []
+    for node in [q.o] + g.ascend(q.o):
+        for e in g.edges(node, "requires"):
+            if e.f >= 0.5 and e.dst not in [n for n, _ in needs]:
+                needs.append((e.dst, e))
+    if not needs:
+        return None
+    met, unknown = [], []
+    for need, e in needs:
+        r = quality(g, q.s, need)
+        if r is None:
+            unknown.append(need)
+            continue
+        holds, strength, route = r
+        if not holds:
+            return _no(min(0.95, strength * expectation(e.f, e.c) + 0.15), "constraint_propagation",
+                       ((q.o, "requires", need), (q.s, "lacks", need)))
+        met.append(need)
+    if unknown:
+        return None
+    return Answer(True, 0.6 + 0.1 * min(3, len(met)), "constraint_propagation",
+                  tuple((q.o, "requires", n) for n in met))
 
 
 def m_rule_chaining(g: ConceptGraph, q: Question) -> Optional[Answer]:
@@ -132,6 +226,11 @@ def m_counterfactual(g: ConceptGraph, q: Question) -> Optional[Answer]:
 
 
 def m_quality_spaces(g: ConceptGraph, q: Question) -> Optional[Answer]:
+    if q.kind == "has_property" and q.o in g.defs:
+        d = g.defined(q.s, q.o)
+        if d is None:
+            return None
+        return Answer(d[0], 0.6 + min(0.35, d[1]), "quality_spaces", ((q.s, "dim", q.o),))
     if q.kind != "more_than" or "dim" not in q.extra:
         return None
     a, b = g.dim(q.s, q.extra["dim"]), g.dim(q.o, q.extra["dim"])
@@ -227,6 +326,8 @@ def m_structure_mapping(g: ConceptGraph, q: Question) -> Optional[Answer]:
     only between things of the same sort. A link that depends on a quality dimension
     (breaking depends on resistance) carries only when the two are close on it.
     """
+    if g.denied_by_kind(q.s, q.kind, q.o) is not None:
+        return None          # a known exception is a difference an analogy must keep
     if q.kind in SURFACE_LINKS and q.kind not in RELATIONAL_LINKS:
         same_sort = [b for b in _bases(g, q) if g.concepts[b].sort == g.concepts[q.s].sort]
         if not same_sort:
@@ -269,6 +370,8 @@ METHODS: Dict[str, Method] = {
     "deontic_logic": m_deontic,
     "association_hops": m_association_hops,
     "structure_mapping": m_structure_mapping,
+    "material_ladder": m_material_ladder,
+    "constraint_propagation": m_constraint_propagation,
 }
 
 

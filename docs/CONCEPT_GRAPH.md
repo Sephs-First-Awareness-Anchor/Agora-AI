@@ -32,6 +32,12 @@ situation). Frozen in `docs/stage2_results.json` by `tools/run_stage2.py`.
   combine. The stage 3 map has to give several routes to the same answer for combining
   to earn its keep. This is the open question carried forward.
 
+**Re-run in stage 3** with the two methods the map needed (material ladder and
+constraint propagation, 16 in all): clean worlds unchanged at 8 wrong; 34 wrong at 10%
+hearsay; at 20%, 141 wrong first-answer and 135 combined. The frozen file holds the
+re-run. Stage 3's transient reasoning, with the shapes of past misses, brings the 20%
+case to 25 wrong (see `docs/TRANSIENT_REASONING.md`).
+
 These worlds are synthetic test benches made of invented words, not Agora's knowledge.
 They test the ways of moving, not what Agora knows. The real exam, glass and fragile
 agreements on the starting map, is stage 3.
