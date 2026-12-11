@@ -53,6 +53,7 @@ jobs:
               "tests.test_general_knowledge",
               "tests.test_conversation_flow",
               "tests.test_agora_mind",
+              "tests.test_agora_reasoning",
           )
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           with open("preapp-results.txt", "w", encoding="utf-8") as report:
