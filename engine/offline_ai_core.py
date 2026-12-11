@@ -506,6 +506,15 @@ class OfflineAI:
                          owner_name=getattr(self, "user_name", "") or "")
         self.mind.self_name = (getattr(self, "ai_name", "") or "").lower()
         self.response_composer.mind = self.mind
+        # The concept map and its reasoning (stages 1 to 4): talk about things is
+        # answered on the map, and what it learns is journaled in this companion's folder.
+        try:
+            from .agora_map_talk import MapTalk
+            self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"))
+            self.response_composer.map_talk = self.map_talk
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")
+            self.map_talk = None
         # Hearing beyond words: music, rhythm and other sounds of the room
         musical = "musician" in (self.specialization.primary.value,
                                  self.specialization.secondary.value)

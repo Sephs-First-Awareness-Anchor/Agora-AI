@@ -1,0 +1,124 @@
+"""Agora map talk: the concept map and its reasoning, in the app's conversation.
+
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+Stages 1 to 4 built the concept map, the reasoning methods, transient thought and
+language on the map (engine/agora_language.py). Until now they ran only in the tests.
+This is the bridge that puts them into the app: one MapTalk per companion, its map loaded
+once, and what Agora learns in talk (new words, what broke, which sentence shapes the
+owner uses) kept in a journal in the companion's own data folder, so it is still there
+after the app restarts.
+
+The map talks about things: what they are, what they are made of, what they can take and
+what they are good for. The rest of the app's talk (people, pets, plans, the day, what is
+seen and heard) stays with the mind hub (engine/agora_mind.py) for now. So MapTalk first
+decides whether a sentence is map talk, from what the map itself finds in it, before it
+hears the sentence: that keeps a sentence like "My dog Deeni loves the park" from being
+taken as a new word for a thing. Bringing the senses and the mind hub onto the map is the
+next stage (Sir, Dec 11).
+"""
+
+import logging
+import os
+import re
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+CONFUSED = re.compile(r"(what|huh|sorry|come again|what do you mean|i don't understand|"
+                      r"i do not understand|i don't follow)[?.!]*")
+DEFINING = re.compile(r"\b(is|are) (a|an|made)\b|\bmade (of|from)\b|\bcall (it|them)\b")
+FOLLOW_UP = re.compile(r"^(why|why not|how come|what if|and if)\b")
+RECENT = 3                                     # turns a map topic stays the topic
+
+
+class MapTalk:
+    def __init__(self, data_dir: str, applicator=None):
+        self.data_dir = data_dir
+        self._app = applicator
+        self.L = None
+        self.turn = 0
+        self.last_turn = -99                   # the last turn the map answered
+
+    # ------------------------------------------------------------------ setup
+    def _language(self):
+        """The map is loaded on the first turn of talk, not while the app starts."""
+        if self.L is None:
+            from engine.agora_language import Language
+            from engine.starting_map import load_map
+            app = self._app
+            if app is None:
+                from engine.map_exams import trained_applicator
+                app = trained_applicator()
+            os.makedirs(self.data_dir, exist_ok=True)
+            self.L = Language(load_map(), app, store=os.path.join(self.data_dir, "journal.json"))
+        return self.L
+
+    # ------------------------------------------------------------------ is it map talk
+    def wants(self, text: str) -> bool:
+        """Is this sentence about things the map can reason on? Read off the map: an
+        outcome (breaks, holds), a quality, a use or a material, about a thing; a word
+        being defined; or a follow-up to what the map just answered."""
+        low = (text or "").strip().lower().replace("-", " ")
+        if not low:
+            return False
+        L = self._language()
+        recent = self.turn - self.last_turn <= RECENT
+        if L.pending is not None:
+            return True                        # it asked what a word meant; this answers it
+        if recent and (CONFUSED.fullmatch(low) or FOLLOW_UP.match(low)):
+            return True
+        from engine.agora_language import HELD, QUESTION_OPENERS
+        from engine.convergence import is_under
+        g = L.g
+        found = L.conv.words(low)
+        senses = [c for _, ss in found for c in ss]
+        unknown = [w for w, ss in found if not ss]
+        toks = L._tokens(low)
+        asking = low.endswith("?") or (toks and toks[0] in QUESTION_OPENERS)
+
+        def thingish(c: str) -> bool:
+            return c != "referent" and g.concepts[c].sort in ("thing", "abstract") and not any(
+                is_under(g, c, r) for r in ("living_thing", "body_part", "quality_c",
+                                            "purpose", "material", "place"))
+        things = any(thingish(c) for c in senses)
+        it = recent and L.last_thing is not None and any(t in ("it", "they", "them") for t in toks)
+        about = things or it
+        breaking = any(is_under(g, c, "break_apart") or c in HELD for c in senses)
+        # what a thing is like: the map's physical properties, not 'good' or 'possible'
+        quality = any(g.home.get(c) == "Properties" for c in senses)
+        purpose = any(is_under(g, c, "purpose") for c in senses)
+        material = any(is_under(g, c, "material") for c in senses)
+        forceful = any(g.concepts[c].sort == "act" and g.dim(c, "force") is not None
+                       for c in senses)
+        if breaking and (about or unknown):
+            return True                        # would it break, it shattered, it held
+        if asking and (about or unknown) and (quality or purpose or material or "made" in toks):
+            return True                        # is it waterproof, could a pot hold water
+        if asking and about and forceful and unknown:
+            return True                        # would a pillow flonk if I dropped it
+        if not asking and DEFINING.search(low) and (material or things) and unknown:
+            return True                        # a blicket is a glass jug
+        return False
+
+    # ------------------------------------------------------------------ answering
+    def answer(self, text: str) -> Optional[str]:
+        """Agora's reply from the map, or None when the sentence is not map talk or the
+        map could make nothing of it (then the rest of the app answers)."""
+        self.turn += 1
+        try:
+            if not self.wants(text):
+                return None
+            reply, ms = self.L.respond(text)
+        except Exception as e:                 # the map must never stop the conversation
+            logger.error(f"[MAP TALK] {e}")
+            return None
+        m = ms[-1] if ms else None
+        if m is None or m.act == "unclear":
+            return None
+        if m.act == "gap" and not m.kind and not m.unknown:
+            return None                        # "I'm not sure what you mean": let others try
+        if m.act == "gap" and m.kind == "new_word":
+            return None                        # a name for something: the mind hub's job
+        self.last_turn = self.turn
+        return reply

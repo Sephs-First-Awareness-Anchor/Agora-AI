@@ -264,6 +264,11 @@ From probe 1:
 - **Shapes cover one kind of meaning so far.** Shapes are learned and used for
   break-or-hold talk, where the person says most. Quality, use and kind answers still come
   only from their base frames.
-- **Not yet in the app.** `Language` is not hooked into the app's conversation screen;
-  when it is, the journal file needs a home in the app's data folder.
+- **In the app, for talk about things only.** `engine/agora_map_talk.py` puts the map
+  into the app's conversation: a sentence about things (what they are made of, what they
+  can take, what they are good for, a new word for one) is answered by reasoning on the
+  map, and its journal lives in the companion's own data folder, so what it learns
+  survives a restart. Talk about people, pets, plans and the day stays with the older
+  mind hub until the senses and that hub move onto the map. The map file is now packed
+  into the app build (buildozer had left out .txt files).
 - **WordNet stays** as a lookup until the map's own lexicon covers more.

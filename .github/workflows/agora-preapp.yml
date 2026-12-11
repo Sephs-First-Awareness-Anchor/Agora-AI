@@ -58,6 +58,7 @@ jobs:
               "tests.test_agora_concepts",
               "tests.test_agora_map",
               "tests.test_agora_language",
+              "tests.test_map_in_app",
           )
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           with open("preapp-results.txt", "w", encoding="utf-8") as report:

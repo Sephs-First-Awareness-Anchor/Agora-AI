@@ -13,7 +13,7 @@ package.domain = com.agoraai
 source.dir = .
 
 # (list) Source files to include (let empty to include all the files)
-source.include_exts = py,png,jpg,kv,atlas,json,md
+source.include_exts = py,png,jpg,kv,atlas,json,md,txt
 
 # (list) List of inclusions using pattern matching
 source.include_patterns = app/**,engine/**,shared/**,platform/**
