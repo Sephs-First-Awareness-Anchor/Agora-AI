@@ -76,11 +76,11 @@ class Converger:
         return []
 
     def words(self, text: str) -> List[Tuple[str, List[str]]]:
-        """Longest phrases first (up to three words), then single words."""
+        """Longest phrases first (up to four words), then single words."""
         toks = _TOKEN.findall(text.lower())
         out, i = [], 0
         while i < len(toks):
-            for n in (3, 2, 1):
+            for n in (4, 3, 2, 1):
                 phrase = " ".join(toks[i:i + n])
                 if n > 1 and phrase not in self.g.lexicon:
                     continue
@@ -100,7 +100,9 @@ class Converger:
         fixed = []
         for i, (w, senses) in enumerate(found):
             prev = found[i - 1][0] if i else ""
-            if prev in DETERMINERS and len(senses) > 1:
+            nxt = found[i + 1][1] if i + 1 < len(found) else []
+            modifies = any(is_under(g, s, "artifact") for s in nxt)   # 'a glass helmet'
+            if prev in DETERMINERS and len(senses) > 1 and not modifies:
                 things = [s for s in senses if not (is_under(g, s, "material") or is_under(g, s, "food"))]
                 if things:
                     senses = things

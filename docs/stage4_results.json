@@ -1,0 +1,428 @@
+{
+ "first_runs": {
+  "template_exam_seed_1": {
+   "turns": 211,
+   "understood": 208,
+   "right": 202,
+   "reasons": 272,
+   "grounded": 272,
+   "own_words": 192
+  },
+  "off_template_probe_1": {
+   "turns": 20,
+   "understood": 11,
+   "right": 11
+  },
+  "off_template_probe_2": {
+   "turns": 15,
+   "understood": 4,
+   "right": 2
+  }
+ },
+ "template_exam": {
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "total": {
+   "turns": 1045,
+   "understood": 1045,
+   "right": 1045,
+   "silent": 0,
+   "reasons": 1408,
+   "grounded": 1408,
+   "own_words": 1045
+  },
+  "by_seed": [
+   {
+    "turns": 211,
+    "understood": 211,
+    "right": 211,
+    "silent": 0,
+    "reasons": 285,
+    "grounded": 285,
+    "own_words": 211
+   },
+   {
+    "turns": 209,
+    "understood": 209,
+    "right": 209,
+    "silent": 0,
+    "reasons": 279,
+    "grounded": 279,
+    "own_words": 209
+   },
+   {
+    "turns": 209,
+    "understood": 209,
+    "right": 209,
+    "silent": 0,
+    "reasons": 282,
+    "grounded": 282,
+    "own_words": 209
+   },
+   {
+    "turns": 208,
+    "understood": 208,
+    "right": 208,
+    "silent": 0,
+    "reasons": 273,
+    "grounded": 273,
+    "own_words": 208
+   },
+   {
+    "turns": 208,
+    "understood": 208,
+    "right": 208,
+    "silent": 0,
+    "reasons": 289,
+    "grounded": 289,
+    "own_words": 208
+   }
+  ],
+  "by_kind_seed_1": {
+   "told": {
+    "turns": 115,
+    "understood": 115,
+    "right": 115,
+    "silent": 0,
+    "reasons": 187,
+    "grounded": 187,
+    "own_words": 115
+   },
+   "lived": {
+    "turns": 36,
+    "understood": 36,
+    "right": 36,
+    "silent": 0,
+    "reasons": 42,
+    "grounded": 42,
+    "own_words": 36
+   },
+   "asked back": {
+    "turns": 40,
+    "understood": 40,
+    "right": 40,
+    "silent": 0,
+    "reasons": 46,
+    "grounded": 46,
+    "own_words": 40
+   },
+   "abstract": {
+    "turns": 20,
+    "understood": 20,
+    "right": 20,
+    "silent": 0,
+    "reasons": 10,
+    "grounded": 10,
+    "own_words": 20
+   }
+  },
+  "sample_seed_1": [
+   {
+    "said": "A pelet is a kind of boot made of stone.",
+    "reply": "Got it: a pelet is a stone boot."
+   },
+   {
+    "said": "Would it shatter if I dropped it?",
+    "reply": "No, a pelet wouldn't shatter if you dropped it, because it is made of stone, stone is sturdy and a drop is not enough to break it."
+   },
+   {
+    "said": "Is it fragile?",
+    "reply": "No, a pelet is not fragile, because it is made of stone and stone is not fragile."
+   },
+   {
+    "said": "What is it made of?",
+    "reply": "A pelet is made of stone."
+   },
+   {
+    "said": "Could I walk in a pelet?",
+    "reply": "No, a pelet is no good for walking in, because walking in needs something flexible, it is made of stone and stone is not flexible."
+   },
+   {
+    "said": "What is a pelet?",
+    "reply": "A pelet is a kind of boot."
+   },
+   {
+    "said": "A fidizo is a kind of cup made of steel.",
+    "reply": "Got it: a fidizo is a steel cup."
+   },
+   {
+    "said": "If I drop my fidizo, will it break?",
+    "reply": "No, a fidizo wouldn't break if you dropped it, because it is made of steel, steel is sturdy and a drop is not enough to break it."
+   },
+   {
+    "said": "Is it transparent?",
+    "reply": "No, a fidizo is not transparent, because it is made of steel."
+   },
+   {
+    "said": "What is a fidizo made of?",
+    "reply": "A fidizo is made of steel."
+   },
+   {
+    "said": "Could a fidizo hold water?",
+    "reply": "Yes, a fidizo is good for holding water."
+   },
+   {
+    "said": "What is a fidizo?",
+    "reply": "A fidizo is a kind of cup."
+   },
+   {
+    "said": "A zumubix is a rubber umbrella.",
+    "reply": "Got it: a zumubix is a rubber umbrella."
+   },
+   {
+    "said": "Could the zumubix crack if I dropped it?",
+    "reply": "No, a zumubix wouldn't crack if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it."
+   }
+  ]
+ },
+ "off_template_probe_1": {
+  "turns": 20,
+  "understood": 18,
+  "right": 18,
+  "misses": [
+   {
+    "said": "Should I worry if the cat knocks it over?",
+    "reply": "That's a close call. Porcelain might or might not break under a bump."
+   },
+   {
+    "said": "Do you think a morrow could survive a betrayal?",
+    "reply": "I don't know the word survive yet. What does survive mean?"
+   }
+  ],
+  "rows": [
+   {
+    "said": "My aunt gave me a bonnick. It's a porcelain vase.",
+    "reply": "A bonnick? What is a bonnick? Got it: a bonnick is a porcelain vase.",
+    "right": true
+   },
+   {
+    "said": "Should I worry if the cat knocks it over?",
+    "reply": "That's a close call. Porcelain might or might not break under a bump.",
+    "right": false
+   },
+   {
+    "said": "Is it see-through?",
+    "reply": "No, a bonnick is not transparent, because it is made of porcelain.",
+    "right": true
+   },
+   {
+    "said": "What's it made from?",
+    "reply": "A bonnick is made of porcelain.",
+    "right": true
+   },
+   {
+    "said": "Tarvels are boots made of leather.",
+    "reply": "Got it: a tarvel is a leather boot.",
+    "right": true
+   },
+   {
+    "said": "Are tarvels bendy?",
+    "reply": "Yes, a tarvel is flexible, because it is made of leather and leather is flexible.",
+    "right": true
+   },
+   {
+    "said": "Will a tarvel smash if it falls on the floor?",
+    "reply": "No, a tarvel wouldn't smash if you dropped it, because it is made of leather, leather is sturdy and a drop is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Can I wear a tarvel on my feet?",
+    "reply": "Yes, a tarvel is good for walking in, because walking in needs something flexible, it is made of leather and leather is flexible.",
+    "right": true
+   },
+   {
+    "said": "I knocked my glimmet off the table and it broke into pieces.",
+    "reply": "Oh no. So the glimmet breaks under a bump. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "So is a glimmet delicate?",
+    "reply": "Yes, a glimmet is fragile, because it broke under a bump.",
+    "right": true
+   },
+   {
+    "said": "What if I gave it a light tap?",
+    "reply": "No, a glimmet might not break under a light tap, because it broke under a bump and a light tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "A wendle is a cup but it's made of steel.",
+    "reply": "Got it: a wendle is a steel cup.",
+    "right": true
+   },
+   {
+    "said": "If my toddler throws the wendle, will it break?",
+    "reply": "No, a wendle wouldn't break if you threw it, because it is made of steel, steel is sturdy and a throw is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Can it hold a drink?",
+    "reply": "Yes, a wendle is good for holding water.",
+    "right": true
+   },
+   {
+    "said": "Is a wendle strong?",
+    "reply": "Yes, a wendle is sturdy, because it is made of steel and steel is sturdy.",
+    "right": true
+   },
+   {
+    "said": "Our pact with the neighbours is a sort of agreement. Let's call it a morrow.",
+    "reply": "Got it: I'll call it a morrow.",
+    "right": true
+   },
+   {
+    "said": "Do you think a morrow could survive a betrayal?",
+    "reply": "I don't know the word survive yet. What does survive mean?",
+    "right": false
+   },
+   {
+    "said": "A plisk is a paper umbrella.",
+    "reply": "Got it: a plisk is a paper umbrella.",
+    "right": true
+   },
+   {
+    "said": "Would I stay dry under a plisk in the rain?",
+    "reply": "No, a plisk is no good for keeping dry, because keeping dry needs something waterproof, it is made of paper and paper is not waterproof.",
+    "right": true
+   },
+   {
+    "said": "Why not?",
+    "reply": "Because keeping dry needs something waterproof, it is made of paper and paper is not waterproof.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_2": {
+  "turns": 15,
+  "understood": 11,
+  "right": 11,
+  "misses": [
+   {
+    "said": "Could it carry water?",
+    "reply": "I'm not sure what you mean. Can you tell me more?"
+   },
+   {
+    "said": "And if it fell off a shelf?",
+    "reply": "I'm not sure what you mean. Can you tell me more?"
+   },
+   {
+    "said": "Would a ferrin keep my head safe?",
+    "reply": "I'm not sure what you mean. Can you tell me more?"
+   },
+   {
+    "said": "Can light pass through a drannet?",
+    "reply": "I don't know the word pass yet. What does pass mean?"
+   }
+  ],
+  "rows": [
+   {
+    "said": "My grandad left me a stoppel. It is a little jug made of clay.",
+    "reply": "A stoppel? What is a stoppel? Got it: a stoppel is a clay jug.",
+    "right": true
+   },
+   {
+    "said": "If I bump it on the sink will it crack?",
+    "reply": "No, a stoppel might not crack if you bumped it, because a bump is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Could it carry water?",
+    "reply": "I'm not sure what you mean. Can you tell me more?",
+    "right": false
+   },
+   {
+    "said": "And if it fell off a shelf?",
+    "reply": "I'm not sure what you mean. Can you tell me more?",
+    "right": false
+   },
+   {
+    "said": "A ferrin is a hat made of steel.",
+    "reply": "Got it: a ferrin is a steel hat.",
+    "right": true
+   },
+   {
+    "said": "Would a ferrin keep my head safe?",
+    "reply": "I'm not sure what you mean. Can you tell me more?",
+    "right": false
+   },
+   {
+    "said": "Is it bendy?",
+    "reply": "No, a ferrin is probably not flexible, because it is made of steel.",
+    "right": true
+   },
+   {
+    "said": "What is a ferrin?",
+    "reply": "A ferrin is a kind of hat.",
+    "right": true
+   },
+   {
+    "said": "Yesterday I dropped my quell and nothing happened to it.",
+    "reply": "Good. So the quell can take being dropped. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Is a quell sturdy?",
+    "reply": "Yes, a quell is sturdy, because it held when you dropped it.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I tapped it?",
+    "reply": "No, a quell wouldn't break if you tapped it, because it held when you dropped it and a tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "A drannet is a crystal bowl.",
+    "reply": "Got it: a drannet is a crystal bowl.",
+    "right": true
+   },
+   {
+    "said": "Can light pass through a drannet?",
+    "reply": "I don't know the word pass yet. What does pass mean?",
+    "right": false
+   },
+   {
+    "said": "Is it tough?",
+    "reply": "No, a drannet is not sturdy, because it is made of crystal and crystal is not sturdy.",
+    "right": true
+   },
+   {
+    "said": "How come?",
+    "reply": "Because it is made of crystal and crystal is not sturdy.",
+    "right": true
+   }
+  ]
+ },
+ "word_coverage": {
+  "map_words": 1845,
+  "top_500": {
+   "content_words": 464,
+   "map_knows": 256,
+   "share": 0.552
+  },
+  "top_1000": {
+   "content_words": 954,
+   "map_knows": 405,
+   "share": 0.425
+  },
+  "top_2000": {
+   "content_words": 1942,
+   "map_knows": 623,
+   "share": 0.321
+  },
+  "top_4000": {
+   "content_words": 3928,
+   "map_knows": 862,
+   "share": 0.219
+  },
+  "top_8000": {
+   "content_words": 7917,
+   "map_knows": 1121,
+   "share": 0.142
+  }
+ }
+}

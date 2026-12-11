@@ -1,0 +1,347 @@
+"""Stage 4 conversation exam: words Agora has never met, taught and used in talk.
+
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+Every conversation uses made-up words, freshly coined for each run, so nothing can be
+remembered from before: the word has to be placed on the map from how it is used, then
+reasoned about. Each conversation is one of four kinds:
+
+  told         "A blicket is a glass cup." then questions about it: would it break if
+               dropped, is it waterproof, what is it made of, could it hold water. Later
+               questions say "it" and Agora has to know what "it" is.
+  lived        "I dropped my zorp and it shattered." Nothing else is said about it: is it
+               fragile, would a tap break it, would a hit?
+  asked back   "Is a florp waterproof?" before the word is taught: Agora should say it
+               doesn't know the word and ask. Then it is taught, and asked again.
+  abstract     "A zubb is a kind of agreement." Could it fall apart after a betrayal?
+
+The expected answers were written by us from common sense, before the first run, and
+kept apart from the map (the tables below are not read by Agora). Each turn is scored on
+four things: did Agora understand what was asked (the right thing, question and word),
+was the answer right, was every content word of its reply one of its own (the map's
+words or words it learned in the talk), and was every reason it gave a fact on its map.
+"""
+from __future__ import annotations
+
+import copy
+import random
+from typing import Dict, List, Optional, Tuple
+
+from engine.agora_language import Language
+from engine.concept_methods import Applicator
+from engine.map_exams import exam_c, trained_applicator
+from engine.starting_map import load_map
+
+# ---------------------------------------------------------------- what we expect (ours)
+DROP_BREAKS = {"glass": True, "porcelain": True, "crystal": True, "ceramic": True,
+               "steel": False, "iron": False, "wood": False, "rubber": False,
+               "leather": False, "stone": False, "plastic": False}
+QUALITY = {
+    "fragile": {"glass": True, "porcelain": True, "crystal": True, "ceramic": True,
+                "steel": False, "iron": False, "wood": False, "rubber": False, "stone": False,
+                "leather": False},
+    "waterproof": {"glass": True, "porcelain": True, "steel": True, "rubber": True,
+                   "plastic": True, "paper": False, "cloth": False},
+    "transparent": {"glass": True, "crystal": True, "steel": False, "wood": False,
+                    "porcelain": False, "paper": False, "stone": False, "iron": False},
+    "hard": {"glass": True, "steel": True, "stone": True, "wood": True, "iron": True,
+             "rubber": False, "paper": False, "cloth": False, "leather": False},
+    "flexible": {"rubber": True, "paper": True, "leather": True, "cloth": True,
+                 "glass": False, "steel": False, "stone": False, "porcelain": False},
+}
+# kind -> (what it is for, as asked, the purpose concept, material -> can it?)
+USES = {
+    "cup": ("Could a {w} hold water?", "hold_liquid",
+            {"glass": True, "porcelain": True, "steel": True, "plastic": True, "cloth": False}),
+    "bottle": ("Could a {w} hold a drink?", "hold_liquid",
+               {"glass": True, "plastic": True, "steel": True, "cloth": False, "paper": False}),
+    "umbrella": ("Would a {w} keep me dry?", "keep_dry",
+                 {"plastic": True, "rubber": True, "paper": False, "oilcloth": True}),
+    "coat": ("Would a {w} keep the rain off?", "keep_dry",
+             {"rubber": True, "plastic": True, "paper": False, "oilcloth": True}),
+    "chair": ("Can I sit on a {w}?", "sit_on",
+              {"wood": True, "steel": True, "stone": True, "paper": False, "cloth": False}),
+    "helmet": ("Would a {w} protect my head?", "protect_head",
+               {"steel": True, "plastic": True, "iron": True, "paper": False, "cloth": False,
+                "glass": False}),
+    "boot": ("Could I walk in a {w}?", "walk_in",
+             {"leather": True, "rubber": True, "cloth": True, "stone": False, "glass": False,
+              "steel": False}),
+    "window": ("Can you see through a {w}?", "see_through",
+               {"glass": True, "crystal": True, "wood": False, "steel": False, "stone": False,
+                "paper": False}),
+}
+ABSTRACT = [("agreement", "Could a {w} fall apart after a betrayal?", "betrayal", True),
+            ("truce", "Could a {w} collapse after a provocation?", "provocation", True),
+            ("friendship", "Would a {w} break after a slight?", "slight", False),
+            ("agreement", "Would a {w} break after a slight?", "slight", False)]
+LIVED = [("shattered", True), ("broke", True), ("cracked", True),
+         ("was fine", False), ("didn't break", False)]
+
+DEFINE = ["A {w} is a {m} {k}.", "A {w} is a kind of {k} made of {m}.",
+          "A {w} is a {k}. It is made of {m}."]
+ASK_DROP = ["Would a {w} break if I dropped it?", "If I drop my {w}, will it break?",
+            "Would it shatter if I dropped it?", "Could the {w} crack if I dropped it?"]
+ASK_QUALITY = ["Is a {w} {q}?", "Is it {q}?", "Would you say a {w} is {q}?"]
+ASK_MATERIAL = ["What is it made of?", "What is a {w} made of?"]
+ASK_KIND = ["What is a {w}?"]
+
+_ON = "bdfgklmnprstvz"
+_V = "aeiou"
+
+
+def nonce(rng: random.Random, taken: set) -> str:
+    """A made-up word no map holds: consonant-vowel-consonant twice, or once plus a tail."""
+    while True:
+        w = (rng.choice(_ON) + rng.choice(_V) + rng.choice(_ON) + rng.choice(_V)
+             + rng.choice("bdgklmnprstz") + rng.choice(["", "", "et", "ix", "o"]))
+        if w not in taken:
+            taken.add(w)
+            return w
+
+
+Turn = Tuple[str, Dict[str, object]]      # what is said, what a right answer is
+
+
+def conversations(seed: int = 1, per_kind: int = 10) -> List[Tuple[str, List[Turn]]]:
+    rng = random.Random(seed)
+    taken: set = set()
+    talks: List[Tuple[str, List[Turn]]] = []
+    told_pairs = [(k, m) for k, (_, _, ok) in USES.items() for m in ok]
+    rng.shuffle(told_pairs)
+    for k, m in told_pairs[:per_kind * 2]:
+        w = nonce(rng, taken)
+        turns: List[Turn] = [(rng.choice(DEFINE).format(w=w, m=m, k=k),
+                              {"act": "tell", "thing": w})]
+        if m in DROP_BREAKS:
+            turns.append((rng.choice(ASK_DROP).format(w=w),
+                          {"kind": "breaks", "thing": w, "other": "drop", "yes": DROP_BREAKS[m]}))
+        quals = [q for q, t in QUALITY.items() if m in t]
+        if quals:
+            q = rng.choice(quals)
+            turns.append((rng.choice(ASK_QUALITY).format(w=w, q=q),
+                          {"kind": "quality", "thing": w, "other": q, "yes": QUALITY[q][m]}))
+        turns.append((rng.choice(ASK_MATERIAL).format(w=w),
+                      {"kind": "material", "thing": w, "other": m, "yes": True}))
+        ask, purpose, ok = USES[k]
+        turns.append((ask.format(w=w), {"kind": "function", "thing": w, "other": purpose,
+                                        "yes": ok[m]}))
+        turns.append((ASK_KIND[0].format(w=w), {"kind": "kind_of", "thing": w, "other": k,
+                                                "yes": True}))
+        talks.append(("told", turns))
+    for i in range(per_kind):
+        w = nonce(rng, taken)
+        said, broke = LIVED[i % len(LIVED)]
+        verb = rng.choice(["dropped", "dropped"])
+        turns = [(f"Yesterday I {verb} my {w} and it {said}.", {"act": "report", "thing": w}),
+                 (f"Is a {w} fragile?", {"kind": "quality", "thing": w, "other": "fragile",
+                                         "yes": broke}),
+                 ("Would it break if I tapped it?", {"kind": "breaks", "thing": w,
+                                                     "other": "tap", "yes": False})]
+        if broke:
+            turns.append(("Would it break if I hit it with a hammer?",
+                          {"kind": "breaks", "thing": w, "other": "hit", "yes": True}))
+        talks.append(("lived", turns))
+    for i in range(per_kind):
+        w = nonce(rng, taken)
+        k, (ask, purpose, ok) = rng.choice(sorted(USES.items()))
+        m = rng.choice(sorted(ok))
+        quals = [q for q, t in QUALITY.items() if m in t] or ["fragile"]
+        q = rng.choice(quals)
+        expected_q = QUALITY.get(q, {}).get(m)
+        turns = [(f"Is a {w} {q}?", {"act": "gap", "unknown": w}),
+                 (f"A {w} is a {m} {k}.", {"act": "tell", "thing": w})]
+        if expected_q is not None:
+            turns.append((f"Is it {q}?", {"kind": "quality", "thing": w, "other": q,
+                                          "yes": expected_q}))
+        turns.append((ask.format(w=w), {"kind": "function", "thing": w, "other": purpose,
+                                        "yes": ok[m]}))
+        talks.append(("asked back", turns))
+    for i in range(per_kind):
+        w = nonce(rng, taken)
+        k, ask, act, yes = ABSTRACT[i % len(ABSTRACT)]
+        turns = [(f"A {w} is a kind of {k}.", {"act": "tell", "thing": w}),
+                 (ask.format(w=w), {"kind": "breaks", "thing": w, "other": act, "yes": yes})]
+        talks.append(("abstract", turns))
+    return talks
+
+
+def _score_turn(L: Language, reply: str, ms, want: Dict[str, object], heard: str = "") -> Dict[str, object]:
+    m = ms[-1]
+    said = str(want.get("thing", ""))
+    thing = L.coined.get(said, L.coined.get(said.rstrip("s")))
+    row = {"reply": reply}
+    if "act" in want:
+        understood = m.act == want["act"] and (want["act"] == "gap" or m.thing == thing)
+        row.update(understood=understood, right=understood)
+    else:
+        other = want["other"]
+        other_ok = m.other == other or m.other == L.coined.get(str(other)) or (m.other is not None and other in L.g.ascend(m.other)) \
+            or (want["kind"] == "quality" and m.other in L.g.lexicon.get(other, []))
+        understood = m.act in ("ask", "gap") and m.kind == want["kind"] and m.thing == thing \
+            and other_ok
+        row["understood"] = understood
+        if want["kind"] == "material":
+            row["right"] = understood and m.other == other
+        else:
+            row["right"] = understood and m.act == "ask" and m.yes == want["yes"]
+        row["silent"] = m.act == "gap"
+        got, of = L.grounded(m)
+        row["reasons"], row["grounded"] = of, got
+    total, outside = L.own_words(reply, heard)
+    row["outside_words"] = outside
+    return row
+
+
+def run_exam(app: Applicator, seed: int = 1, per_kind: int = 10) -> Dict[str, object]:
+    by_kind: Dict[str, Dict[str, int]] = {}
+    rows = []
+    for kind, turns in conversations(seed, per_kind):
+        L = Language(load_map(), copy.deepcopy(app))       # a fresh Agora for each talk
+        for text, want in turns:
+            reply, ms = L.respond(text)
+            r = _score_turn(L, reply, ms, want, text)
+            r.update(kind=kind, said=text)
+            rows.append(r)
+            t = by_kind.setdefault(kind, {"turns": 0, "understood": 0, "right": 0, "silent": 0,
+                                          "reasons": 0, "grounded": 0, "own_words": 0})
+            t["turns"] += 1
+            t["understood"] += bool(r["understood"])
+            t["right"] += bool(r["right"])
+            t["silent"] += bool(r.get("silent"))
+            t["reasons"] += r.get("reasons", 0)
+            t["grounded"] += r.get("grounded", 0)
+            t["own_words"] += not r["outside_words"]
+    total = {k: sum(v[k] for v in by_kind.values()) for k in
+             ("turns", "understood", "right", "silent", "reasons", "grounded", "own_words")}
+    return {"seed": seed, "by_kind": by_kind, "total": total,
+            "misses": [r for r in rows if not r["right"]], "sample": rows[:14]}
+
+
+def taught_applicator() -> Applicator:
+    """The applicator as stage 3 left it: trained on the stage 2 worlds and told half of
+    the stage 3 combination answers. The exam's own items are new words and new pairs."""
+    app = trained_applicator()
+    c = exam_c(app)
+    taught = copy.deepcopy(app)
+    from engine.map_exams import exam_world, learn_on
+    g, _, groups = exam_world()
+    qs = groups["C_combinations"]
+    yes = [q for q in qs if q.answer]
+    no = [q for q in qs if not q.answer]
+    learn_on(taught, g, yes[0::2] + no[0::2])
+    del c
+    return taught
+
+
+def stage4_exam(seeds=(1, 2, 3)) -> Dict[str, object]:
+    app = taught_applicator()
+    runs = [run_exam(app, s) for s in seeds]
+    total = {k: sum(r["total"][k] for r in runs) for k in runs[0]["total"]}
+    return {"runs": runs, "total": total}
+
+
+# ---------------------------------------------------------------- off the templates
+# Written after the templates above were working, without running them first, to see
+# how far the reader carries to phrasings it was not built around. Scored the same way.
+OFF_TEMPLATE: List[Tuple[str, List[Turn]]] = [
+    ("off template", [
+        ("My aunt gave me a bonnick. It's a porcelain vase.", {"act": "tell", "thing": "bonnick"}),
+        ("Should I worry if the cat knocks it over?", {"kind": "breaks", "thing": "bonnick",
+                                                       "other": "drop", "yes": True}),
+        ("Is it see-through?", {"kind": "quality", "thing": "bonnick", "other": "transparent",
+                                "yes": False}),
+        ("What's it made from?", {"kind": "material", "thing": "bonnick", "other": "porcelain",
+                                  "yes": True}),
+    ]),
+    ("off template", [
+        ("Tarvels are boots made of leather.", {"act": "tell", "thing": "tarvel"}),
+        ("Are tarvels bendy?", {"kind": "quality", "thing": "tarvel", "other": "flexible",
+                                "yes": True}),
+        ("Will a tarvel smash if it falls on the floor?", {"kind": "breaks", "thing": "tarvel",
+                                                          "other": "drop", "yes": False}),
+        ("Can I wear a tarvel on my feet?", {"kind": "function", "thing": "tarvel",
+                                            "other": "walk_in", "yes": True}),
+    ]),
+    ("off template", [
+        ("I knocked my glimmet off the table and it broke into pieces.",
+         {"act": "report", "thing": "glimmet"}),
+        ("So is a glimmet delicate?", {"kind": "quality", "thing": "glimmet", "other": "fragile",
+                                       "yes": True}),
+        ("What if I gave it a light tap?", {"kind": "breaks", "thing": "glimmet", "other": "tap",
+                                            "yes": False}),
+    ]),
+    ("off template", [
+        ("A wendle is a cup but it's made of steel.", {"act": "tell", "thing": "wendle"}),
+        ("If my toddler throws the wendle, will it break?",
+         {"kind": "breaks", "thing": "wendle", "other": "throw", "yes": False}),
+        ("Can it hold a drink?", {"kind": "function", "thing": "wendle", "other": "hold_liquid",
+                                  "yes": True}),
+        ("Is a wendle strong?", {"kind": "quality", "thing": "wendle", "other": "sturdy",
+                                 "yes": True}),
+    ]),
+    ("off template", [
+        ("Our pact with the neighbours is a sort of agreement. Let's call it a morrow.",
+         {"act": "tell", "thing": "morrow"}),
+        ("Do you think a morrow could survive a betrayal?",
+         {"kind": "breaks", "thing": "morrow", "other": "betrayal", "yes": True}),
+    ]),
+    ("off template", [
+        ("A plisk is a paper umbrella.", {"act": "tell", "thing": "plisk"}),
+        ("Would I stay dry under a plisk in the rain?", {"kind": "function", "thing": "plisk",
+                                                         "other": "keep_dry", "yes": False}),
+        ("Why not?", {"kind": "function", "thing": "plisk", "other": "keep_dry", "yes": False}),
+    ]),
+]
+
+
+# Written after the first probe's fixes, and run once as written, so its first score is a
+# fair look at phrasings neither the templates nor the first probe touched.
+OFF_TEMPLATE_2: List[Tuple[str, List[Turn]]] = [
+    ("second probe", [
+        ("My grandad left me a stoppel. It is a little jug made of clay.",
+         {"act": "tell", "thing": "stoppel"}),
+        ("If I bump it on the sink will it crack?", {"kind": "breaks", "thing": "stoppel",
+                                                     "other": "bump", "yes": False}),
+        ("Could it carry water?", {"kind": "function", "thing": "stoppel", "other": "hold_liquid",
+                                   "yes": True}),
+        ("And if it fell off a shelf?", {"kind": "breaks", "thing": "stoppel", "other": "drop",
+                                         "yes": True}),
+    ]),
+    ("second probe", [
+        ("A ferrin is a hat made of steel.", {"act": "tell", "thing": "ferrin"}),
+        ("Would a ferrin keep my head safe?", {"kind": "function", "thing": "ferrin",
+                                               "other": "protect_head", "yes": True}),
+        ("Is it bendy?", {"kind": "quality", "thing": "ferrin", "other": "flexible", "yes": False}),
+        ("What is a ferrin?", {"kind": "kind_of", "thing": "ferrin", "other": "hat", "yes": True}),
+    ]),
+    ("second probe", [
+        ("Yesterday I dropped my quell and nothing happened to it.",
+         {"act": "report", "thing": "quell"}),
+        ("Is a quell sturdy?", {"kind": "quality", "thing": "quell", "other": "sturdy", "yes": True}),
+        ("Would it break if I tapped it?", {"kind": "breaks", "thing": "quell", "other": "tap",
+                                           "yes": False}),
+    ]),
+    ("second probe", [
+        ("A drannet is a crystal bowl.", {"act": "tell", "thing": "drannet"}),
+        ("Can light pass through a drannet?", {"kind": "quality", "thing": "drannet",
+                                               "other": "transparent", "yes": True}),
+        ("Is it tough?", {"kind": "quality", "thing": "drannet", "other": "sturdy", "yes": False}),
+        ("How come?", {"kind": "quality", "thing": "drannet", "other": "sturdy", "yes": False}),
+    ]),
+]
+
+
+def off_template_exam(app: Applicator, talks=None) -> Dict[str, object]:
+    rows = []
+    for kind, turns in (talks if talks is not None else OFF_TEMPLATE):
+        L = Language(load_map(), copy.deepcopy(app))
+        for text, want in turns:
+            reply, ms = L.respond(text)
+            if want.get("kind") and ms and ms[-1].kind == "why":
+                ms[-1].kind = want["kind"]          # 'why not?' answers the last question
+            r = _score_turn(L, reply, ms, want, text)
+            r.update(kind=kind, said=text)
+            rows.append(r)
+    return {"turns": len(rows), "understood": sum(bool(r["understood"]) for r in rows),
+            "right": sum(bool(r["right"]) for r in rows), "rows": rows}

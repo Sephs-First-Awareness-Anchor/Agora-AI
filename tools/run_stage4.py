@@ -1,0 +1,67 @@
+"""Run stage 4: language without a language model.
+
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+Writes docs/stage4_results.json. The first-run numbers of each exam are recorded here by
+hand, from the day each exam was first run, because a re-run after fixes can no longer
+show them. Everything else is measured fresh each time this runs.
+"""
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, off_template_exam,  # noqa: E402
+                                  stage4_exam, taught_applicator)
+from engine.map_exams import word_coverage  # noqa: E402
+
+OUT = ROOT / "docs" / "stage4_results.json"
+
+# Recorded on Dec 11, 2026, the first time each exam ran, before any fix it led to.
+FIRST_RUNS = {
+    "template_exam_seed_1": {"turns": 211, "understood": 208, "right": 202,
+                             "reasons": 272, "grounded": 272, "own_words": 192},
+    "off_template_probe_1": {"turns": 20, "understood": 11, "right": 11},
+    "off_template_probe_2": {"turns": 15, "understood": 4, "right": 2},
+}
+
+
+def _brief(r):
+    return {"turns": r["turns"], "understood": r["understood"], "right": r["right"],
+            "misses": [{"said": x["said"], "reply": x["reply"]} for x in r["rows"] if not x["right"]],
+            "rows": [{"said": x["said"], "reply": x["reply"], "right": bool(x["right"])}
+                     for x in r["rows"]]}
+
+
+def main():
+    t = time.time()
+    seeds = (1, 2, 3, 4, 5)
+    ex = stage4_exam(seeds)
+    p1 = off_template_exam(taught_applicator(), OFF_TEMPLATE)
+    p2 = off_template_exam(taught_applicator(), OFF_TEMPLATE_2)
+    res = {
+        "first_runs": FIRST_RUNS,
+        "template_exam": {"seeds": list(seeds), "total": ex["total"],
+                          "by_seed": [r["total"] for r in ex["runs"]],
+                          "by_kind_seed_1": ex["runs"][0]["by_kind"],
+                          "sample_seed_1": [{"said": x["said"], "reply": x["reply"]}
+                                            for x in ex["runs"][0]["sample"]]},
+        "off_template_probe_1": _brief(p1),
+        "off_template_probe_2": _brief(p2),
+        "word_coverage": word_coverage(),
+    }
+    OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
+    tot = ex["total"]
+    print(f"template exam, seeds {seeds}: right {tot['right']}/{tot['turns']}, silent "
+          f"{tot['silent']}, reasons grounded {tot['grounded']}/{tot['reasons']}, own words "
+          f"{tot['own_words']}/{tot['turns']}")
+    print(f"probe 1: {p1['right']}/{p1['turns']} (first run {FIRST_RUNS['off_template_probe_1']['right']})")
+    print(f"probe 2: {p2['right']}/{p2['turns']} (first run {FIRST_RUNS['off_template_probe_2']['right']})")
+    print(f"wrote {OUT.relative_to(ROOT)} in {time.time() - t:.1f}s")
+
+
+if __name__ == "__main__":
+    main()
