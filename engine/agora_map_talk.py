@@ -66,13 +66,14 @@ class MapTalk:
     _clock = None                              # tests may set a clock before the first turn
 
     # ------------------------------------------------------------------ the senses
-    def observe(self, seen=None, sound=None):
-        """This turn's camera labels and sound reading, onto the map as experience."""
+    def observe(self, seen=None, sound=None, frame=None):
+        """This turn's camera labels and sound reading, onto the map as experience; their
+        plain features fold into the gist Agora can bring to mind, then are let go."""
         if not seen and not sound:
             return []
         try:
             self._language()
-            return self.senses.observe(seen=seen, sound=sound)
+            return self.senses.observe(seen=seen, sound=sound, frame=frame)
         except Exception as e:                 # the senses must never stop the conversation
             logger.error(f"[MAP TALK] senses: {e}")
             return []

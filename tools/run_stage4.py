@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, sense_probe,  # noqa: E402
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, sense_probe, GIST_PROBE,  # noqa: E402
                                   OFF_TEMPLATE_4, PATTERN_PROBE,
                                   off_template_exam,
                                   stage4_exam, taught_applicator)
@@ -45,6 +45,12 @@ FIRST_RUNS = {
     # Written and first run when the senses came onto the map (Sir, Dec 11): what the
     # camera and the ear deliver, fed in as the app does, then asked about.
     "sense_probe": {"turns": 23, "understood": 20, "right": 19},
+    # Written and first run after Sir asked that Agora keep parts of what it sees and
+    # hears, not recordings, to bring things to mind, and that those understandings grow.
+    # Reading the replies after it showed four slips the scorer had passed (a table never
+    # seen got the wrong answer, the mug was called a cup, one brown thing was listed
+    # twice, a new kind of music counted one hearing twice), fixed after.
+    "gist_probe": {"turns": 17, "understood": 17, "right": 17},
 }
 
 
@@ -68,6 +74,10 @@ def main():
         sp = sense_probe(tmp)
     sp = {"turns": sp["asks"], "understood": sp["understood"], "right": sp["right"],
           "rows": sp["log"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        gp = sense_probe(tmp, GIST_PROBE)
+    gp = {"turns": gp["asks"], "understood": gp["understood"], "right": gp["right"],
+          "rows": gp["log"]}
     res = {
         "first_runs": FIRST_RUNS,
         "template_exam": {"seeds": list(seeds), "total": ex["total"],
@@ -82,6 +92,7 @@ def main():
         "off_template_probe_4": _brief(p4),
         "pattern_probe": _brief(pp),
         "sense_probe": _brief(sp),
+        "gist_probe": _brief(gp),
         "word_coverage": word_coverage(),
     }
     OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
@@ -95,6 +106,7 @@ def main():
     print(f"probe 4: {p4['right']}/{p4['turns']} (first run {FIRST_RUNS['off_template_probe_4']['right']})")
     print(f"pattern probe: {pp['right']}/{pp['turns']} (first run {FIRST_RUNS['pattern_probe']['right']})")
     print(f"sense probe: {sp['right']}/{sp['turns']} (first run {FIRST_RUNS['sense_probe']['right']})")
+    print(f"gist probe: {gp['right']}/{gp['turns']} (first run {FIRST_RUNS['gist_probe']['right']}, 4 slips the scorer passed)")
     sh = ex["shapes"]
     print(f"sentence shapes in the template talks: {sh['heard']} heard, {sh['abstract']} taken "
           f"as shapes, {sh['answered_in']} answers given in one")

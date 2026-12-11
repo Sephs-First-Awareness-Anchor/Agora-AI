@@ -37,6 +37,11 @@
    "turns": 23,
    "understood": 20,
    "right": 19
+  },
+  "gist_probe": {
+   "turns": 17,
+   "understood": 17,
+   "right": 17
   }
  },
  "template_exam": {
@@ -714,6 +719,99 @@
    {
     "said": "Have you heard music before?",
     "reply": "Yes, I've heard music twice.",
+    "right": true
+   }
+  ]
+ },
+ "gist_probe": {
+  "turns": 17,
+  "understood": 17,
+  "right": 17,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What does a table look like?",
+    "reply": "I haven't seen a table yet, so I can't picture one.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's dark brown, darker at the bottom. I've seen it once.",
+    "right": true
+   },
+   {
+    "said": "Picture the table.",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "Does the mug look like the table?",
+    "reply": "No, not much. The mug is white and the table is brown.",
+    "right": true
+   },
+   {
+    "said": "Which is darker, the mug or the table?",
+    "reply": "The table is darker, from what I saw.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see something brown that looks like the table.",
+    "right": true
+   },
+   {
+    "said": "What does music sound like?",
+    "reply": "When I bring music to mind, it's loud, high and fast, with clear notes. I've heard it 3 times, and it sounds about the same each time.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear the slow, soft kind of music.",
+    "right": true
+   },
+   {
+    "said": "That's jazz.",
+    "reply": "Got it: jazz, a kind of music.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear jazz. It's soft.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of music have you heard?",
+    "reply": "2 so far: jazz, and the rest of the music I've heard.",
+    "right": true
+   },
+   {
+    "said": "Which is louder, music or jazz?",
+    "reply": "Music is louder, from what I heard.",
+    "right": true
+   },
+   {
+    "said": "What does talking sound like?",
+    "reply": "When I bring talking to mind, it's in between, not loud or soft, not fast or slow. I've heard it once.",
+    "right": true
+   },
+   {
+    "said": "That's Ephi.",
+    "reply": "I hear talking, but I don't learn whose voice it is.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "Do you hear jazz?",
+    "reply": "No, I hear talking.",
+    "right": true
+   },
+   {
+    "said": "What does jazz sound like?",
+    "reply": "When I bring jazz to mind, it's soft, low and slow, with clear notes. I've heard it 3 times, and it sounds about the same each time.",
     "right": true
    }
   ]

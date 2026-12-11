@@ -18,6 +18,21 @@ their own consent, never a recording. This checks it through the app's own path
   S5 kept across restart - what was heard is still known when the companion starts again
   S6 the rest untouched  - talk about things still reasons on the map, and other talk
                           ("My dog Deeni loves the park") is not taken by the senses
+
+Sir's next ask the same day: keep parts of what is seen and heard, not recordings, so
+Agora can bring a table or a sound to mind, and let those understandings grow:
+
+  G1 the gist probe     - the gist probe (engine/language_exam.py) passes in full, and its
+                          first run is on record
+  G2 parts, not records - the gist file holds averages, spreads and counts only; with a
+                          face in view no layout is kept; talking keeps loudness and pace
+                          only (no pitch, tone or notes: those make a voice someone's)
+  G3 through the app    - a frame and a sound's features through process_input become a
+                          picture Agora brings to mind ("What does the table look like?")
+  G4 growth             - one odd reading makes no new kind, two alike do; talking never
+                          splits into kinds (that would be telling voices apart)
+  G5 in thought         - a thought that lights up a concept takes its sensed qualities
+                          into its picture (stage 3 imagery)
 """
 import json
 import tempfile
@@ -64,7 +79,8 @@ class TestSensesOnMap(unittest.TestCase):
                                scene=SimpleNamespace(recent_percepts=lambda focus: ["red thing"]),
                                _hearing=lambda: ear)
         ctx = OfflineAIRuntime._visual_context(stub)
-        if ctx.get("sound") != {"kind": "music_like", "loudness": 0.31, "rhythm": True}:
+        if set(ctx.get("sound", {})) != {"kind", "loudness", "rhythm", "features"} or \
+                ctx["sound"]["rhythm"] is not True or len(ctx["sound"]["features"]) != 20:
             bugs.append(f"S3 runtime hands on more or less than the plain reading: {ctx}")
 
         with tempfile.TemporaryDirectory() as root:
@@ -108,8 +124,24 @@ class TestSensesOnMap(unittest.TestCase):
                         if extra or o[2].get("loud") not in (None, "loud", "soft", "medium"):
                             bugs.append(f"S3 journal keeps more than words: {o}")
                     text = path.read_text(encoding="utf-8")
-                    if "0.31" in text or "features" in text or "labels" in text:
+                    if "0.31" in text or "features" in text or "labels" in text or "layout" in text:
                         bugs.append("S3 journal holds raw readings")
+                    # G3 through the app
+                    frame = {"brightness": 0.3, "rgb": [120, 80, 40], "faces": 0,
+                             "layout": [0.45] * 24 + [0.15] * 24}
+                    _say(ai, "Okay", dict(SCENE, objects=["table"], frame=frame))
+                    reply = _say(ai, "What does the table look like?")
+                    if "brown" not in reply or "darker at the bottom" not in reply:
+                        bugs.append(f"G3 the table not brought to mind: {reply!r}")
+                    # G2 parts, not records
+                    gpath = Path(root) / "map-01" / "map" / "gist.json"
+                    gists = json.loads(gpath.read_text(encoding="utf-8"))["gists"]
+                    for c, gd in gists.items():
+                        if set(gd) != {"sense", "n", "mean", "m2"}:
+                            bugs.append(f"G2 gist {c} keeps more than averages: {sorted(gd)}")
+                    talk_keys = set(gists.get("talking_s", {}).get("mean", {}))
+                    if talk_keys - {"loudness", "pace"}:
+                        bugs.append(f"G2 talking keeps voice features: {sorted(talk_keys)}")
             finally:
                 ai.shutdown()
             if not any(b.startswith("S2 no map") for b in bugs):
@@ -117,10 +149,58 @@ class TestSensesOnMap(unittest.TestCase):
                 try:
                     # S5 kept across restart
                     reply = _say(ai, "Have you heard music before?")
-                    if "once" not in reply:
+                    if "twice" not in reply:   # music in S2 and again with the table
                         bugs.append(f"S5 what was heard is lost after a restart: {reply!r}")
                 finally:
                     ai.shutdown()
+
+        # G1 the gist probe
+        from engine.language_exam import GIST_PROBE
+        with tempfile.TemporaryDirectory() as tmp:
+            r = sense_probe(tmp, GIST_PROBE)
+        if r["right"] < r["asks"]:
+            missed = [f"{x['said']} -> {x['reply']}" for x in r["log"] if not x["right"]]
+            bugs.append(f"G1 gist probe {r['right']}/{r['asks']}: {missed}")
+        if FIRST_RUNS.get("gist_probe", {}).get("right") != 17:
+            bugs.append("G1 first run of the gist probe not on record")
+
+        # G2 (faces) and G4 growth, on a bare map
+        from engine.agora_gist import sight_features
+        from engine.agora_map_talk import MapTalk
+        from engine.language_exam import SLOW, ROCK, TALK, _sound
+        if any(k.startswith("layout") for k in sight_features(
+                {"brightness": 0.5, "rgb": [1, 2, 3], "layout": [0.5] * 48, "faces": 1})):
+            bugs.append("G2 a frame with a face in view keeps its layout")
+        with tempfile.TemporaryDirectory() as tmp:
+            mt = MapTalk(tmp)
+            clock = {"t": 0.0}
+            mt._clock = lambda: clock["t"]
+            for i, spec in enumerate([ROCK, ROCK, ROCK, SLOW]):
+                clock["t"] = 100.0 * (i + 1)
+                mt.observe(sound=_sound(**spec))
+            if [c for c in mt.L.g.concepts if c.startswith("music_s_")]:
+                bugs.append("G4 one odd reading already made a new kind")
+            clock["t"] = 600.0
+            mt.observe(sound=_sound(**SLOW, jitter=0.005))
+            if not [c for c in mt.L.g.concepts if c.startswith("music_s_")]:
+                bugs.append("G4 two alike odd readings made no new kind")
+            for i in range(6):
+                clock["t"] = 700.0 + 100 * i
+                spec = dict(TALK, rms=0.02 + 0.1 * (i % 2), centroid=500 + 3000 * (i % 2))
+                mt.observe(sound=_sound(**spec))
+            if [c for c in mt.L.g.concepts if c.startswith("talking_s_")]:
+                bugs.append("G4 talking split into kinds (voices told apart)")
+            # G5 in thought
+            from engine.agora_thought import Thinker
+            from engine.concept_methods import Question
+            from engine.map_exams import trained_applicator
+            from engine.transient import Mind
+            g = mt.L.g
+            g.concepts["music_s"].dims["loudness"] = 0.8
+            t = Thinker(g, trained_applicator(), Mind(), write_back=False)
+            pic = t.picture(Question("inherit", "music_s", "has_property", "calm"))
+            if "loud" not in pic:
+                bugs.append("G5 a thought about music does not bring its loudness to mind")
 
         self.assertEqual(bugs, [], "\n".join(bugs))
 

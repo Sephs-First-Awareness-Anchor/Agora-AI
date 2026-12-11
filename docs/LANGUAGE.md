@@ -24,6 +24,7 @@ kept in `docs/stage4_results.json` under `first_runs`.
 | Off-template probe 4 (12 turns, meaning through use) | 12 right (2 slips the scorer passed) | 12 right |
 | Pattern probe (14 turns, sentence shapes) | 10 right (1 slip the scorer passed) | 14 right |
 | Sense probe (23 questions, what Agora sees and hears) | 19 right, 20 answered | 23 right |
+| Gist probe (17 questions, bringing sights and sounds to mind) | 17 right (4 slips the scorer passed) | 17 right |
 
 Probe 3 was written after Sir's Dec 11 note ("that is where the base level of knowledge
 is suppose to help... it should be able to infer about a words meaning hence the map")
@@ -167,6 +168,54 @@ Methods: symbol grounding, tying words to what the senses deliver (Harnad 1990),
 cross-channel word learning, where a word and a percept that keep coming together bind
 (Roy and Pentland 2002). The counts are weighed like every other link on the map.
 
+## Bringing sights and sounds to mind
+
+Sir, the same day: "I don't remember every table but I can bring to mind the image of a
+table when I think about it. Same with sounds." He also asked that these understandings
+evolve and grow. `engine/agora_gist.py` keeps, for each thing Agora has seen and each kind
+of sound it has heard, the gist: a running average of the few plain features the senses
+already read, and how much they vary. Each new sighting or hearing folds into it and is
+let go. Nothing kept is a picture or a recording.
+
+- **What is kept.** For sight: lightness, colour and a coarse 8 by 6 grid of light and
+  dark (the blurred gist of a scene people take in at a glance). For sound: loudness,
+  pitch, pace, how clearly it has notes, and which notes. With a face in view no grid is
+  kept, only the colour. Talking keeps loudness and pace only: pitch, tone and notes are
+  what make a voice someone's, and voices need their owner's consent.
+- **On the map, in thought.** Each gist's averages become quality dimensions on its
+  concept (loudness, pitch, pace, tone, lightness), the way the map already holds size
+  and weight. A thought that lights a concept up (stage 3's imagery) now takes its sensed
+  qualities into its picture: thinking about music brings "loud" to mind with it.
+- **Bringing to mind:** "What does the table look like?" gets "When I picture the table,
+  it's brown, darker at the bottom. I've seen it twice, and it looks about the same each
+  time." "What does music sound like?", "Picture the table", "Which is louder, music or
+  jazz?", "Does the mug look like the table?" are all answered from the gists.
+- **Recognising:** a new sighting close to a gist is taken as looking like that thing: "I
+  see something brown that looks like the table."
+- **Growing:** a sound far from its kind's gist is held in memory, not written down. When
+  a second like it comes, the two become a new, finer kind (Agora calls it "the slow,
+  soft kind of music") with a gist of its own, which the owner can name: "That's jazz."
+  One odd sound never makes a kind. Talking never splits into kinds, because that would
+  be telling voices apart. "That's Ephi" said of talking gets "I hear talking, but I
+  don't learn whose voice it is."
+- **Kept across a restart** in a small file beside the journal, rewritten whole each
+  time, so it holds the current averages and never a history.
+
+Methods, and what we changed: prototypes, where people remember a typical table better
+than any one table they saw (Posner and Keele 1968; Rosch 1975); perceptual symbols, a
+schema re-enacted in thought instead of a record replayed (Barsalou 1999); conceptual
+spaces for putting the averages on the map as dimensions (Gardenfors 2000); scene gist
+(Oliva and Torralba 2001); adaptive resonance for growing new kinds (Carpenter and
+Grossberg 1987). Adaptive resonance makes a new kind from one reading that does not fit;
+ours waits for two alike, so one odd moment does not become a kind, and keeps the odd
+readings only in memory. Running averages and spreads by Welford's method (1962).
+
+The gist probe (17 questions) was written for this and run once: 17 right. Reading the
+replies showed four slips the scorer passed: asked what a table looks like before seeing
+one, it answered as if asked what it sees; it called the owner's mug a cup; one brown
+thing was listed twice ("something brown and something that looks like the table"); a
+new kind of music counted one hearing twice. All are fixed.
+
 ## Words the map does not hold
 
 Before this fix the conversation layer never asked the general knowledge pack Agora is
@@ -290,8 +339,9 @@ From probe 1:
 - `tests/test_agora_language.py`: one combined test, bug roster L1 to L10.
 - `engine/agora_map_talk.py`: the map in the app's conversation, and the senses fed in.
 - `engine/agora_sense_map.py`: what is seen and heard, as experience on the map.
+- `engine/agora_gist.py`: the gist of each thing seen and kind of sound heard.
 - `tests/test_map_in_app.py` and `tests/test_senses_on_map.py`: combined checks through
-  the app, bug rosters A1 to A4 and S1 to S6.
+  the app, bug rosters A1 to A4, S1 to S6 and G1 to G5.
 
 ## Limits, said plainly
 
@@ -322,5 +372,7 @@ From probe 1:
 - **The senses are only as fine as their readings.** Sight gives colours that stand out,
   movement and named things, not what an object is; hearing gives one kind of sound per
   listening break. The map can only reason as finely as that. Seeing and hearing in the
-  same moment are not yet linked to each other.
+  same moment are not yet linked to each other. The gist of a thing is only as good as
+  the camera's view of it: a blurred grid of light and dark and one colour, not its shape.
+  New kinds grow for sounds only so far; for sights the owner's names make the kinds.
 - **WordNet stays** as a lookup until the map's own lexicon covers more.

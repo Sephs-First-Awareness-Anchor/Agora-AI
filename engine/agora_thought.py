@@ -89,7 +89,19 @@ class Thinker:
         seeds = {q.s: 1.0}
         if q.o in self.g.concepts:
             seeds[q.o] = 1.0
-        return {c: a for c, a in self.g.spread(seeds, steps=2, decay=0.5).items() if a >= 0.2}
+        pic = {c: a for c, a in self.g.spread(seeds, steps=2, decay=0.5).items() if a >= 0.2}
+        # what a lit concept looks or sounds like comes into the picture with it: its
+        # sensed qualities (engine/agora_gist.py), as the qualities they stand for
+        for c, a in list(pic.items()):
+            dims = self.g.concepts[c].dims if c in self.g.concepts else {}
+            for d, hi, lo in (("loudness", "loud", "quiet"), ("lightness", "light_p", "dark")):
+                v = dims.get(d)
+                if v is None:
+                    continue
+                q_ = hi if v >= 0.6 else lo if v <= 0.25 else None
+                if q_ and q_ in self.g.concepts:
+                    pic[q_] = max(pic.get(q_, 0.0), round(a * 0.5, 3))
+        return pic
 
     def cues(self, a: Answer, path: Tuple[str, ...], pic: Dict[str, float]) -> Tuple[str, ...]:
         """Detail-free features of how an answer was reached: what a shape is made of."""

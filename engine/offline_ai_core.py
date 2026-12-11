@@ -1372,7 +1372,8 @@ class OfflineAI:
                 map_talk = getattr(self, "map_talk", None)
                 if map_talk is not None:   # the same readings, onto the concept map
                     map_talk.observe(seen=objects[:3],
-                                     sound=(visual_analysis or {}).get("sound"))
+                                     sound=(visual_analysis or {}).get("sound"),
+                                     frame=(visual_analysis or {}).get("frame"))
                 mind.observe_mood(getattr(getattr(self, "affect", None), "valence", 0.0) or 0.0)
                 mind.observe_utterance(user_input, is_question=is_question(user_input))
             except Exception as e:

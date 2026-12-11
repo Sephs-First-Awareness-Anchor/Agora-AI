@@ -546,7 +546,7 @@ def sense_probe(data_dir: str, probe=None) -> Dict[str, object]:
     for step in (probe or SENSE_PROBE):
         if step[0] == "feel":
             clock["t"] = float(step[1])
-            mt.observe(seen=step[2], sound=step[3])
+            mt.observe(seen=step[2], sound=step[3], frame=step[4] if len(step) > 4 else None)
             continue
         if step[0] == "restart":
             mt = fresh()
@@ -563,3 +563,61 @@ def sense_probe(data_dir: str, probe=None) -> Dict[str, object]:
         right += ok
         log.append({"said": text, "reply": reply, "want": want, "right": ok})
     return {"asks": asks, "understood": understood, "right": right, "log": log}
+
+
+# ---------------------------------------------------------------- the gist it brings to mind
+# Written before it was first run (Dec 11), after Sir asked that Agora keep parts of what
+# it sees and hears, not recordings, so it can bring a table or a sound to mind, and that
+# its sense understandings grow. Readings are made up here the way the camera and the ear
+# report them: a frame's light, colour and 8 by 6 grid; a sound's 20 summary numbers.
+def _frame(light, rgb, top, bottom, faces=0, jitter=0.0):
+    layout = [top + jitter] * 24 + [bottom - jitter] * 24
+    return {"brightness": light + jitter, "rgb": list(rgb), "layout": layout, "faces": faces}
+
+
+def _sound(kind, rms, centroid, onset, harm, peak, rhythm=None, jitter=0.0):
+    notes = [0.02] * 12
+    for i in peak:
+        notes[i] = 0.3
+    raw = [rms + jitter, 0.1, centroid + 100 * jitter, 1000, 3000, 0.1, harm, onset + jitter / 4]
+    return {"kind": kind, "loudness": rms + jitter, "rhythm": rhythm, "features": raw + notes}
+
+
+TABLE = _frame(0.3, (120, 80, 40), 0.45, 0.15)
+MUG = _frame(0.8, (230, 230, 230), 0.8, 0.8)
+ROCK = dict(kind="music_like", rms=0.3, centroid=2400, onset=0.24, harm=0.6, peak=(0, 7),
+            rhythm="t1")
+SLOW = dict(kind="music_like", rms=0.04, centroid=800, onset=0.04, harm=0.8, peak=(9, 4))
+TALK = dict(kind="speech_like", rms=0.12, centroid=1500, onset=0.12, harm=0.4, peak=(2,))
+
+GIST_PROBE: List[Tuple] = [
+    ("ask", "What does a table look like?", ["haven't seen"]),
+    ("feel", 10, ["table"], None, TABLE),
+    ("ask", "What does the table look like?", ["brown", "dark", "darker at the bottom"]),
+    ("feel", 50, ["table"], None, _frame(0.3, (122, 82, 41), 0.45, 0.15, jitter=0.01)),
+    ("ask", "Picture the table.", ["twice", "same"]),
+    ("feel", 100, ["mug"], None, MUG),
+    ("ask", "Does the mug look like the table?", ["no", "white"]),
+    ("ask", "Which is darker, the mug or the table?", ["table"]),
+    ("feel", 150, ["brown thing"], None, _frame(0.3, (121, 81, 40), 0.45, 0.15, jitter=0.02)),
+    ("ask", "What do you see?", ["looks like the table"]),
+    ("feel", 200, None, _sound(**ROCK)),
+    ("feel", 300, None, _sound(**ROCK, jitter=0.01)),
+    ("feel", 400, None, _sound(**ROCK, jitter=-0.01)),
+    ("ask", "What does music sound like?", ["loud", "fast"]),
+    ("feel", 500, None, _sound(**SLOW)),
+    ("feel", 600, None, _sound(**SLOW, jitter=0.005)),
+    ("ask", "What do you hear?", ["slow"]),
+    ("ask", "That's jazz.", ["jazz"]),
+    ("feel", 700, None, _sound(**SLOW, jitter=-0.005)),
+    ("ask", "What do you hear?", ["jazz"]),
+    ("ask", "How many kinds of music have you heard?", ["2", "jazz"]),
+    ("ask", "Which is louder, music or jazz?", ["music"]),
+    ("feel", 800, None, _sound(**TALK)),
+    ("ask", "What does talking sound like?", ["talking"]),
+    ("ask", "That's Ephi.", ["whose voice"]),
+    ("restart",),
+    ("ask", "What does the table look like?", ["brown"]),
+    ("ask", "Do you hear jazz?", ["no", "talking"]),
+    ("ask", "What does jazz sound like?", ["soft", "slow"]),
+]

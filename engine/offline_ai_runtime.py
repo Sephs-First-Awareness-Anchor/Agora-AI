@@ -2012,16 +2012,26 @@ class OfflineAIRuntime:
         if recent:
             context["objects"] = recent
             context["source"] = "camera"
+            # the frame's plain features, for the gist Agora keeps of what it sees: light,
+            # colour and an 8 by 6 grid of light and dark. Folded into an average and let go.
+            last_frame = getattr(self.scene, "last", None)
+            if last_frame is not None and getattr(last_frame, "features", None):
+                context["frame"] = {"brightness": last_frame.brightness,
+                                    "rgb": list(last_frame.rgb),
+                                    "layout": list(last_frame.features[:48]),
+                                    "faces": int(getattr(last_frame, "face_count", 0) or 0)}
         hearing = self._hearing()
         sound = hearing.recent_sound() if hearing is not None else None
         if sound is not None:
             context["sounds"] = [sound.word]
-        # For the concept map: the last listening break, quiet included, as plain words
-        # and two numbers (how loud, whether it had a beat). Never the sound itself.
+        # For the concept map: the last listening break, quiet included, as plain words,
+        # how loud, whether it had a beat and its 20 summary numbers (loudness, pitch, pace,
+        # tone, notes), folded into the gist and let go. Never the sound itself.
         last = getattr(hearing, "last_reading", None) if hearing is not None else None
         if last is not None and time.time() - getattr(hearing, "last_heard_at", 0.0) <= 30.0:
             context["sound"] = {"kind": last.kind, "loudness": last.loudness,
-                                "rhythm": bool(last.rhythm)}
+                                "rhythm": bool(last.rhythm),
+                                "features": list(getattr(last, "features", []) or [])}
         return context or None
     
     # ========================================================================
