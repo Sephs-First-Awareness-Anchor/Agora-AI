@@ -41,6 +41,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .agora_dialogue import is_question, reflect, self_question
 from .agora_knowledge import answers_no, answers_yes, asked_meaning_of
 from .agora_voice import sounds_like
 from .agora_sync.offline_ai_capabilities import (
@@ -122,6 +123,8 @@ MOVE_DOMAIN = {
     "curiosity_probe": "audio",
     "inference_probe": "lexical",
     "knowledge_answer": "lexical",
+    "self_answer": "expression",
+    "reflection": "expression",
     "seed_line": "expression",
 }
 
@@ -135,8 +138,53 @@ MOVE_BASE_WEIGHT = {
     "curiosity_probe": 0.8,
     "inference_probe": 0.9,
     "knowledge_answer": 3.0,
+    "self_answer": 3.0,
+    "reflection": 0.9,
     "seed_line": 0.35,
 }
+
+# A reply never repeats one of its last few lines while another is on hand
+# (ChatScript's rule: a response that was used is not used again soon).
+NO_REPEAT_WINDOW = 5
+
+# Answers to questions aimed at the companion itself. Directed frames, filled
+# only from its real state: what it heard, what it was taught, its mood and
+# how many words it knows. Nothing here promises a follow-up it can't give.
+SELF_ANSWER_FRAMES = {
+    "wellbeing_up": ["I'm good, {name}! Glad you're here. How about you?",
+                     "Pretty good today. How are you doing, {name}?"],
+    "wellbeing_even": ["I'm doing okay, {name}. How about you?",
+                       "Not bad! How's your day going?"],
+    "wellbeing_low": ["A little quiet today, but better now you're here. How are you?",
+                      "I'm okay, {name}. Just a slow day. How about you?"],
+    "thinking_heard": ["Mostly about what you told me, that {heard}.",
+                       "I keep thinking about how {heard}. How's that going?",
+                       "Like I said, mostly that {heard}. What's on your mind?"],
+    "thinking_words": ["I keep coming back to {things}.",
+                       "Mostly about {things}. You've mentioned them."],
+    "thinking_none": ["Not much yet, {name}. I'm still new, so mostly I'm listening to you.",
+                      "Mostly about you. I'm still learning what to think about.",
+                      "Honestly, not much. I'm still learning. What's on your mind?"],
+    "knows_taught": ["I know around {count} words so far, and you taught me {taught}.",
+                     "Mostly words. I know around {count} of them, and {taught} came from you."],
+    "knows_plain": ["I know around {count} words so far, but not many things yet. Mostly I learn from you.",
+                    "Words more than things. I know around {count} of them, and I learn the rest from you.",
+                    "Like I said, mostly words. Teach me something and I'll know it too."],
+    "topic_offer_known": ["Sure. Tell me more about {thing}?",
+                          "How about {thing}? You brought it up earlier."],
+    "topic_offer_none": ["Anything you like. What's been going on with you today?",
+                         "Tell me about your day, {name}. I'm still learning what I like to talk about."],
+    "how_long": ["Not long! I just don't know that one yet. Can you tell me?",
+                 "Honestly, I don't know it yet. What do you think?"],
+    "why": ["Just curious, {name}. I like hearing what you're up to.",
+            "No big reason. I'm getting to know you."],
+}
+
+# Handing a first-person statement back keeps the reply on what was said.
+REFLECTION_FRAMES = ["Oh, {heard}? How's that going?",
+                     "So {heard}. What's next?",
+                     "Got it, {heard}. Tell me how it goes."]
+
 
 # Directed frames. Agora is a directed public product: the frames are authored,
 # the slots ({topic}, {assoc}, {percept}, {word}, {name}) are filled only from
@@ -551,6 +599,11 @@ class LearnedResponseComposer:
         self.knowledge = None
         self.ai_name = (ai_name or "").lower()
         self._just_learned: Optional[Dict[str, str]] = None
+        # What the owner said lately, handed back in their own terms, and the
+        # last question about itself it answered (for "why", "care to share").
+        self._heard: deque = deque(maxlen=4)
+        self._last_self_kind: Optional[str] = None
+        self._valence = 0.0
         self._load_state()
 
     # ------------------------------------------------------------------
@@ -669,6 +722,62 @@ class LearnedResponseComposer:
                                         {"word": asked, "focus": True}))
         return variants
 
+    def _word_count(self) -> int:
+        knowledge = self.knowledge
+        if knowledge is None:
+            return len(getattr(self.lexicon, "entries", {}) or {})
+        return int(getattr(knowledge, "vocabulary_size", 0)) + len(getattr(knowledge, "learned", {}) or {})
+
+    def _self_answers(self, kind: str, topics: List[str], fill) -> List[Variant]:
+        """Answer a question aimed at the companion from its real state."""
+        asked_again = kind == self._last_self_kind
+        if kind == "share":
+            # "Care to share?" asks for more of what it just said.
+            kind = self._last_self_kind or "thinking"
+            asked_again = False
+        if kind == "why":
+            keys = ["why"]
+            extra = {}
+        elif kind == "wellbeing":
+            mood = ("up" if self._valence > 0.2 else "low" if self._valence < -0.2 else "even")
+            keys, extra = ["wellbeing_" + mood], {}
+        elif kind == "thinking":
+            things = [t for t in list(self.memory.recent_topics)[::-1] if t not in topics][:2]
+            if self._heard:
+                keys, extra = ["thinking_heard"], {"heard": self._heard[-1]}
+            elif things:
+                keys, extra = ["thinking_words"], {"things": " and ".join(things)}
+            else:
+                keys, extra = ["thinking_none"], {}
+        elif kind == "knows":
+            count = self._word_count()
+            shown = "{:,}".format(int(round(count, -2))) if count >= 100 else str(count)
+            taught = [w for w, rec in (getattr(self.knowledge, "learned", {}) or {}).items()
+                      if (rec or {}).get("source", "owner") == "owner"][-2:]
+            if taught:
+                keys, extra = ["knows_taught"], {"count": shown,
+                                                 "taught": " and ".join(f'"{w}"' for w in taught)}
+            else:
+                keys, extra = ["knows_plain"], {"count": shown}
+        elif kind == "topic_offer":
+            thing = next((t for t in list(self.memory.recent_topics)[::-1]), "")
+            keys, extra = (["topic_offer_known"], {"thing": thing}) if thing else (["topic_offer_none"], {})
+        else:
+            keys, extra = [kind], {}
+        variants = []
+        for key in keys:
+            for frame in SELF_ANSWER_FRAMES.get(key, []):
+                # "Like I said" only when it really did say it a moment ago.
+                if frame.startswith("Like I said") and not asked_again:
+                    continue
+                text = fill(frame, **extra)
+                if text:
+                    variants.append(Variant("self_answer", text, "",
+                                            {"kind": kind, "focus": True}))
+        if variants and kind != "why":
+            self._last_self_kind = kind
+        return variants
+
     def grounded_percept(self, topic: str) -> Optional[str]:
         if not self.evolution:
             return None
@@ -785,10 +894,23 @@ class LearnedResponseComposer:
         # A thanks or an apology is answered in kind, never with "X? Tell me
         # what that is." Probes stay for every other intent.
         answer_in_kind = all(b in INTENT_TOPIC_FRAMES for b in _base_intents(intent))
-        meanings = self._meaning_variants(user_text, fill)
+        asking = is_question(user_text)
+        kind = self_question(user_text, self._last_self_kind)
+        if kind == "why" and not self._last:
+            kind = None
+        self_answers = self._self_answers(kind, topics, fill) if kind else []
+        variants.extend(self_answers)
+        meanings = [] if self_answers else self._meaning_variants(user_text, fill)
         variants.extend(meanings)
+        heard = None if (asking or self_answers) else reflect(user_text)
+        if heard:
+            for frame in REFLECTION_FRAMES:
+                text = fill(frame, heard=heard)
+                if text:
+                    variants.append(Variant("reflection", text, topic, {"heard": heard}))
+            self._heard.append(heard)
         names = ((user_name or "").lower(),)
-        probing = [] if (answer_in_kind or meanings) else self.unknown_words(user_text, names)[:2]
+        probing = [] if (answer_in_kind or meanings or self_answers) else self.unknown_words(user_text, names)[:2]
         for word in probing:
             guess = self.knowledge.guess(word) if self.knowledge is not None else None
             if guess:
@@ -806,7 +928,11 @@ class LearnedResponseComposer:
                     variants.append(Variant("curiosity_probe", text, word, {"word": word}))
 
         if self.seed_lines:
-            for line in self.seed_lines(_base_intents(intent)[0], slots["name"]):
+            # A question the classifier filed as news still gets question lines.
+            seed_intent = _base_intents(intent)[0]
+            if asking and seed_intent in ("INFORM", "NARRATE", "REFLECT", "EXPLORE"):
+                seed_intent = "QUESTION"
+            for line in self.seed_lines(seed_intent, slots["name"]):
                 variants.append(Variant("seed_line", line, ""))
 
         return variants
@@ -843,6 +969,7 @@ class LearnedResponseComposer:
     def compose(self, intent: str, user_text: str, user_name: str = "friend",
                 style: Optional[Dict[str, float]] = None,
                 affect_valence: float = 0.0) -> Optional[str]:
+        self._valence = affect_valence or 0.0
         variants = self._assemble(intent, user_text, user_name)
         if not variants:
             return None
@@ -851,6 +978,17 @@ class LearnedResponseComposer:
         focused = [v for v in variants if (v.slots or {}).get("focus")]
         if focused:
             variants = focused
+        # No line from the last few replies while another is on hand.
+        just_said = set(list(self.memory.recent_outputs)[-NO_REPEAT_WINDOW:])
+        fresh = [v for v in variants if v.text not in just_said]
+        if fresh:
+            variants = fresh
+        else:
+            # Every line was said lately: use the one said longest ago.
+            said = list(self.memory.recent_outputs)
+            age = {t: i for i, t in enumerate(said)}
+            oldest = min(age.get(v.text, -1) for v in variants)
+            variants = [v for v in variants if age.get(v.text, -1) == oldest]
 
         gains = self.profile.gain_vector()
         maturity = self.lexical_maturity()
@@ -990,7 +1128,7 @@ class LearnedResponseComposer:
         self.move_fitness[move] = round(old + MOVE_FITNESS_LR * (satisfaction - old), 4)
         if (explicit and satisfaction >= TEMPLATE_SUCCESS_THRESHOLD and self.evolution
                 and move not in ("seed_line", "curiosity_probe", "inference_probe",
-                                 "knowledge_answer")):
+                                 "knowledge_answer", "self_answer", "reflection")):
             slot_values = dict(self._last.get("slots") or {})
             filled = set(slot_values.values())
             others = [w for w in self.topics_in(self._last.get("user_text", "")) if w not in filled]

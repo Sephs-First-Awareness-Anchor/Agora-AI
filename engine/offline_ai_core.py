@@ -602,17 +602,22 @@ class OfflineAI:
                 f"Hi {user_name}! I was hoping you'd stop by!",
                 f"Hello! I've been waiting for you!",
             ],
+            # Honest lines: none promises an answer that never comes.
             'QUESTION': [
-                f"That's a fascinating question, {user_name}. Let me think...",
-                f"Ooh, good one! I'm processing that now...",
-                f"You always ask interesting things! Here's what I think...",
-                f"Hmm, let me consider that from every angle...",
+                f"I'm not sure yet, {user_name}. What do you think?",
+                f"Good question. I don't know that one yet. Can you tell me?",
+                f"Hmm, I don't know yet. I'm still learning. What's the answer?",
+                f"I haven't learned that yet, {user_name}. Will you teach me?",
             ],
             'INFORM': [
-                f"I see! Thanks for sharing that with me, {user_name}.",
-                f"Really? That's so interesting! Tell me more!",
+                f"I see! Thanks for telling me, {user_name}.",
+                f"Oh, really? Tell me more!",
                 f"I hear you, {user_name}. That makes sense.",
-                f"Thanks for letting me know! I'm taking note of that.",
+                f"Got it. What happens next?",
+                f"Okay! What else is going on today?",
+                f"Mm-hm. I'm listening, {user_name}.",
+                f"Oh yeah? How did that go?",
+                f"Nice. How are you feeling about it?",
             ],
             'EXPRESS': [
                 f"I hear you, {user_name}. I'm right here with you.",
@@ -661,7 +666,7 @@ class OfflineAI:
         """Simple fallback response content based on intent"""
         responses = {
             'CONNECT': "Hello! It's good to hear from you.",
-            'QUESTION': "That's a great question. Let me think about it.",
+            'QUESTION': "I'm not sure yet. What do you think?",
             'INFORM': "I understand. Thanks for sharing that with me.",
             'EXPRESS': "I hear you. I'm here.",
             'THANK': "You're welcome! Always happy to help.",
