@@ -61,6 +61,23 @@ VIGIL = 0.2                             # farther than this from a gist: not qui
 RECOGNISE = 0.12                        # this close to a thing's gist: looks like that thing
 MIN_FOR_SPLIT = 3                       # a kind needs this many before it can split
 HELD_ASIDE = 3                          # odd readings held in memory per kind, never saved
+# Keenness (adaptive resonance's vigilance): an Agora whose specialization gives it a
+# keener eye or ear (its visual or audio gain) tells finer differences apart, within
+# these bounds; within its specialization's own focus (music for a musician, alarms for
+# a guardian) it is keener still, and a kind there can split after fewer readings.
+VIGIL_BOUNDS = (0.12, 0.26)
+FOCUS_SHARPEN = 0.85
+FOCUS_MIN_FOR_SPLIT = 2
+# What each specialization's senses lean toward: concepts on the map whose finer kinds it
+# notices sooner. Specializations not listed differ only by their eye and ear gains.
+FOCUS = {
+    "musician": ("music_s",),                     # kinds of music
+    "guardian": ("alarm_s",),                     # kinds of alarm
+    "listener": ("noise_s", "machine_s"),         # the everyday sounds of a room
+    "builder": ("artifact",),                     # made things
+    "explorer": ("living_thing",),                # animals and plants
+    "artist": ("thing",),                         # everything it sees
+}
 
 
 def _clamp(v: float) -> float:
@@ -197,7 +214,8 @@ class GistStore:
         g.fold(x)
         return g
 
-    def odd_one(self, concept: str, x: Dict[str, float]) -> Optional[Dict[str, float]]:
+    def odd_one(self, concept: str, x: Dict[str, float], vigil: float = VIGIL,
+                hold: bool = True) -> Optional[Dict[str, float]]:
         """x sits far from concept's gist. Hold it aside; if one already held is like it,
         hand back the pair's average: a new, finer kind has shown itself."""
         held = self.aside.setdefault(concept, [])
@@ -205,11 +223,12 @@ class GistStore:
             shared = [k for k in x if k in y]
             gs = _groups(shared)
             d = sum(sum(abs(x[k] - y[k]) for k in g) / len(g) for g in gs) / len(gs) if gs else 1
-            if d <= VIGIL:
+            if d <= vigil:
                 held.pop(i)
                 return {k: (x[k] + y[k]) / 2.0 for k in shared}
-        held.append(x)
-        del held[:-HELD_ASIDE]
+        if hold:
+            held.append(x)
+            del held[:-HELD_ASIDE]
         return None
 
     def nearest(self, x: Dict[str, float], among) -> Tuple[Optional[str], float]:

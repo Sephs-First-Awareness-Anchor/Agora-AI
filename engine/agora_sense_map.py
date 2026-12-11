@@ -43,7 +43,8 @@ import re
 import time
 from typing import Dict, List, Optional, Tuple
 
-from engine.agora_gist import (LAYOUT, MIN_FOR_SPLIT, RECOGNISE, VIGIL, Gist,
+from engine.agora_gist import (FOCUS_MIN_FOR_SPLIT, FOCUS_SHARPEN, LAYOUT,
+                               MIN_FOR_SPLIT, RECOGNISE, VIGIL, VIGIL_BOUNDS, Gist,
                                GistStore, gist_distance, sight_features, sound_features)
 from engine.convergence import is_under
 
@@ -100,7 +101,9 @@ ALIKE = [re.compile(r"^(?:does|do|did) " + _ART + r"(.+?) (look|sound) like " + 
                     r"(.+?)[?.!]*$"),
          re.compile(r"^(?:do|did) " + _ART + r"(.+?) and " + _ART + r"(.+?) (look|sound) "
                     r"(?:alike|the same)[?.!]*$")]
-KINDS = re.compile(r"^how many kinds of (.+?) (?:have you heard|do you know)[?.!]*$")
+KINDS = re.compile(r"^how many kinds of (.+?) (?:have you (?:heard|seen)|do you know)[?.!]*$")
+TOGETHER = "heard together"         # the source of a sight-and-sound link
+QUIET = ("silence_s", "talking_s")  # never tied to a sight: quiet, and voices
 NAMING = re.compile(r"^(?:that's|that is|this is|it's|it is)(?: called)? " + _ART +
                     r"([a-z]+)[.!]*$")
 
@@ -112,8 +115,14 @@ def _times(n: int) -> str:
 class SenseMap:
     """One per companion, sharing the Language (and so the map and its journal)."""
 
-    def __init__(self, language, clock=time.time):
+    def __init__(self, language, clock=time.time, keen: Optional[dict] = None):
         self.L = language
+        # how keen its eye and ear are (visual and audio gains) and what its
+        # specialization leans toward (engine/agora_gist.py FOCUS)
+        keen = dict(keen or {})
+        self.keen = {"visual": float(keen.get("visual", 1.0) or 1.0),
+                     "audio": float(keen.get("audio", 1.0) or 1.0),
+                     "focus": tuple(keen.get("focus", ()))}
         self.g = language.g
         self._clock = clock
         # the latest scene per sense, restored from the journal after a restart
@@ -180,12 +189,11 @@ class SenseMap:
             like = None
             x = sight_features(frame)
             if not things and any(k in x for k in LAYOUT):
-                best, d = self.gist.nearest(x, [c for c in self.gist.gists
+                best, d = self.gist.nearest(x, [c for c in self._leaves()
                                                 if self._is_thing(c)])
                 if best and d <= RECOGNISE:   # looks like a thing it knows the gist of
                     like = best
-                    w = self.seen_as.get(best) or self.L.word(best)
-                    looks = f"looks like the {w}"
+                    looks = f"looks like {self._say_of(best)}"
                     cols = [i for i, (c, _) in enumerate(sights)
                             if is_under(self.g, c, "colour")]
                     if cols:                  # 'something brown that looks like the table'
@@ -197,32 +205,61 @@ class SenseMap:
                      "say": [s for _, s in sights], "t": now}
             if like:
                 scene["like"] = like
-            new = self._log_scene("see", scene, scene["what"])
-            got += new
             for c, said in sights:
                 if self._is_thing(c) and said.split()[0] in ("a", "an"):
                     self.seen_as[c] = said.split(" ", 1)[1]   # the owner's own word for it
+            # which finer kind of each thing this is, growing one when two sightings alike
+            # sit far from how it usually looks (only for a new scene: one sighting held
+            # over several turns is one sighting)
+            fresh_sight = not self._same("see", scene)
+            subs: Dict[str, str] = {}
+            if fresh_sight and any(k in x for k in LAYOUT):
+                for i, c in enumerate(scene["what"]):
+                    if self._is_thing(c):
+                        sub = self._kind_within(c, x, "sight")
+                        if sub:
+                            subs[c] = sub
+                            scene["say"][i] = self._say_sub(sub)
+            elif not fresh_sight:
+                subs = dict(self.last.get("see", {}).get("subs", {}))
+            if subs:
+                scene["subs"] = subs
+            new = self._log_scene("see", scene, scene["what"] + list(subs.values()))
+            got += new
             for c in scene["what"]:
                 if self._is_thing(c):
-                    self.held["see"] = (c, x)
+                    sub = subs.get(c)
+                    self.held["see"] = (sub or c, x)
                     if new and x:
-                        self._fold(c, "sight", x)
+                        self._fold(sub if sub and sub != self._born else c, "sight", x)
                 elif is_under(self.g, c, "colour") and c != "colour":
                     cx = sight_features(frame, colour_only=True)
                     if new and cx:
                         self._fold(c, "sight", cx)
+            self._born = None
             if not things and x:
                 self.held["see"] = ("", x)
+            seen_now = [subs.get(c, c) for c in scene["what"] if self._is_thing(c)]
+            sight_new = bool(new)
+        else:
+            seen_now, sight_new = [], False
+        heard_now: Optional[List[str]] = None
+        sound_new = False
         if sound and sound.get("kind") in SOUND_KINDS:
             kind = SOUND_KINDS[sound["kind"]]
             rms = sound.get("loudness")
             loud = None
             if isinstance(rms, (int, float)) and rms > 0 and kind != "silence_s":
                 loud = "loud" if rms >= LOUD else ("soft" if rms < SOFT else "medium")
-            beat = bool(sound.get("rhythm")) if kind not in ("silence_s", "talking_s") else None
+            beat = bool(sound.get("rhythm")) if kind not in QUIET else None
             x = sound_features(sound.get("features") or [], talking=(kind == "talking_s"))
-            sub = self._kind_within(kind, x) if x and kind not in ("silence_s", "talking_s") else None
             scene = {"what": [kind], "loud": loud, "beat": beat, "t": now}
+            sub = None
+            if x and kind not in QUIET:
+                if not self._same("hear", scene):
+                    sub = self._kind_within(kind, x, "sound")
+                else:
+                    sub = self.last.get("hear", {}).get("sub")
             if sub:
                 scene["sub"] = sub
             new = self._log_scene("hear", scene, [kind] + ([sub] if sub else []), loud, beat)
@@ -230,10 +267,13 @@ class SenseMap:
             if x:
                 self.held["hear"] = (sub or kind, x)
                 if new:
-                    self._fold(kind, "sound", x)
-                    if sub and sub in self.gist.gists and sub != self._born:
-                        self._fold(sub, "sound", x)
+                    self._fold(sub if sub and sub != self._born else kind, "sound", x)
             self._born = None
+            heard_now = [] if kind in QUIET else [kind] + ([sub] if sub else [])
+            sound_new = bool(new)
+        if seen_now and heard_now is not None and (sight_new or sound_new):
+            for t in seen_now:
+                self._together(t, heard_now)
         if got:
             self.gist.save()
         return got
@@ -252,40 +292,123 @@ class SenseMap:
                     self.g.concepts[c].dims[d] = round(gs.mean[k], 3)
 
     def _fold(self, c: str, sense: str, x: Dict[str, float]) -> None:
-        gs = self.gist.fold(c, sense, x)
-        self._to_map(c, gs)
+        """Fold a reading into what it was, and into every more general kind above it on
+        the map (the table into made things, a kind of music into music), so each level
+        has a gist of its own: general ones to infer from, fine ones for detail."""
+        for a in [c] + self._above(c):
+            gs = self.gist.fold(a, sense, x)
+            self._to_map(a, gs)
+
+    def _above(self, c: str) -> List[str]:
+        """The more general kinds of the same sort above c, nearest first."""
+        sort = self.g.concepts[c].sort if c in self.g.concepts else ""
+        return [a for a in self.g.ascend(c)
+                if a in self.g.concepts and self.g.concepts[a].sort == sort and a != ME]
+
+    def _leaves(self) -> List[str]:
+        """Gists of what was seen or heard itself, not of a general kind above it."""
+        above = {a for c in self.gist.gists for a in self._above(c)}
+        return [c for c in self.gist.gists if c not in above]
+
+    def _members(self, a: str, but: str = "") -> List[str]:
+        """The things or sounds Agora has met that come under the general kind a."""
+        return [c for c in self._leaves() if c != but and a in self.g.ascend(c)
+                and not self._is_sub(c)]
 
     def _subs(self, kind: str) -> List[str]:
-        return [e.src for e in self.g.incoming(kind, "is_a") if e.src in self.gist.gists]
+        return [e.src for e in self.g.incoming(kind, "is_a")
+                if e.src in self.gist.gists and self._is_sub(e.src)]
 
-    def _kind_within(self, kind: str, x: Dict[str, float]) -> Optional[str]:
-        """Which finer kind of this sound it is, growing a new one when two readings alike
-        sit far from everything known (adaptive resonance, two alike before a new kind)."""
+    def _kind_within(self, kind: str, x: Dict[str, float],
+                     sense: str = "sound") -> Optional[str]:
+        """Which finer kind of this sound or thing it is, growing a new one when two
+        readings alike sit far from everything known (adaptive resonance, two alike before
+        a new kind)."""
+        if self._is_sub(kind) or is_under(self.g, kind, "agent"):
+            return None                        # one level of finer kinds; never people
+        vigil, need = self._keenness(kind, sense)
         subs = self._subs(kind)
         best, d = self.gist.nearest(x, subs)
-        if best and d <= VIGIL:
+        if best and d <= vigil:
             return best
         parent = self.gist.get(kind)
-        if parent is None or parent.n < MIN_FOR_SPLIT:
+        if parent is None or parent.n < need:
             return None
         far = parent.distance(x)
-        if far is None or far <= VIGIL:
+        if far is None or far <= vigil / 2:
             return None
-        pair = self.gist.odd_one(kind, x)
+        # The kind's gist has taken the first odd reading in and drifted toward it, so a
+        # second like it may now sit a little nearer: it still pairs with the one held
+        # aside, but is not held aside itself unless it is far on its own.
+        pair = self.gist.odd_one(kind, x, vigil, hold=far > vigil)
         if pair is None:
             return None
-        sub = self._new_kind(kind, pair, n=2)
+        sub = self._new_kind(kind, pair, n=2, sense=sense)
         self._born = sub                       # this reading is already in its gist
         return sub
 
-    def _new_kind(self, kind: str, x: Dict[str, float], n: int = 1) -> str:
+    def _keenness(self, kind: str, sense: str = "sound") -> Tuple[float, int]:
+        """How far off a reading must be to stand apart, and how many a kind needs before
+        it can split: a keener eye or ear (its gain) tells finer differences apart, and
+        within its specialization's focus it is keener still."""
+        gain = self.keen["audio" if sense == "sound" else "visual"]
+        lo, hi = VIGIL_BOUNDS
+        vigil = min(hi, max(lo, VIGIL / max(gain, 0.1)))
+        need = MIN_FOR_SPLIT
+        if any(is_under(self.g, kind, f) for f in self.keen["focus"] if f in self.g.concepts):
+            vigil, need = max(0.1, vigil * FOCUS_SHARPEN), FOCUS_MIN_FOR_SPLIT
+        return vigil, need
+
+    def _is_sub(self, c: str) -> bool:
+        """A finer kind Agora grew itself (music_s_2, table_2)."""
+        return any(e.source == "sensed" and re.fullmatch(re.escape(e.dst) + r"_\d+", c)
+                   for e in self.g.edges(c, "is_a"))
+
+    def _sub_in_list(self, sub: str) -> str:
+        """A finer kind in a list: 'jazz' (a kind of music is mass), 'the desk'."""
+        w = self._named(sub)
+        gs = self.gist.get(sub)
+        if w and gs is not None and gs.sense == "sight":
+            return f"the {w}"
+        return self._kind_say(sub)
+
+    def _say_sub(self, sub: str) -> str:
+        w = self._named(sub)
+        return f"{_article(w)} {w}" if w else self._kind_say(sub)
+
+    # ------------------------------------------------------------------ one map: sight with sound
+    def _together(self, thing: str, heard: List[str]) -> None:
+        """A thing in view while a sound was heard: one more piece of evidence that it
+        sounds like that; while some other sound was heard, one against. A pairing is
+        believed once it came at least twice and at least half the time."""
+        for k in heard:
+            self.L._link(thing, "sounds_like", k, 1.0, 1.0, TOGETHER)
+        for e in list(self.g.edges(thing, "sounds_like")):
+            if e.source == TOGETHER and e.dst not in heard:
+                self.L._link(thing, "sounds_like", e.dst, 0.0, 1.0, TOGETHER)
+
+    @staticmethod
+    def _believed(e) -> bool:
+        return e.source == TOGETHER and e.pos >= 2 and e.pos / max(e.total, 1) >= 0.5
+
+    def _heard_with(self, thing: str) -> List:
+        """Sounds believed to go with a thing, the finest kind first."""
+        es = [e for e in self.g.edges(thing, "sounds_like") if self._believed(e)]
+        es.sort(key=lambda e: (not self._is_sub(e.dst), -e.pos))
+        return es
+
+    def _seen_with(self, sound: str) -> List[str]:
+        return [e.src for e in self.g.incoming(sound, "sounds_like") if self._believed(e)]
+
+    def _new_kind(self, kind: str, x: Dict[str, float], n: int = 1,
+                  sense: str = "sound") -> str:
         i = 2
         while f"{kind}_{i}" in self.g.concepts:
             i += 1
         sub = f"{kind}_{i}"
         self.L._add(sub, ["Perception"], {}, "thing", "Perception")
         self.L._link(sub, "is_a", kind, 1.0, 1.0, "sensed")
-        gs = self.gist.gists[sub] = Gist(sub, "sound", n, x, {k: 0.0 for k in x})
+        gs = self.gist.gists[sub] = Gist(sub, sense, n, x, {k: 0.0 for k in x})
         self._to_map(sub, gs)
         self.gist.save()
         return sub
@@ -301,23 +424,47 @@ class SenseMap:
         parent = next((e.dst for e in self.g.edges(sub, "is_a")), "")
         gs, gp = self.gist.get(sub), self.gist.get(parent)
         bits = []
+        if gs and gp and gs.sense == "sight":
+            from engine.agora_senses import color_name
+            base = self.seen_as.get(parent) or self.L.word(parent)
+            rgb = ("red", "green", "blue")
+            if all(k in gs.mean and k in gp.mean for k in rgb):
+                cs = color_name(*(gs.mean[k] * 255 for k in rgb))
+                if cs != color_name(*(gp.mean[k] * 255 for k in rgb)):
+                    return f"the {cs} kind of {base}"
+            ls, lp = gs.mean.get("lightness"), gp.mean.get("lightness")
+            if ls is not None and lp is not None and abs(ls - lp) >= 0.1:
+                return f"the {'lighter' if ls > lp else 'darker'} kind of {base}"
+            return f"another kind of {base}"
         if gs and gp:
-            words = {"loudness": ("loud", "soft"), "pace": ("fast", "slow"),
-                     "pitch": ("high", "low"), "tone": ("tuneful", "rough")}
+            # (more, less, more than the rest, less than the rest): the plain word when the
+            # kind is that way on its own, the comparing word when it is only that way
+            # next to the rest (loud music that is softer than most music is "softer")
+            words = {"loudness": ("loud", "soft", "louder", "softer"),
+                     "pace": ("fast", "slow", "faster", "slower"),
+                     "pitch": ("high", "low", "higher", "lower"),
+                     "tone": ("tuneful", "rough", "more tuneful", "rougher")}
             diffs = sorted(((abs(gs.mean[k] - gp.mean[k]), k) for k in words
                             if k in gs.mean and k in gp.mean), reverse=True)
             for dv, k in diffs[:2]:
                 if dv >= 0.1:
-                    bits.append(words[k][0] if gs.mean[k] > gp.mean[k] else words[k][1])
+                    more = gs.mean[k] > gp.mean[k]
+                    plain = gs.mean[k] >= 0.5 if more else gs.mean[k] < 0.5
+                    w = words[k]
+                    bits.append((w[0] if more else w[1]) if plain else (w[2] if more else w[3]))
         base = MASS.get(parent, self.L.word(parent))
         return f"the {', '.join(bits)} kind of {base}" if bits else f"another kind of {base}"
 
-    def _log_scene(self, sense: str, scene: dict, concepts: List[str],
-                   loud: Optional[str] = None, beat: Optional[bool] = None) -> List[str]:
+    def _same(self, sense: str, scene: dict) -> bool:
+        """Still the scene it already took in: nothing new to learn from it."""
         prev = self.last.get(sense)
-        same = (prev is not None and prev.get("what") == scene["what"]
+        return (prev is not None and prev.get("what") == scene["what"]
                 and prev.get("loud") == scene.get("loud") and prev.get("beat") == scene.get("beat")
                 and scene["t"] - prev.get("t", 0) < FRESH[sense])
+
+    def _log_scene(self, sense: str, scene: dict, concepts: List[str],
+                   loud: Optional[str] = None, beat: Optional[bool] = None) -> List[str]:
+        same = self._same(sense, scene)
         self.last[sense] = scene
         if same:
             return []                          # still the same scene: no new experience
@@ -631,12 +778,18 @@ class SenseMap:
         return usable[0] if usable else None
 
     def _say_of(self, c: str) -> str:
+        if self._is_sub(c) and c in self.gist.gists and self.gist.gists[c].sense == "sight":
+            w = self._named(c)
+            return f"the {w}" if w else self._kind_say(c)
         if c in self.gist.gists and is_under(self.g, c, "sound_c") and c not in MASS and \
                 any(e.dst in MASS or e.dst.endswith("_s") for e in self.g.edges(c, "is_a")):
             if c not in SOUND_KINDS.values():
                 return self._kind_say(c)
         if c in MASS:
             return MASS[c]
+        if is_under(self.g, c, "sound_c") and c.endswith("_s"):
+            w = self.L.word(c)                 # an alarm, a machine: one of them
+            return f"{_article(w)} {w}"
         if is_under(self.g, c, "colour"):
             return COLOR_SAY.get(c, self.L.word(c))
         w = self.seen_as.get(c) or self.L.word(c)
@@ -657,7 +810,13 @@ class SenseMap:
                     if verb.startswith("sound"):
                         return f"I haven't heard {_article(w)} {w} yet, so I can't bring it to mind."
                     return f"I haven't seen {_article(w)} {w} yet, so I can't picture one."
-                self.topic = "see" if not is_under(self.g, c, "sound_c") else "hear"
+                sound = is_under(self.g, c, "sound_c")
+                if verb.startswith("sound") and not sound and self._is_thing(c):
+                    self.topic = "hear"
+                    return self._sound_of_thing(c)
+                if verb.startswith("look") and sound:
+                    return self._look_of_sound(c)
+                self.topic = "hear" if sound else "see"
                 return self.bring_to_mind(c)
         m = WHICH.match(low)
         if m and m.group(1) in COMPARE:
@@ -674,26 +833,83 @@ class SenseMap:
         m = KINDS.match(low)
         if m:
             c = self._resolve(m.group(1))
-            if c and is_under(self.g, c, "sound_c"):
+            if c and (is_under(self.g, c, "sound_c") or self._is_thing(c)):
                 return self._kinds_of(c)
         return None
 
     def bring_to_mind(self, c: str) -> str:
-        """What Agora pictures or hears in its mind for a concept: read off its gist."""
+        """What Agora pictures or hears in its mind for a concept: read off its gist. With
+        no gist of its own, it infers from the more general kind above it on the map, the
+        way an unknown word is read through what the map knows around it, and says it is
+        a guess."""
         gs = self.gist.get(c)
         sound = is_under(self.g, c, "sound_c")
         said = self._say_of(c)
         if gs is None:
+            guess = self._infer(c, sound)
+            if guess:
+                return guess
             if sound:
                 return f"I haven't heard {said} yet, so I can't bring it to mind."
             what = said if not self._is_thing(c) else f"{_article(self.L.word(c))} {self.L.word(c)}"
             return f"I haven't seen {what} yet, so I can't picture it."
         if gs.sense == "sound":
-            return self._mind_sound(c, gs, said)
-        return self._mind_sight(c, gs, said)
+            return self._mind_sound(c, gs, said) + self._things_with(c)
+        return self._mind_sight(c, gs, said) + self._sound_with(c)
 
-    def _mind_sound(self, c: str, gs: Gist, said: str) -> str:
-        m = gs.mean
+    def _infer(self, c: str, sound: bool) -> Optional[str]:
+        """The nearest more general kind it has met members of stands in for c: a chair
+        never seen is pictured from the made things it has seen. Not from the most general
+        kinds of all (any thing, any sound), which say nothing about c."""
+        for a in self._above(c):
+            if not self._above(a):
+                break                          # the top of the map: too general to guess from
+            ga, members = self.gist.get(a), self._members(a, but=c)
+            if ga is None or not members:
+                continue
+            body = self._sound_body(ga.mean) if sound else self._sight_body(ga.mean)
+            names = self._list([self._say_of(m) for m in members[:3]])
+            sort = "the one" if len(members) == 1 else "the"
+            verb = "heard" if sound else "seen"
+            w = self.L.word(c)
+            things = "sound" if sound else "thing"
+            return (f"I haven't {verb} {_article(w)} {w} yet. Going by {names}, {sort} "
+                    f"{things}{'' if len(members) == 1 else 's'} of the same general sort I've "
+                    f"{verb}, I'd guess it {'sounds' if sound else 'looks'} {body}.")
+        return None
+
+    def _sound_with(self, thing: str) -> str:
+        es = self._heard_with(thing)
+        if not es:
+            return ""
+        e = es[0]
+        return (f" I've heard {self._say_of(e.dst)} with it {int(e.pos)} of the "
+                f"{int(e.total)} times I listened while it was in view.")
+
+    def _things_with(self, sound: str) -> str:
+        ts = self._seen_with(sound)
+        return f" I've heard it with {self._list([self._say_of(t) for t in ts])}." if ts else ""
+
+    def _sound_of_thing(self, thing: str) -> str:
+        said = self._say_of(thing)
+        es = self._heard_with(thing)
+        if not es:
+            return f"I haven't heard anything I can tie to {said} yet."
+        k = es[0].dst
+        gk = self.gist.get(k)
+        body = f", {self._sound_body(gk.mean)}" if gk else ""
+        return (f"When I bring {said} to mind, I hear {self._say_of(k)}{body}. I heard that "
+                f"with it {int(es[0].pos)} of the {int(es[0].total)} times.")
+
+    def _look_of_sound(self, sound: str) -> str:
+        said = self._say_of(sound)
+        ts = self._seen_with(sound)
+        lead = f"{said[0].upper() + said[1:]} has no look of its own"
+        return f"{lead}, but I've seen {self._list([self._say_of(t) for t in ts])} with it." \
+            if ts else f"{lead}."
+
+    @staticmethod
+    def _sound_body(m: Dict[str, float]) -> str:
         bits = []
         if "loudness" in m:
             bits.append("loud" if m["loudness"] >= 0.5 else "soft" if m["loudness"] <= 0.15 else "")
@@ -709,38 +925,60 @@ class SenseMap:
         elif tone is not None and tone <= 0.2:
             tail = ", without clear notes"
         if bits:
-            body = (bits[0] if len(bits) == 1 else ", ".join(bits[:-1]) + " and " + bits[-1]) + tail
-        else:
-            body = "in between, not loud or soft, not fast or slow" + tail
-        out = f"When I bring {said} to mind, it's {body}."
-        subs = self._subs(c)
-        times = f"I've heard it {_times(gs.n)}"
-        if subs:
-            kinds = [self._kind_say(x) for x in subs]
-            out += f" {times}, and there's more than one kind: {self._list(kinds)}."
-        else:
-            out += f" {times}{self._varies(gs, 'sounds')}."
-        return out
+            return (bits[0] if len(bits) == 1 else ", ".join(bits[:-1]) + " and " + bits[-1]) + tail
+        return "in between, not loud or soft, not fast or slow" + tail
 
-    def _mind_sight(self, c: str, gs: Gist, said: str) -> str:
+    def _sight_body(self, m: Dict[str, float]) -> str:
         from engine.agora_senses import color_name
-        m = gs.mean
         parts = []
         light = m.get("lightness")
         tone = "light" if light is not None and light >= 0.65 else (
             "dark" if light is not None and light <= 0.3 else "")
         if all(k in m for k in ("red", "green", "blue")):
             col = color_name(m["red"] * 255, m["green"] * 255, m["blue"] * 255)
+            if col in ("white", "black", "gray"):
+                tone = ""                     # 'light white' says white twice
             parts.append(f"{tone} {col}".strip())
         elif tone:
             parts.append(tone)
         where = self._layout(m)
         if where:
             parts.append(where)
-        body = ", ".join(p for p in parts if p) or "hard to make out"
-        out = f"When I picture {said}, it's {body}."
-        out += f" I've seen it {_times(gs.n)}{self._varies(gs, 'looks')}."
-        return out
+        return ", ".join(p for p in parts if p) or "hard to make out"
+
+    def _rest(self, c: str, gs: Gist) -> Dict[str, float]:
+        """A kind's usual look or sound, once finer kinds have split off: its average with
+        theirs taken out, so the table is pictured as the tables that are not desks."""
+        subs = [self.gist.get(x) for x in self._subs(c)]
+        subs = [x for x in subs if x is not None]
+        left = gs.n - sum(x.n for x in subs)
+        if not subs or left < 1:
+            return gs.mean
+        return {k: min(1.0, max(0.0, (gs.n * v - sum(x.n * x.mean.get(k, v) for x in subs)) / left))
+                for k, v in gs.mean.items()}
+
+    def _mind_sound(self, c: str, gs: Gist, said: str) -> str:
+        out = f"When I bring {said} to mind, it's {self._sound_body(self._rest(c, gs))}."
+        return out + self._count_and_kinds(c, gs, "heard", "sounds")
+
+    def _mind_sight(self, c: str, gs: Gist, said: str) -> str:
+        members = [] if self._is_sub(c) else self._members(c)
+        if members:                            # a general kind: pictured from its members
+            return (f"When I picture {self._plain(c)}, going by {self._list([self._say_of(m) for m in members[:3]])}, "
+                    f"it's {self._sight_body(gs.mean)}.")
+        out = f"When I picture {said}, it's {self._sight_body(self._rest(c, gs))}."
+        return out + self._count_and_kinds(c, gs, "seen", "looks")
+
+    def _plain(self, c: str) -> str:
+        w = self.L.word(c)
+        return f"{_article(w)} {w}"
+
+    def _count_and_kinds(self, c: str, gs: Gist, verb: str, looks: str) -> str:
+        subs = self._subs(c)
+        times = f" I've {verb} it {_times(gs.n)}"
+        if subs:
+            return f"{times}, and there's more than one kind: {self._list([self._sub_in_list(x) for x in subs])}."
+        return f"{times}{self._varies(gs, looks)}."
 
     @staticmethod
     def _layout(m: Dict[str, float]) -> str:
@@ -829,14 +1067,18 @@ class SenseMap:
         return ""
 
     def _kinds_of(self, c: str) -> str:
-        said = self._say_of(c)
+        sound = is_under(self.g, c, "sound_c")
+        verb = "heard" if sound else "seen"
+        said = self._say_of(c) if sound else (self.seen_as.get(c) or self.L.word(c))
         subs = self._subs(c)
         if not self.gist.get(c):
-            return f"I haven't heard {said} yet."
+            return f"I haven't {verb} {said if sound else self._plain(c)} yet."
+        many = said if sound else said + "s"
         if not subs:
-            return f"Just one so far. All the {said} I've heard is alike enough to be one kind."
-        kinds = [self._kind_say(x) for x in subs]
-        return f"{len(subs) + 1} so far: {self._list(kinds)}, and the rest of the {said} I've heard."
+            return (f"Just one so far. All the {many} I've {verb} "
+                    f"{'is' if sound else 'are'} alike enough to be one kind.")
+        kinds = [self._sub_in_list(x) for x in subs]
+        return f"{len(subs) + 1} so far: {self._list(kinds)}, and the rest of the {many} I've {verb}."
 
     # ------------------------------------------------------------------ being told a name
     def _naming(self, low: str) -> Optional[str]:
@@ -865,6 +1107,14 @@ class SenseMap:
             self.L._name(word, sub, True, "named by you")
             self.L._link(ME, "perceives", sub, 1.0, 1.0, "sensed")
             return f"Got it: {word}, a kind of {MASS.get(kind, self.L.word(kind))}."
+        # a sight Agora told apart itself (a finer kind of table): the name is for that kind
+        if c and self._is_sub(c) and not self._named(c) and word not in self.L.coined \
+                and not self.g.lexicon.get(word):
+            parent = next((e.dst for e in self.g.edges(c, "is_a")), "")
+            self.L._name(word, c, True, "named by you")
+            self.L._link(ME, "perceives", c, 1.0, 1.0, "sensed")
+            base = self.seen_as.get(parent) or self.L.word(parent)
+            return f"Got it: {_article(word)} {word}, a kind of {base}."
         # a sight: the thing in view gets the name, and its gist starts here
         known = [cc for cc in self.g.lexicon.get(word, []) if self._is_thing(cc)]
         node = known[0] if known else f"seen_{word}"

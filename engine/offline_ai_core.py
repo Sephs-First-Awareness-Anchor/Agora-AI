@@ -508,16 +508,24 @@ class OfflineAI:
         self.response_composer.mind = self.mind
         # The concept map and its reasoning (stages 1 to 4): talk about things is
         # answered on the map, and what it learns is journaled in this companion's folder.
+        musical = "musician" in (self.specialization.primary.value,
+                                 self.specialization.secondary.value)
         try:
+            from .agora_gist import FOCUS
             from .agora_map_talk import MapTalk
-            self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"))
+            # its eye and ear are as keen as its specialization and birth made them, and
+            # lean toward what its specialization notices (a musician: kinds of music)
+            keen = {"visual": gains.get("visual", 1.0), "audio": gains.get("audio", 1.0),
+                    "focus": [f for sp in (self.specialization.primary.value,
+                                           self.specialization.secondary.value)
+                              for f in FOCUS.get(sp, ())]}
+            self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"),
+                                    keen=keen)
             self.response_composer.map_talk = self.map_talk
         except Exception as e:
             logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")
             self.map_talk = None
         # Hearing beyond words: music, rhythm and other sounds of the room
-        musical = "musician" in (self.specialization.primary.value,
-                                 self.specialization.secondary.value)
         try:
             self.hearing = SoundSense(str(self.storage_dir / self.account_id / "sound"),
                                       music_specialization=musical,

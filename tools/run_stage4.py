@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, sense_probe, GIST_PROBE,  # noqa: E402
+from engine.language_exam import (OFF_TEMPLATE, OFF_TEMPLATE_2, OFF_TEMPLATE_3, sense_probe, GIST_PROBE, MAP_PROBE,  # noqa: E402
                                   OFF_TEMPLATE_4, PATTERN_PROBE,
                                   off_template_exam,
                                   stage4_exam, taught_applicator)
@@ -51,6 +51,10 @@ FIRST_RUNS = {
     # seen got the wrong answer, the mug was called a cup, one brown thing was listed
     # twice, a new kind of music counted one hearing twice), fixed after.
     "gist_probe": {"turns": 17, "understood": 17, "right": 17},
+    # one map, general to fine (Dec 11): 18 of 18 on its first run; reading the replies
+    # showed 4 slips the scorer passed ('light white', a table pictured as the average of
+    # tables and desks, 'desk' with no article in a list, 'alarm' with no article)
+    "map_probe": {"turns": 18, "understood": 18, "right": 18},
 }
 
 
@@ -78,6 +82,10 @@ def main():
         gp = sense_probe(tmp, GIST_PROBE)
     gp = {"turns": gp["asks"], "understood": gp["understood"], "right": gp["right"],
           "rows": gp["log"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        mp = sense_probe(tmp, MAP_PROBE)
+    mp = {"turns": mp["asks"], "understood": mp["understood"], "right": mp["right"],
+          "rows": mp["log"]}
     res = {
         "first_runs": FIRST_RUNS,
         "template_exam": {"seeds": list(seeds), "total": ex["total"],
@@ -93,6 +101,7 @@ def main():
         "pattern_probe": _brief(pp),
         "sense_probe": _brief(sp),
         "gist_probe": _brief(gp),
+        "map_probe": _brief(mp),
         "word_coverage": word_coverage(),
     }
     OUT.write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
@@ -107,6 +116,7 @@ def main():
     print(f"pattern probe: {pp['right']}/{pp['turns']} (first run {FIRST_RUNS['pattern_probe']['right']})")
     print(f"sense probe: {sp['right']}/{sp['turns']} (first run {FIRST_RUNS['sense_probe']['right']})")
     print(f"gist probe: {gp['right']}/{gp['turns']} (first run {FIRST_RUNS['gist_probe']['right']}, 4 slips the scorer passed)")
+    print(f"map probe: {mp['right']}/{mp['turns']} (first run {FIRST_RUNS['map_probe']['right']}, 4 slips the scorer passed)")
     sh = ex["shapes"]
     print(f"sentence shapes in the template talks: {sh['heard']} heard, {sh['abstract']} taken "
           f"as shapes, {sh['answered_in']} answers given in one")

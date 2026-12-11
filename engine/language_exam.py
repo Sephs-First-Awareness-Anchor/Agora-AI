@@ -621,3 +621,47 @@ GIST_PROBE: List[Tuple] = [
     ("ask", "Do you hear jazz?", ["no", "talking"]),
     ("ask", "What does jazz sound like?", ["soft", "slow"]),
 ]
+
+# ---------------------------------------------------------------- one map, general to fine
+# Written before it was first run (Dec 11), after Sir asked that sight and hearing be
+# mapped like the language: from general kinds that can be inferred upon down to finer
+# detail, all on the same map. A thing never seen is pictured from the general kind above
+# it, as a guess; a thing seen to differ is told apart into finer kinds; what is seen and
+# heard together is linked on the map. Nothing is guessed from the most general kinds.
+CAT = _frame(0.55, (150, 120, 90), 0.55, 0.5)
+WHITE_TABLE = _frame(0.85, (235, 235, 230), 0.9, 0.7)
+RADIO = _frame(0.2, (40, 40, 45), 0.2, 0.2)
+
+MAP_PROBE: List[Tuple] = [
+    ("feel", 10, ["mug"], None, MUG),
+    ("ask", "What does a chair look like?", ["guess", "the mug", "white"]),
+    ("ask", "What does a phone look like?", ["guess", "white"]),
+    ("feel", 50, ["cat"], None, CAT),
+    ("ask", "What does a dog look like?", ["guess", "the cat"]),
+    ("ask", "What does an alarm sound like?", ["haven't heard"]),
+    ("feel", 100, ["table"], None, TABLE),
+    ("feel", 150, ["table"], None, _frame(0.3, (121, 81, 40), 0.45, 0.15, jitter=0.01)),
+    ("feel", 200, ["table"], None, _frame(0.3, (119, 79, 40), 0.45, 0.15, jitter=0.02)),
+    ("ask", "How many kinds of tables have you seen?", ["one"]),
+    ("feel", 250, ["table"], None, WHITE_TABLE),
+    ("ask", "How many kinds of tables have you seen?", ["one"]),
+    ("feel", 300, ["table"], None, _frame(0.85, (233, 233, 228), 0.9, 0.7, jitter=0.01)),
+    ("ask", "What do you see?", ["white kind of table"]),
+    ("ask", "That's a desk.", ["desk", "kind of table"]),
+    ("ask", "How many kinds of tables have you seen?", ["2", "desk"]),
+    ("ask", "Picture the desk.", ["white"]),
+    ("ask", "What does the table look like?", ["desk"]),
+    ("feel", 400, ["radio"], _sound(**ROCK), RADIO),
+    ("ask", "What does the radio sound like?", ["haven't heard anything"]),
+    ("feel", 500, ["radio"], _sound(**ROCK, jitter=0.01), RADIO),
+    ("feel", 600, ["radio"], _sound(**ROCK, jitter=-0.01), RADIO),
+    ("ask", "What does the radio sound like?", ["music", "loud", "3 of the 3"]),
+    ("ask", "What does music look like?", ["no look", "radio"]),
+    ("ask", "Picture the radio.", ["black", "music"]),
+    ("feel", 700, ["table"], _sound(**TALK), TABLE),
+    ("feel", 800, ["table"], _sound(**TALK), _frame(0.3, (121, 81, 40), 0.45, 0.15, jitter=0.01)),
+    ("ask", "What does the table sound like?", ["haven't heard anything"]),
+    ("restart",),
+    ("ask", "What does the radio sound like?", ["music"]),
+    ("ask", "Picture the desk.", ["white"]),
+]

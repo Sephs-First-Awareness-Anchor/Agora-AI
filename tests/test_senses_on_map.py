@@ -33,6 +33,15 @@ Agora can bring a table or a sound to mind, and let those understandings grow:
                           splits into kinds (that would be telling voices apart)
   G5 in thought         - a thought that lights up a concept takes its sensed qualities
                           into its picture (stage 3 imagery)
+  G6 a musician's ear   - a musically inclined Agora tells apart music an ordinary one
+                          hears as the same, describes it without contradicting itself,
+                          and the app gives each companion the eye and ear its
+                          specialization makes (gains, and its focus: a guardian's alarms)
+  G7 one map            - the map probe passes in full (an unseen thing pictured from the
+                          general kind above it, and never from the most general kinds;
+                          finer kinds of sights; what is seen and heard together linked),
+                          its first run is on record, a thought about the radio brings
+                          music and loudness to mind, and talking is never tied to a sight
 """
 import json
 import tempfile
@@ -201,6 +210,59 @@ class TestSensesOnMap(unittest.TestCase):
             pic = t.picture(Question("inherit", "music_s", "has_property", "calm"))
             if "loud" not in pic:
                 bugs.append("G5 a thought about music does not bring its loudness to mind")
+
+        # G6 a musician's ear
+        near = dict(ROCK, rms=0.22, onset=0.16, centroid=1900, peak=(2, 9))
+        for musical in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                mt = MapTalk(tmp, keen={"audio": 1.3, "focus": ["music_s"]} if musical else
+                             {"audio": 1.1})
+                clock = {"t": 0.0}
+                mt._clock = lambda: clock["t"]
+                for i, spec in enumerate([ROCK, ROCK, ROCK, near, near]):
+                    clock["t"] = 100.0 * (i + 1)
+                    mt.observe(sound=_sound(**spec))
+                subs = [c for c in mt.L.g.concepts if c.startswith("music_s_")]
+                if bool(subs) != musical:
+                    bugs.append(f"G6 musical={musical} grew kinds {subs}")
+                if musical:
+                    heard = mt.answer("What do you hear?")
+                    if "soft kind" in heard and "It's loud" in heard:
+                        bugs.append(f"G6 contradicts itself: {heard}")
+        src = (ROOT / "engine" / "offline_ai_core.py").read_text()
+        if "keen=keen" not in src.split("MapTalk(", 1)[-1][:200]:
+            bugs.append("G6 the app does not give a musician companion the keener ear")
+
+        # G6 (other focuses): a guardian is keener about alarms, not about music
+        with tempfile.TemporaryDirectory() as tmp:
+            mt = MapTalk(tmp, keen={"audio": 1.1, "focus": ["alarm_s"]})
+            mt._language()
+            sm = mt.senses
+            if not (sm._keenness("alarm_s")[1] == 2 and sm._keenness("music_s")[1] == 3):
+                bugs.append("G6 a guardian's focus on alarms is not keener than on music")
+
+        # G7 one map
+        from engine.agora_thought import Thinker
+        from engine.concept_methods import Question
+        from engine.language_exam import MAP_PROBE
+        from engine.map_exams import trained_applicator
+        from engine.transient import Mind
+        with tempfile.TemporaryDirectory() as tmp:
+            r = sense_probe(tmp, MAP_PROBE)
+            if r["right"] < r["asks"]:
+                missed = [f"{x['said']} -> {x['reply']}" for x in r["log"] if not x["right"]]
+                bugs.append(f"G7 map probe {r['right']}/{r['asks']}: {missed}")
+            mt = MapTalk(tmp)
+            mt._language()
+            g = mt.L.g
+            pic = Thinker(g, trained_applicator(), Mind(), write_back=False).picture(
+                Question("inherit", "seen_radio", "has_property", "calm"))
+            if "music_s" not in pic or "loud" not in pic:
+                bugs.append("G7 a thought about the radio does not bring its music to mind")
+            if g.edge("seen_table", "sounds_like", "talking_s"):
+                bugs.append("G7 talking was tied to a sight")
+        if FIRST_RUNS.get("map_probe", {}).get("right") != 18:
+            bugs.append("G7 first run of the map probe not on record")
 
         self.assertEqual(bugs, [], "\n".join(bugs))
 

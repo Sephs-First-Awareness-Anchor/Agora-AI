@@ -38,8 +38,11 @@ RECENT = 3                                     # turns a map topic stays the top
 
 
 class MapTalk:
-    def __init__(self, data_dir: str, applicator=None):
+    def __init__(self, data_dir: str, applicator=None, keen: Optional[dict] = None):
         self.data_dir = data_dir
+        # this companion's eye and ear: visual and audio gains, and what its
+        # specialization leans toward (engine/agora_gist.py FOCUS)
+        self.keen = dict(keen or {})
         self._app = applicator
         self.L = None
         self.turn = 0
@@ -60,7 +63,8 @@ class MapTalk:
             os.makedirs(self.data_dir, exist_ok=True)
             self.L = Language(load_map(), app, store=os.path.join(self.data_dir, "journal.json"))
             from engine.agora_sense_map import SenseMap
-            self.senses = SenseMap(self.L, **({"clock": self._clock} if self._clock else {}))
+            self.senses = SenseMap(self.L, keen=self.keen,
+                                   **({"clock": self._clock} if self._clock else {}))
         return self.L
 
     _clock = None                              # tests may set a clock before the first turn

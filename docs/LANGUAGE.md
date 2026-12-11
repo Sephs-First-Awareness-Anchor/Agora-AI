@@ -25,6 +25,7 @@ kept in `docs/stage4_results.json` under `first_runs`.
 | Pattern probe (14 turns, sentence shapes) | 10 right (1 slip the scorer passed) | 14 right |
 | Sense probe (23 questions, what Agora sees and hears) | 19 right, 20 answered | 23 right |
 | Gist probe (17 questions, bringing sights and sounds to mind) | 17 right (4 slips the scorer passed) | 17 right |
+| Map probe (18 questions, sight and sound from general to fine on one map) | 18 right (4 slips the scorer passed) | 18 right |
 
 Probe 3 was written after Sir's Dec 11 note ("that is where the base level of knowledge
 is suppose to help... it should be able to infer about a words meaning hence the map")
@@ -216,6 +217,52 @@ one, it answered as if asked what it sees; it called the owner's mug a cup; one 
 thing was listed twice ("something brown and something that looks like the table"); a
 new kind of music counted one hearing twice. All are fixed.
 
+## Sight and sound on one map, from general to fine
+
+Sir, the same evening: "think like how we did the language where in we mapped from a
+generalized concept that could be inferred upon into finer detail. Vision and audio need
+that same treatment. And they all need to be the same map." And: "other specializations
+maybe more inclined as well in different ways across all the modalities."
+
+- **Every level has a gist.** A sighting folds into what it was and into every more
+  general kind above it on the map: the mug into cups, containers and made things; a
+  kind of music into music and into sound. General kinds get a picture of their own.
+- **Inferring the unseen.** Asked about something never seen, Agora pictures it from the
+  nearest general kind it has met members of, and says it is a guess: "I haven't seen a
+  chair yet. Going by the mug, the one thing of the same general sort I've seen, I'd guess
+  it looks white." It never guesses from the most general kinds of all (any thing, any
+  sound), which say nothing: "I haven't heard an alarm yet."
+- **Finer detail for sights too.** Two sightings alike that sit far from how a thing
+  usually looks become a finer kind ("the white kind of table"), which the owner can
+  name ("That's a desk"). The table is then pictured as the tables that are not desks.
+  People never split into kinds by how they look, as voices never do by how they sound.
+- **Seen and heard together.** A thing in view while a sound is heard gains one piece of
+  evidence on the map's own "sounds like" link; heard with some other sound, one piece
+  against. It is believed after at least two times and at least half the time: "When I
+  bring the radio to mind, I hear music, loud and fast. I heard that with it 3 of the 3
+  times." Talking and quiet are never tied to a sight. Because the link is on the map, a
+  thought about the radio lights music, and music's loudness, with it.
+- **Each specialization's eye and ear.** How finely an Agora tells sights and sounds apart
+  follows its visual and audio gains, which its specialization pair and its birth
+  multipliers already set. On top of that, each of six specializations leans toward a
+  part of the map, where finer kinds show sooner (after two readings, not three): the
+  musician toward music, the guardian toward alarms, the listener toward the everyday
+  sounds of a room, the builder toward made things, the explorer toward living things, and
+  the artist toward everything it sees. The others differ only by their gains.
+
+Methods, and what we changed: basic-level and hierarchical categories (Rosch and others
+1976); inferring a new kind's properties from what its category's members share, as
+children do (Kemp, Perfors and Tenenbaum 2007); cross-channel binding of what keeps coming
+together (Roy and Pentland 2002); adaptive resonance's vigilance as the keenness setting
+(Carpenter and Grossberg 1987). Adaptive resonance uses one vigilance for everything; ours
+sets it per sense from the companion's gains and sharpens it within its specialization's
+focus. A finer kind's average is taken out of its parent's to picture the usual kind.
+
+The map probe (18 questions) was written for this and run once: 18 right. Reading the
+replies showed four slips the scorer passed: "light white" and "dark black"; the table
+pictured as the average of tables and desks (orange); "desk" with no article in a list;
+"alarm" with no article. All are fixed.
+
 ## Words the map does not hold
 
 Before this fix the conversation layer never asked the general knowledge pack Agora is
@@ -341,7 +388,7 @@ From probe 1:
 - `engine/agora_sense_map.py`: what is seen and heard, as experience on the map.
 - `engine/agora_gist.py`: the gist of each thing seen and kind of sound heard.
 - `tests/test_map_in_app.py` and `tests/test_senses_on_map.py`: combined checks through
-  the app, bug rosters A1 to A4, S1 to S6 and G1 to G5.
+  the app, bug rosters A1 to A4, S1 to S6 and G1 to G7.
 
 ## Limits, said plainly
 
@@ -371,8 +418,9 @@ From probe 1:
   .txt files).
 - **The senses are only as fine as their readings.** Sight gives colours that stand out,
   movement and named things, not what an object is; hearing gives one kind of sound per
-  listening break. The map can only reason as finely as that. Seeing and hearing in the
-  same moment are not yet linked to each other. The gist of a thing is only as good as
+  listening break. The map can only reason as finely as that. A sight and a sound are
+  linked only by coming together, so a radio that is on when the television is too can
+  be tied to the wrong sound until the evidence evens out. The gist of a thing is only as good as
   the camera's view of it: a blurred grid of light and dark and one colour, not its shape.
-  New kinds grow for sounds only so far; for sights the owner's names make the kinds.
+  Agora grows one level of finer kinds below what it was told or heard, not more.
 - **WordNet stays** as a lookup until the map's own lexicon covers more.

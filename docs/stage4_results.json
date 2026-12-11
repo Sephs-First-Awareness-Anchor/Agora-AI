@@ -42,6 +42,11 @@
    "turns": 17,
    "understood": 17,
    "right": 17
+  },
+  "map_probe": {
+   "turns": 18,
+   "understood": 18,
+   "right": 18
   }
  },
  "template_exam": {
@@ -812,6 +817,104 @@
    {
     "said": "What does jazz sound like?",
     "reply": "When I bring jazz to mind, it's soft, low and slow, with clear notes. I've heard it 3 times, and it sounds about the same each time.",
+    "right": true
+   }
+  ]
+ },
+ "map_probe": {
+  "turns": 18,
+  "understood": 18,
+  "right": 18,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What does a chair look like?",
+    "reply": "I haven't seen a chair yet. Going by the mug, the one thing of the same general sort I've seen, I'd guess it looks white, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does a phone look like?",
+    "reply": "I haven't seen a phone yet. Going by the mug, the one thing of the same general sort I've seen, I'd guess it looks white, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does a dog look like?",
+    "reply": "I haven't seen a dog yet. Going by the cat, the one thing of the same general sort I've seen, I'd guess it looks orange, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does an alarm sound like?",
+    "reply": "I haven't heard an alarm yet, so I can't bring it to mind.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "Just one so far. All the tables I've seen are alike enough to be one kind.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "Just one so far. All the tables I've seen are alike enough to be one kind.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see the white kind of table.",
+    "right": true
+   },
+   {
+    "said": "That's a desk.",
+    "reply": "Got it: a desk, a kind of table.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "2 so far: the desk, and the rest of the tables I've seen.",
+    "right": true
+   },
+   {
+    "said": "Picture the desk.",
+    "reply": "When I picture the desk, it's white, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it 5 times, and there's more than one kind: the desk.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "I haven't heard anything I can tie to the radio yet.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "When I bring the radio to mind, I hear music, loud, high and fast, with clear notes. I heard that with it 3 of the 3 times.",
+    "right": true
+   },
+   {
+    "said": "What does music look like?",
+    "reply": "Music has no look of its own, but I've seen the radio with it.",
+    "right": true
+   },
+   {
+    "said": "Picture the radio.",
+    "reply": "When I picture the radio, it's black, about as light all over. I've seen it 3 times, and it looks about the same each time. I've heard music with it 3 of the 3 times I listened while it was in view.",
+    "right": true
+   },
+   {
+    "said": "What does the table sound like?",
+    "reply": "I haven't heard anything I can tie to the table yet.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "When I bring the radio to mind, I hear music, loud, high and fast, with clear notes. I heard that with it 3 of the 3 times.",
+    "right": true
+   },
+   {
+    "said": "Picture the desk.",
+    "reply": "When I picture the desk, it's white, darker at the bottom. I've seen it twice, and it looks about the same each time.",
     "right": true
    }
   ]
