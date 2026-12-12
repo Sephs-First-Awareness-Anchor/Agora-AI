@@ -22,6 +22,7 @@ from kivy.app import App
 from kivy.clock import Clock
 import hashlib
 import json
+from engine.agora_safe_files import write_json
 
 
 class ModernTextInput(TextInput):
@@ -383,8 +384,7 @@ class LoginScreen(Screen):
         
         if users_file:
             try:
-                with open(users_file, 'w') as f:
-                    json.dump(users, f, indent=2)
+                write_json(users_file, users, indent=2)
             except:
                 pass
         

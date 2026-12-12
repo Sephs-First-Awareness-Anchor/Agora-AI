@@ -12,6 +12,15 @@ fails, no reply reaches the chat, the face is off its stage, or a chat
 bubble spills or clips its text. Mock audio stands in for the phone's
 microphone and speech engines, and hard links are refused as on Android.
 
+Then it closes the app and opens it again on the same saved data, as an
+owner does the next day (Dec 12: reopening after a session crashed on the
+phone). The reopen roster:
+  R1 reopen activates   the saved companion comes back without an error
+  R2 reopen replies     it answers in the chat after the reopen
+  R3 pause releases     going to the background lets go of camera and mic
+  R4 resume retakes     coming back takes the camera and mic again
+  R5 log export         the exported log holds both sessions' conversation
+
 Usage: KIVY_NO_ARGS=1 xvfb-run -a python tests/meet_flow_check.py
 """
 
@@ -25,7 +34,8 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("KIVY_NO_ARGS", "1")
-os.environ["HOME"] = tempfile.mkdtemp(prefix="agora-meet-")
+# The reopen phase runs in a second process on the same saved data.
+os.environ["HOME"] = os.environ.get("AGORA_MEET_HOME") or tempfile.mkdtemp(prefix="agora-meet-")
 
 from kivy.base import ExceptionHandler, ExceptionManager  # noqa: E402
 from kivy.clock import Clock  # noqa: E402
@@ -46,7 +56,8 @@ MESSAGES = ["how are you doing today, I wanted to tell you a long story "
             "hi, my dog Deeni loves the park",
             "the park was sunny today",
             "thanks for listening"]
-UI_TEXT = ("Send", "Tap to Speak", "Delete local voice-learning data")
+UI_TEXT = ("Send", "Tap to Speak", "Export interaction log",
+           "Delete local voice-learning data")
 problems = []
 
 
@@ -132,14 +143,106 @@ class MeetFlow(KOCompanionApp):
                 problems.append(f"A chat bubble clips its text: {bubble.text[:30]!r}")
 
 
+REOPEN_MESSAGES = ["hi again", "do you remember Deeni"]
+
+
+class ReopenFlow(KOCompanionApp):
+    """The next day: open the app on yesterday's saved companion."""
+
+    def on_start(self):
+        super().on_start()
+        ExceptionManager.add_handler(RecordEverything())
+        Clock.schedule_once(self.reopen, 1.0)
+
+    def _show_error_popup(self, message, title="Error"):
+        problems.append(f"popup [{title}]: {message}")
+
+    def _show_activation_error(self, message):
+        problems.append(f"R1 reopen activates: {message}")
+
+    def reopen(self, dt):
+        try:
+            self.screen_manager.current = "platform_home"
+            self.screen_manager.get_screen("platform_home")._launch_ai()
+        except Exception:
+            problems.append("R1 reopen activates: " + traceback.format_exc())
+        Clock.schedule_once(self.chat, 3.0)
+
+    def chat(self, dt):
+        if not getattr(self, "_ai_activated", False) or self.ai_runtime is None:
+            problems.append("R1 reopen activates: the saved companion did not come back")
+            self.stop()
+            return
+        companion = self.screen_manager.get_screen("companion")
+        for message in REOPEN_MESSAGES:
+            companion.text_input.text = message
+            companion._send_message()
+        Clock.schedule_once(self.pause_and_resume, 4.0)
+
+    def pause_and_resume(self, dt):
+        companion = self.screen_manager.get_screen("companion")
+        texts = [w.text for w in companion.walk()
+                 if isinstance(getattr(w, "text", None), str) and w.text]
+        last = texts.index(REOPEN_MESSAGES[-1]) if REOPEN_MESSAGES[-1] in texts else -1
+        replies = [t for t in texts[last + 1:] if t not in UI_TEXT]
+        if last < 0 or not replies:
+            problems.append("R2 reopen replies: no reply reached the chat after reopening")
+        runtime = self.ai_runtime
+        vision = runtime.vision
+        self.ai_runtime.enable_listening()
+        if self.on_pause() is not True:
+            problems.append("R3 pause releases: on_pause did not answer True")
+        if runtime.listening_enabled or (vision and vision.is_active()):
+            problems.append("R3 pause releases: camera or microphone still held while paused")
+        self.on_resume()
+        Clock.schedule_once(self.after_resume, 1.0)
+
+    def after_resume(self, dt):
+        runtime = self.ai_runtime
+        if runtime.vision and not runtime.vision.is_active():
+            problems.append("R4 resume retakes: the camera did not come back")
+        if not runtime.listening_enabled:
+            problems.append("R4 resume retakes: listening did not come back")
+        try:
+            where = self.export_interaction_log(share=False)
+            text = open(where, encoding="utf-8").read()
+            for said in (MESSAGES[1], REOPEN_MESSAGES[-1]):
+                if said not in text:
+                    problems.append(f"R5 log export: {said!r} missing from the log")
+            if "Crash records" not in text:
+                problems.append("R5 log export: no crash-record section")
+        except Exception:
+            problems.append("R5 log export: " + traceback.format_exc())
+        self.stop()
+
+
+def _report(label):
+    if problems:
+        print(f"{label} FAILED")
+        for problem in problems:
+            print(problem)
+        sys.exit(1)
+    print(f"{label} OK")
+
+
 if __name__ == "__main__":
+    if "--reopen" in sys.argv:
+        try:
+            ReopenFlow().run()
+        except Exception:
+            problems.append(traceback.format_exc())
+        _report("REOPEN FLOW")
+        sys.exit(0)
     try:
         MeetFlow().run()
     except Exception:
         problems.append(traceback.format_exc())
-    if problems:
-        print("MEET FLOW FAILED")
-        for problem in problems:
-            print(problem)
-        sys.exit(1)
-    print("MEET FLOW OK")
+    _report("MEET FLOW")
+    # Close the app and open it again on the same saved data.
+    import subprocess
+    env = dict(os.environ, AGORA_MEET_HOME=os.environ["HOME"])
+    done = subprocess.run([sys.executable, "-B", os.path.abspath(__file__), "--reopen"],
+                          env=env, capture_output=True, text=True)
+    tail = [l for l in done.stdout.splitlines() if not l.startswith("[")]
+    print("\n".join(tail[-12:]))
+    sys.exit(done.returncode)

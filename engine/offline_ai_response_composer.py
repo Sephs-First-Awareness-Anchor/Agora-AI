@@ -52,6 +52,7 @@ from .agora_sync.offline_ai_capabilities import (
     onboarding_letter,
 )
 from .perception.wisdom import ExpressionWisdomStore, WisdomShard
+from .agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -466,8 +467,7 @@ class AIVariationProfile:
     def save(self, storage_dir: Path):
         try:
             Path(storage_dir).mkdir(parents=True, exist_ok=True)
-            with open(Path(storage_dir) / self.FILE_NAME, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
+            write_json(Path(storage_dir) / self.FILE_NAME, self.to_dict(), indent=2)
         except Exception as e:
             logger.error(f"[COMPOSER] Could not save variation profile: {e}")
 
@@ -1442,8 +1442,7 @@ class LearnedResponseComposer:
             "wisdom": self.wisdom.to_dict(),
         }
         try:
-            with open(self.storage_dir / ConversationalMemory.FILE_NAME, "w") as f:
-                json.dump(state, f, indent=2)
+            write_json(self.storage_dir / ConversationalMemory.FILE_NAME, state, indent=2)
         except Exception as e:
             logger.error(f"[COMPOSER] Failed to save state: {e}")
 

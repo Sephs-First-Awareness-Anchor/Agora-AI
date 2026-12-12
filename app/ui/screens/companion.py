@@ -307,15 +307,30 @@ class CompanionScreen(Screen):
         self.mic_btn.bind(on_release=self._toggle_listening)
         content.add_widget(self.mic_btn)
 
+        tools_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(30))
+        export_log = Button(text="Export interaction log",
+                            font_size=dp(12), background_color=(0,0,0,0),
+                            color=(0.7,0.7,0.8,1))
+        export_log.bind(on_release=self._export_log)
         erase_voice = Button(text="Delete local voice-learning data",
-                             font_size=dp(12), size_hint_y=None, height=dp(30),
-                             background_color=(0,0,0,0),
+                             font_size=dp(12), background_color=(0,0,0,0),
                              color=(0.7,0.7,0.8,1))
         erase_voice.bind(on_release=self._confirm_voice_erase)
-        content.add_widget(erase_voice)
+        tools_row.add_widget(export_log)
+        tools_row.add_widget(erase_voice)
+        content.add_widget(tools_row)
 
         root.add_widget(content)
         self.add_widget(root)
+
+    def _export_log(self, *args):
+        """Save the whole conversation, journal and any crash records to a file."""
+        try:
+            where = App.get_running_app().export_interaction_log()
+            self.status_label.text = f"Log saved to {where}"
+        except Exception as exc:
+            logger.error(f"[COMPANION] Log export failed: {exc}", exc_info=True)
+            self.status_label.text = f"Could not export the log: {exc}"
 
     def _confirm_voice_erase(self, *args):
         """Owner-confirmed deletion; birth and its specialization stay frozen."""

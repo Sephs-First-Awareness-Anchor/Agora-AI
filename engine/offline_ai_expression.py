@@ -92,6 +92,7 @@ from pathlib import Path
 from collections import defaultdict, deque
 
 from .offline_ai_system import add_version_metadata, engine as migration_engine, STATE_VERSION
+from .agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -401,10 +402,7 @@ class SelfGenerativeEvolution:
     def _save_state(self):
         state = {"templates": {m: dict(c) for m, c in self.template_learner.templates.items()}, "co_occurrences": {str(k): v for k, v in self.evolution_registry.co_occurrence_counts.items()}, "hybrids": {k: list(v) for k, v in self.evolution_registry.hybrids.items()}, "hybrid_depths": self.evolution_registry.hybrid_depths, "concepts": {k: v.to_dict() for k, v in self.concepts.items()}}
         try:
-            with open(self.persistence_dir / "evolution_state.json", 'w') as f:
-                json.dump(state, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "evolution_state.json", state, indent=2)
         except Exception as e:
             logger.error(f"[EVOLUTION] Failed to save state: {e}")
     def _load_state(self):
@@ -604,10 +602,7 @@ class LexiconManager:
             "entries": {w: e.to_dict() for w, e in self.entries.items()}
         }
         try:
-            with open(self.persistence_dir / "lexicon_state.json", 'w') as f:
-                json.dump(state, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "lexicon_state.json", state, indent=2)
         except Exception as e:
             logger.error(f"[LEXICON] Failed to save state: {e}")
 
@@ -811,10 +806,7 @@ class SoundConceptMemory:
 
     def _save_state(self):
         try:
-            with open(self.persistence_dir / "sound_concept_state.json", 'w') as f:
-                json.dump(self.to_dict(), f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "sound_concept_state.json", self.to_dict(), indent=2)
         except Exception as e:
             logger.error(f"[SOUND MEM] Failed to save state: {e}")
 
@@ -881,10 +873,7 @@ class AudioManager:
             "phonetic_memory": self.phonetic_memory.to_dict()
         }
         try:
-            with open(self.persistence_dir / "audio_state.json", 'w') as f:
-                json.dump(state, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "audio_state.json", state, indent=2)
         except Exception as e:
             logger.error(f"[AUDIO] Failed to save state: {e}")
         self.sound_concept_memory._save_state()
@@ -1074,10 +1063,7 @@ class VisionManager:
             "concept_memory": self.concept_memory.to_dict()
         }
         try:
-            with open(self.persistence_dir / "vision_state.json", 'w') as f:
-                json.dump(state, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "vision_state.json", state, indent=2)
         except Exception as e:
             logger.error(f"[VISION] Failed to save state: {e}")
     def _load_state(self):
@@ -1138,10 +1124,7 @@ class VoiceProfileManager:
         try:
             data = {"session_id": session_id, "profiles": {fid: p.to_dict() for fid, p in self.profiles.items()}}
             add_version_metadata(data, "voice_profiles")
-            with open(self.profiles_file, 'w') as f:
-                json.dump(data, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.profiles_file, data, indent=2)
         except Exception as e: logger.error(f"[VOICE] Failed to save profiles: {e}")
     def load_profiles(self, highest_session_id: str = ""):
         if not self.profiles_file.exists(): return
@@ -1496,7 +1479,7 @@ class LanguageBootstrap:
     def save_state(self, session_id: str = ""):
         state = {"session_id": session_id, "voice_genome": self.harmony.voice_genome, "conversation_context": self.conversation_context[-10:]}
         add_version_metadata(state, "language")
-        with open(self.persistence_dir / "language_bootstrap_state.json", 'w') as f: json.dump(state, f, indent=2)
+        write_json(self.persistence_dir / "language_bootstrap_state.json", state, indent=2)
         if self.intent_evolution and self.intent_evolution.evo: self.intent_evolution.evo._save_state()
     def load_state(self, highest_session_id: str = ""):
         path = self.persistence_dir / "language_bootstrap_state.json"
@@ -2340,18 +2323,15 @@ def update_bubble_state(policy, animator):
 class ExpressionPersistence:
     def save(self, path, affect: AffectState, habit_engine: ExpressionHabitEngine):
         try:
-            with open(path, "w") as f:
-                json.dump({
-                    "affect": {
-                        "valence": affect.valence,
-                        "arousal": affect.arousal,
-                        "dominance": affect.dominance
-                    },
-                    "habits": habit_engine.habits,
-                    "smartcount": habit_engine.smartcount.counts
-                }, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(path, {
+                "affect": {
+                    "valence": affect.valence,
+                    "arousal": affect.arousal,
+                    "dominance": affect.dominance
+                },
+                "habits": habit_engine.habits,
+                "smartcount": habit_engine.smartcount.counts
+            }, indent=2)
         except Exception as e:
             logger.error(f"[EXPRESSION] Failed to save state to {path}: {e}")
 

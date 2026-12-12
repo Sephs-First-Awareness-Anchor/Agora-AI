@@ -112,6 +112,25 @@ jobs:
           # Display key settings
           grep -E "^android\.(api|minapi|ndk)" buildozer.spec || true
 
+      - name: Sign with the project's one debug key, and number the build
+        run: |
+          set -euxo pipefail
+          # Every runner otherwise makes a fresh debug key, and Android refuses
+          # to install an update signed by a different key ("App not
+          # installed"). One committed debug key (Android's standard debug
+          # passwords, not a secret) lets each new APK install over the last
+          # one and keep the companion's data.
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+          # A versionCode that only goes up. Builds before this one used
+          # p4a's default 102610101 (10, minsdk 26, version 0.1.1).
+          CODE=$((102700000 + GITHUB_RUN_NUMBER))
+          sed -i "s/^#\?android.numeric_version = .*/android.numeric_version = $CODE/" buildozer.spec
+          grep "^android.numeric_version" buildozer.spec
+          printf '{"version_code": %s, "commit": "%s", "run": %s}\n' \
+            "$CODE" "${GITHUB_SHA::7}" "$GITHUB_RUN_NUMBER" > app/build_info.json
+          cat app/build_info.json
+
       - name: Drop the packaged app from the restored cache
         run: |
           set -euxo pipefail
@@ -145,6 +164,15 @@ jobs:
           echo "Checking for APK files..." | tee -a build.log
           ls -la bin/ 2>/dev/null | tee -a build.log || echo "No bin directory found" | tee -a build.log
           find . -name "*.apk" -type f 2>/dev/null | head -10 | tee -a build.log
+
+      - name: Check the APK carries the project's debug key
+        run: |
+          set -euxo pipefail
+          APKSIGNER=$(find ~/.buildozer -name apksigner -type f | sort | tail -1)
+          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep -m1 "SHA256:" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          GOT=$("$APKSIGNER" verify --print-certs bin/*.apk | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+          echo "want $WANT got $GOT"
+          test "$WANT" = "$GOT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

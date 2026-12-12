@@ -112,6 +112,7 @@ from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BA
 from .agora_knowledge import WordKnowledge
 from .agora_mind import Mind
 from .agora_dialogue import is_question
+from .agora_safe_files import write_json
 
 # Pretrained library loader for first-boot data injection
 try:
@@ -723,14 +724,11 @@ class OfflineAI:
                         profile.favorite_color = saved_profile["favorite_color"]
                         profile.mode = saved_profile["mode"]
             elif profile:
-                with open(onboarding_file, 'w') as f:
-                    json.dump({
-                        "ai_name": profile.ai_name,
-                        "favorite_color": profile.favorite_color,
-                        "mode": profile.mode
-                    }, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
+                write_json(onboarding_file, {
+                    "ai_name": profile.ai_name,
+                    "favorite_color": profile.favorite_color,
+                    "mode": profile.mode
+                }, indent=2)
         except Exception as e:
             logger.warning(f"[OFFLINE AI] Could not access onboarding file: {e}")
 
@@ -881,8 +879,7 @@ class OfflineAI:
             logger.error(f"[OFFLINE AI] Failed to create session directory {session_dir}: {e}")
         session_file = session_dir / "session_metadata.json"
         try:
-            with open(session_file, 'w') as f:
-                json.dump({"highest_session_id": session_id, "timestamp": datetime.now().isoformat()}, f, indent=2)
+            write_json(session_file, {"highest_session_id": session_id, "timestamp": datetime.now().isoformat()}, indent=2)
             self.highest_session_id = session_id
         except Exception as e:
             logger.error(f"[OFFLINE AI] Failed to record session commit: {e}")
@@ -1749,8 +1746,7 @@ class OfflineAI:
                 with open(session_file, 'r') as f:
                     data = json.load(f)
                 add_version_metadata(data, "core")
-                with open(session_file, 'w') as f:
-                    json.dump(data, f, indent=2)
+                write_json(session_file, data, indent=2)
             except Exception:
                 pass
 

@@ -30,7 +30,7 @@ from app.ui.screens.purchase import PurchaseScreen
 from app.ui.screens.login import LoginScreen
 from app.auth import AgoraAuth
 from app.entity_manager import EntityManager, EntityIdentity
-from app.crash_guard import install as install_crash_guard
+from app.crash_guard import install as install_crash_guard, record_crash
 from app.ui.components.system_insets import keep_clear_of_system_bars
 
 # Import core AI modules
@@ -39,6 +39,7 @@ from engine.offline_ai_expression import OnboardingProfile
 from engine.agora_enrollment import EnrollmentSession, NameLearningStore
 from engine.agora_birth import BirthStore, select_birth
 from engine.offline_ai_audio_engine import create_audio_engine
+from engine.agora_safe_files import write_json
 logger = logging.getLogger(__name__)
 
 # Storage paths
@@ -306,10 +307,7 @@ class KOCompanionApp(App):
 
         try:
             logger.info(f"[APP] Saving config to: {self.config_path}")
-            with open(self.config_path, 'w') as f:
-                json.dump(config, f, indent=2)
-                f.flush()  # Flush Python buffer
-                os.fsync(f.fileno())  # Force OS to write to disk
+            write_json(self.config_path, config, indent=2)
             logger.info(f"[APP] Config saved successfully (is_onboarded={self.is_onboarded})")
         except Exception as e:
             logger.error(f"[APP] Failed to save config to {self.config_path}: {e}")
@@ -505,6 +503,28 @@ class KOCompanionApp(App):
         if enrollment_file.exists() and self.is_onboarded:
             enrollment_file.unlink()
         self.enrollment_session=None
+
+    def export_interaction_log(self, share: bool = True) -> str:
+        """Save the full interaction log as a text file the owner can share.
+
+        Before saving, applies and saves what this session has learned so the
+        log is complete. Returns where the file went.
+        """
+        from engine.agora_log_export import build_interaction_log, save_and_share
+        from app.crash_guard import early_log_dir
+        if not self._storage_initialized:
+            self._init_storage()
+        if self.ai_instance:
+            try:
+                self.ai_instance.save_state()
+            except Exception as exc:
+                logger.warning(f"[APP] Save before export failed: {exc}")
+        text = build_interaction_log(self.storage_path, ai_name=self.ai_name,
+                                     user_name=self.user_name,
+                                     crash_dirs=[early_log_dir()])
+        where = save_and_share(text, self.storage_path, share=share)
+        logger.info(f"[APP] Interaction log exported to {where}")
+        return where
 
     def _get_safe_window_width(self):
         """Get window width safely for Android"""
@@ -769,20 +789,38 @@ class KOCompanionApp(App):
         return "Desktop"
     
     def on_pause(self):
-        """Called when app is paused (Android)"""
-        runtime = getattr(self, "ai_runtime", None)
-        if runtime is not None and hasattr(runtime, "flush_learning"):
-            # Apply what was heard and seen this session before saving.
-            runtime.flush_learning()
-        if self.ai_instance:
-            self.ai_instance.save_state()
-            logger.info("[APP] State saved on pause")
+        """Called when app is paused (Android).
+
+        Always answers True: an error here must never stop Android from
+        pausing the app, or the app is closed instead of kept.
+        """
+        try:
+            runtime = getattr(self, "ai_runtime", None)
+            if runtime is not None and hasattr(runtime, "pause"):
+                # Applies what was heard and seen, then lets go of camera and mic.
+                runtime.pause()
+            elif runtime is not None and hasattr(runtime, "flush_learning"):
+                runtime.flush_learning()
+            if self.ai_instance:
+                self.ai_instance.save_state()
+                logger.info("[APP] State saved on pause")
+            self._save_config()
+        except Exception as exc:
+            logger.error(f"[APP] Pause step failed: {exc}", exc_info=True)
+            record_crash(self.storage_path, exc, where="pause")
         return True
-    
+
     def on_resume(self):
         """Called when app resumes (Android)"""
+        try:
+            runtime = getattr(self, "ai_runtime", None)
+            if runtime is not None and hasattr(runtime, "resume"):
+                runtime.resume()
+        except Exception as exc:
+            logger.error(f"[APP] Resume step failed: {exc}", exc_info=True)
+            record_crash(self.storage_path, exc, where="resume")
         logger.info("[APP] Resumed")
-    
+
     def on_stop(self):
         """Called when app is closing"""
         runtime = getattr(self, "ai_runtime", None)

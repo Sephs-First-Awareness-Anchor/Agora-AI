@@ -458,13 +458,29 @@ class AndroidCameraCapture:
         _start_capture()
     
     def _on_camera_disconnected(self, camera):
-        """Handle camera disconnection"""
+        """Handle camera disconnection.
+
+        Android disconnects the camera when another app takes it or this app
+        goes to the background. Its documentation asks the app to close the
+        device here; a device left open keeps sending callbacks into an app
+        that can no longer use them.
+        """
         logger.warning("[CAMERA] Disconnected")
-        self.state = CameraState.ERROR
-    
+        self._release_after_loss(camera)
+
     def _on_camera_error(self, camera, error):
-        """Handle camera error"""
+        """Handle camera error (closed as for a disconnection)."""
         logger.error(f"[CAMERA] Error: {error}")
+        self._release_after_loss(camera)
+
+    def _release_after_loss(self, camera):
+        try:
+            if camera is not None:
+                camera.close()
+        except Exception as e:
+            logger.debug(f"[CAMERA] Close after loss: {e}")
+        self._capture_session = None
+        self._camera_device = None
         self.state = CameraState.ERROR
     
     def _process_image(self, reader):
@@ -818,9 +834,14 @@ class VisionCapture:
     
     def start(self) -> bool:
         """Start vision capture"""
-        if self._active:
+        if self._active and self.camera.state == CameraState.PREVIEW:
             return True
-        
+        if self._active:
+            # The camera was lost (disconnected, or released on pause):
+            # close what is left of it and open it again.
+            self.camera.stop_preview()
+            self._active = False
+
         success = self.camera.start_preview()
         if success:
             self._active = True

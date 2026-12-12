@@ -744,6 +744,53 @@ class OfflineAIRuntime:
             self._evolution_queue[category].append(update)
             logger.debug(f"[RUNTIME] Queued {category} evolution: {len(self._evolution_queue[category])} pending")
 
+    def pause(self) -> None:
+        """Let go of the camera and microphone while the app is in the background.
+
+        Android takes the camera and microphone away from an app it can no
+        longer see, and a camera left running then calls into a paused app.
+        Its own guidance is to release both in onPause and take them back in
+        onResume; this does that, and remembers what was on.
+        """
+        self.flush_learning()
+        self._resume_listening = bool(self.listening_enabled)
+        self._resume_vision = bool(self.vision)
+        try:
+            self.disable_listening(discard=True)
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Could not stop listening on pause: {e}")
+        try:
+            self.audio.stop_speaking()
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Could not stop speaking on pause: {e}")
+        if self.vision:
+            try:
+                self.vision.stop()
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Could not stop the camera on pause: {e}")
+        self.paused = True
+        logger.info("[RUNTIME] Paused: camera and microphone released")
+
+    def resume(self) -> None:
+        """Take the camera and microphone back once the app is in view again."""
+        if not getattr(self, "paused", False):
+            return
+        self.paused = False
+        if getattr(self, "_resume_vision", False) and self.vision:
+            try:
+                self.vision.start()
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Could not restart the camera on resume: {e}")
+        if getattr(self, "_resume_listening", False):
+            def _listen(*_):
+                if not getattr(self, "paused", False):
+                    try:
+                        self.enable_listening()
+                    except Exception as e:
+                        logger.warning(f"[RUNTIME] Could not listen again on resume: {e}")
+            schedule_once(_listen, 0.5)
+        logger.info("[RUNTIME] Resumed")
+
     def flush_learning(self):
         """Apply queued learning now (the app calls this when it is paused)."""
         try:

@@ -10,7 +10,10 @@ the app's private storage, shows the error once on screen so a tester can
 report it, and keeps the app running.
 """
 
+import faulthandler
 import logging
+import os
+import sys
 import threading
 import traceback
 from datetime import datetime
@@ -76,3 +79,67 @@ def install(app, log_dir):
                      where=getattr(args.thread, "name", "thread"))
     threading.excepthook = thread_hook
     return guard
+
+
+NATIVE_LOG_NAME = "native_crash_log.txt"
+_native_log = None
+
+
+def early_log_dir():
+    """Where launch errors go before the app knows its own folder.
+
+    On Android this is the app's private folder (set by python-for-android);
+    elsewhere the same folder the app keeps its data in.
+    """
+    return (os.environ.get("ANDROID_PRIVATE")
+            or os.path.join(os.path.expanduser("~"), ".ko_companion"))
+
+
+def record_crash(log_dir, exc, where="main"):
+    """Append one error's traceback to the crash log, without showing it."""
+    if not log_dir:
+        return
+    try:
+        path = Path(log_dir) / CRASH_LOG_NAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > _MAX_LOG_BYTES:
+            path.unlink()
+        text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"--- {datetime.now().isoformat()} [{where}]\n{text}\n")
+    except Exception as log_error:
+        logger.warning("[CRASH_GUARD] Could not write crash log: %s", log_error)
+
+
+def install_early(log_dir=None):
+    """Catch what kills the app before or outside Kivy's own loop.
+
+    Errors while the app is still starting, and native faults (a crash inside
+    the camera, audio or graphics code), close the app before the on-screen
+    guard exists. Python's faulthandler writes those native faults to a file,
+    and the excepthook records any startup error, so the next launch's log
+    export can show why the last one closed.
+    """
+    global _native_log
+    log_dir = log_dir or early_log_dir()
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        native = Path(log_dir) / NATIVE_LOG_NAME
+        if native.exists() and native.stat().st_size > _MAX_LOG_BYTES:
+            native.unlink()
+        _native_log = open(native, "a", encoding="utf-8")
+        _native_log.write(f"--- launch {datetime.now().isoformat()}\n")
+        _native_log.flush()
+        faulthandler.enable(file=_native_log, all_threads=True)
+    except Exception as e:
+        logger.warning("[CRASH_GUARD] Native fault log unavailable: %s", e)
+
+    previous = sys.excepthook
+
+    def hook(exc_type, exc, tb):
+        if exc is not None:
+            exc.__traceback__ = tb
+            record_crash(log_dir, exc, where="startup")
+        previous(exc_type, exc, tb)
+    sys.excepthook = hook
+    return log_dir

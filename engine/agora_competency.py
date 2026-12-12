@@ -32,6 +32,7 @@ import logging
 import os
 from pathlib import Path
 from typing import Dict, Iterable, Optional
+from .agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -190,10 +191,7 @@ class CompetencyLedger:
         try:
             self.path.mkdir(parents=True, exist_ok=True)
             file = self.path / FILE_NAME
-            with open(file, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(file, self.to_dict(), indent=2)
         except Exception as e:
             logger.error(f"[COMPETENCY] Could not save: {e}")
 
