@@ -249,6 +249,10 @@ class KOCompanionApp(App):
 
         # Wired evolution system disabled for working APK
 
+        # Picked as the phone's digital assistant, the assist button or gesture opens
+        # Agora; go to the companion and listen.
+        self._watch_assist()
+
         # Android 15+ draws apps edge to edge; keep every screen clear of the
         # status and navigation bars.
         from kivy.uix.boxlayout import BoxLayout
@@ -503,6 +507,45 @@ class KOCompanionApp(App):
         if enrollment_file.exists() and self.is_onboarded:
             enrollment_file.unlink()
         self.enrollment_session=None
+
+    ASSIST = "android.intent.action.ASSIST"
+
+    def _watch_assist(self):
+        """Hear about the assist button or gesture, whether it started the app or found
+        it already open (android/intent_filters.xml makes Agora pickable as the phone's
+        digital assistant)."""
+        if kivy_platform != 'android':
+            return
+        try:
+            from android import activity
+            from jnius import autoclass
+            activity.bind(on_new_intent=self._on_new_intent)
+            started = autoclass('org.kivy.android.PythonActivity').mActivity.getIntent()
+            if started is not None and started.getAction() == self.ASSIST:
+                Clock.schedule_once(lambda *_: self.on_assist(), 1.0)
+        except Exception as exc:
+            logger.warning(f"[APP] Assist hook unavailable: {exc}")
+
+    def _on_new_intent(self, intent):
+        try:
+            if intent is not None and intent.getAction() == self.ASSIST:
+                Clock.schedule_once(lambda *_: self.on_assist(), 0)
+        except Exception as exc:
+            logger.warning(f"[APP] Assist intent unreadable: {exc}")
+
+    def on_assist(self) -> bool:
+        """The owner asked for Agora from anywhere on the phone: open the companion,
+        listening. Before Agora is set up, the app simply opens as usual."""
+        if not (self.serial_code and self.is_logged_in and self.is_onboarded):
+            return False
+        try:
+            self.screen_manager.current = 'companion'
+            self.companion_screen.listen_for_assist()
+            return True
+        except Exception as exc:
+            logger.error(f"[APP] Assist failed: {exc}", exc_info=True)
+            record_crash(self.storage_path, exc, where="assist")
+            return False
 
     def export_interaction_log(self, share: bool = True) -> str:
         """Save the full interaction log as a text file the owner can share.

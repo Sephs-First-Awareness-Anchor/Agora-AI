@@ -679,6 +679,9 @@ class LearnedResponseComposer:
         self.mind = None
         # Reasoning on the concept map (agora_map_talk.MapTalk), set by the core.
         self.map_talk = None
+        # The phone: requests to open apps, search, set alarms and the like, and how the
+        # phone is doing (engine/agora_phone.py), set by the core.
+        self.phone = None
         self._last_self_kind: Optional[str] = None
         self._valence = 0.0
         self._load_state()
@@ -1023,6 +1026,17 @@ class LearnedResponseComposer:
         # Talk about things (what they are, what they are made of, what they can take,
         # what they are good for) is answered by reasoning on the concept map
         # (engine/agora_map_talk.py). That answer is the reply; nothing else competes.
+        # A request about the phone (open an app, search, an alarm, the battery) is done
+        # or answered first (engine/agora_phone.py); its reply is the whole answer.
+        phone = getattr(self, "phone", None)
+        if phone is not None:
+            try:
+                said = phone.answer(user_text)
+            except Exception as e:
+                logger.error(f"[COMPOSER] phone talk failed: {e}")
+                said = None
+            if said:
+                return [Variant("knowledge_answer", said, "", {"focus": True, "from_phone": "yes"})]
         map_talk = getattr(self, "map_talk", None)
         if map_talk is not None:
             try:

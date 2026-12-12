@@ -594,6 +594,17 @@ class CompanionScreen(Screen):
         else:
             self._start_listening()
 
+    def listen_for_assist(self, tries: int = 20):
+        """Called from the phone's assist button or gesture: start listening as soon as
+        Agora is connected (it may still be waking up), unless it already is."""
+        if self.is_listening:
+            return
+        if self.runtime is None:
+            if tries > 0:
+                Clock.schedule_once(lambda *_: self.listen_for_assist(tries - 1), 0.5)
+            return
+        self._start_listening()
+
     def _start_listening(self, *args):
         if self.runtime is None:
             self.status_label.text = "Microphone not connected"

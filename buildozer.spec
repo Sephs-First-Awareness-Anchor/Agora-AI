@@ -60,7 +60,9 @@ fullscreen = 0
 # (list) Permissions
 # SECURITY: Minimal permissions to avoid "harmful app" warning
 # Additional permissions requested at runtime when needed
-android.permissions = INTERNET,CAMERA,RECORD_AUDIO,VIBRATE
+# Phone help (engine/agora_phone.py): network state and alarms are normal permissions,
+# granted at install; Bluetooth is asked for only after the owner says yes.
+android.permissions = INTERNET,CAMERA,RECORD_AUDIO,VIBRATE,ACCESS_NETWORK_STATE,com.android.alarm.permission.SET_ALARM,BLUETOOTH,BLUETOOTH_CONNECT
 
 # (int) Target Android API, should be as high as possible.
 android.api = 36
@@ -166,6 +168,10 @@ android.allow_backup = False
 # Agora needs <queries> for the speech recognizer and text-to-speech services,
 # or Android 11+ hides them and the mic and voice report unavailable.
 android.extra_manifest_xml = ./android/extra_manifest.xml
+
+# (str) Intent filters for the main activity. ASSIST lets Agora be picked as the
+# phone's digital assistant (android/intent_filters.xml).
+android.manifest.intent_filters = android/intent_filters.xml
 
 # (str) If you need to insert variables into your AndroidManifest.xml file,
 # you can do so with the manifestplaceholders property.

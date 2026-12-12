@@ -526,6 +526,17 @@ class OfflineAI:
         except Exception as e:
             logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")
             self.map_talk = None
+        # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,
+        # reminders and drafts on request, and how the phone is doing, kept on the map.
+        try:
+            from .agora_phone import PhoneTalk
+            self.phone = PhoneTalk(
+                language=(self.map_talk._language if self.map_talk is not None else None),
+                home=str(self.storage_dir))
+            self.response_composer.phone = self.phone
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Phone talk unavailable: {e}")
+            self.phone = None
         # Hearing beyond words: music, rhythm and other sounds of the room
         try:
             self.hearing = SoundSense(str(self.storage_dir / self.account_id / "sound"),
