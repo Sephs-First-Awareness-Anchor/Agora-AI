@@ -198,6 +198,9 @@ SELF_ANSWER_FRAMES = {
 # reasoned from it across every sense. {fact} is always the owner's own
 # words handed back ("Deeni loves the park").
 THOUGHT_FRAMES = {
+    "updated": ["Got it: {new}, not {old} anymore.",
+                "Okay, {new}. I've let go of {old}."],
+    "no_longer": ["Okay. I'll keep that it's no longer so that {old}."],
     "contradiction": ["Wait, I thought {old}. Did that change?",
                       "Hold on, I had it that {old}. Is that different now?"],
     "recognize": ["Is that {who}? I think I see a {what}.",
@@ -360,8 +363,48 @@ def _tokens(text: str) -> List[str]:
     return re.findall(r"[a-z0-9']+", (text or "").lower())
 
 
+# Hellos and goodbyes are answered as hellos and goodbyes, whatever else the turn holds.
+_THANKS = r"(?:(?:thanks|thank you|thx|ok|okay|alright|cool)[,!.]?\s+)?"
+_GREETING = re.compile(
+    r"^\s*(hi|hey|hello|hiya|howdy|yo|good (?:morning|afternoon|evening)|morning|"
+    r"afternoon|evening)( there| again)?(?:,? \w+)?\s*[!.]*\s*$", re.IGNORECASE)
+_FAREWELL = re.compile(
+    r"^\s*" + _THANKS + r"(?:bye(?: bye| for now)?|goodbye|see (?:you|ya)(?: later| soon| tomorrow)?|"
+    r"later|catch you later|talk (?:to you )?(?:later|soon)|good ?night|night|"
+    r"take care|gotta go|i have to go|i'm off|i'm heading out)(?:,? \w+)?\s*[!.]*\s*$",
+    re.IGNORECASE)
+_NOD = re.compile(r"^\s*(?:ok|okay|alright|all right|cool|sure|right|mm+|hmm+|mhm|got it|"
+                  r"i see|fair enough)\s*[.!]*\s*$", re.IGNORECASE)
+_BYES = ["Bye, {name}. Talk soon.", "See you, {name}.", "Take care, {name}."]
+
+
+def social_reply(user_text: str, name: str, turn: int = 0) -> Optional[str]:
+    """A hello or a goodbye, answered in kind; None for anything else."""
+    text = (user_text or "").strip()
+    if _FAREWELL.match(text):
+        low = text.lower()
+        thanks = "You're welcome. " if re.match(r"\s*(thanks|thank you|thx)\b", low) else ""
+        if "night" in low:
+            return f"{thanks}Good night, {name}."
+        return thanks + _BYES[turn % len(_BYES)].format(name=name)
+    m = _GREETING.match(text)
+    if m:
+        word = m.group(1).lower()
+        part = re.search(r"morning|afternoon|evening", word)
+        if part:
+            return f"Good {part.group(0)}, {name}."
+        if word in ("yo", "howdy", "hiya"):
+            word = "hey"
+        again = " again" if (m.group(2) or "").strip() == "again" else ""
+        return f"{word.capitalize()}{again}, {name}."
+    return None
+
+
 _DEFINITIONAL = re.compile(
-    r"^\s*(?:it'?s|it is|its|that'?s|that is|a|an|the|means|like|kind of|sort of|"
+    r"^\s*(?:(?:it'?s|it is|its|that'?s|that is)"
+    r"(?!\s+(?!(?:some|no|any|every)?thing\b)\w+ing\b)"
+    r"(?!\s+(?:so|too|very|really|cold|hot|warm|late|early|sunny|cloudy|windy|outside|time)\b)|"
+    r"a|an|the|means|like|kind of|sort of|"
     r"\w+ means|\w+ is (?:a|an|like|when|kind|sort|the opposite)|it means)\b", re.IGNORECASE)
 
 
@@ -1052,7 +1095,30 @@ class LearnedResponseComposer:
     # ------------------------------------------------------------------
     # 1. Assembly
     # ------------------------------------------------------------------
+    def _noticing(self) -> bool:
+        """Something in view or in earshot, or a clash, that the mind wants to raise now."""
+        if self.mind is None:
+            return False
+        try:
+            return any(t.kind in ("recognize", "sound", "contradiction")
+                       for t in self.mind.think())
+        except Exception:
+            return False
+
     def _assemble(self, intent: str, user_text: str, user_name: str) -> List[Variant]:
+        said = social_reply(user_text, user_name or "friend", getattr(self, "_social_turn", 0))
+        if said and _GREETING.match(user_text or "") and self._noticing():
+            said = None                        # 'hey' with Deeni in view: it asks about Deeni
+        if said:
+            self._social_turn = getattr(self, "_social_turn", 0) + 1
+            return [Variant("knowledge_answer", said, "", {"focus": True, "social": "yes"})]
+        # a bare "okay" that answers nothing Agora asked is a nod, and gets one back
+        last_text = (getattr(self, "_last", None) or {}).get("text", "") or ""
+        if _NOD.match(user_text or "") and not getattr(self, "_just_learned", None) \
+                and not last_text.rstrip().endswith("?"):
+            self._social_turn = getattr(self, "_social_turn", 0) + 1
+            return [Variant("knowledge_answer", ("Mm-hm.", "Okay.")[self._social_turn % 2], "",
+                            {"focus": True, "social": "yes"})]
         # Talk about things (what they are, what they are made of, what they can take,
         # what they are good for) is answered by reasoning on the concept map
         # (engine/agora_map_talk.py). That answer is the reply; nothing else competes.

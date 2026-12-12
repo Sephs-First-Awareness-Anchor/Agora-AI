@@ -105,6 +105,9 @@ FOOD_KINDS = frozenset("food meal dish nourishment foodstuff fruit vegetable des
 
 # Relations where a new value replaces the old one (a change worth asking about).
 FUNCTIONAL = frozenset(["name", "lives", "works"])
+NOT_WORDS = frozenset(["don't", "dont", "doesn't", "doesnt", "never", "didn't", "didnt"])
+STALE_WORDS = frozenset(["anymore", "now", "any", "longer", "the", "a", "an", "at", "in",
+                         "for", "as", "to", "on", "with"])
 
 RECENT_SENSE_TURNS = 2       # sight/sound counts as "now" for this many turns
 RECALL_COOLDOWN = 6          # a fact recalled is not recalled again for this many turns
@@ -228,6 +231,7 @@ class Mind:
         self.turn_contradictions: List[Tuple[str, str]] = []
         self.turn_entities: List[str] = []
         self.turn_named: List[Tuple[str, str]] = []   # (entity key, old alias) named this turn
+        self.turn_updates: List[str] = []   # facts the owner said are no longer so
         self.turn_new_names: List[str] = []           # names met for the first time this turn
         self.turn_text = ""
         self.senses: List[dict] = []             # {"modality", "what", "turn"}
@@ -360,6 +364,7 @@ class Mind:
         self.turn += 1
         self.turn_facts, self.turn_contradictions, self.turn_entities = [], [], []
         self.turn_named = []
+        self.turn_updates = []
         self.turn_new_names: List[str] = []
         self.turn_text = text or ""
         low_words = [w.lower() for w in tokens(text)]
@@ -373,7 +378,8 @@ class Mind:
         # 'I love blue and my sister likes green' is two facts about two people: 'and'
         # starts a new clause when a new subject follows it
         for clause in re.split(r"[.!?;]+|\s+(?:and then|but|because|so)\s+|"
-                               r",?\s+and\s+(?=(?:my|his|her|their|our|i|he|she|they|we)\s)|"
+                               r",?\s+and\s+(?=(?i:my|his|her|their|our|i|he|she|they|we)\s)|"
+                               r",\s+(?=(?i:i|my|he|she|they|we)\s)|"
                                r",?\s+and\s+(?=[A-Z][a-z]+\s+(?:%s|is|has|was)\b)"
                                % "|".join(LIKE_VERBS), text or ""):
             if clause.strip():
@@ -557,6 +563,12 @@ class Mind:
     def _read_predicate(self, subj: str, rest: List[str]):
         lows = [w.lower() for w in rest]
         verb = lows[0]
+        # "I don't work at the bakery anymore": what was true is no longer
+        if verb in NOT_WORDS or lows[:2] == ["no", "longer"] or lows[:2] == ["do", "not"]:
+            skip = 2 if lows[:2] in (["no", "longer"], ["do", "not"]) else 1
+            if len(lows) > skip:
+                self._unsay(subj, lows[skip], lows[skip + 1:])
+            return
         tail = _strip_tails(rest[1:])
         tail_low = [w.lower() for w in tail]
         surface_all = _reflect(_strip_tails(rest))
@@ -631,6 +643,17 @@ class Mind:
             for kind in self.entities.get(subj, {}).get("kinds", [])[:1]:
                 row = self.verb_agents[verb]
                 row[kind] = row.get(kind, 0) + 1
+
+    def _unsay(self, subj: str, verb: str, tail: List[str]):
+        """A fact told as no longer so stops counting; nothing new is stored from it."""
+        rel = (LIKE_VERBS.get(verb) or ("lives" if verb in LIVE_VERBS else None)
+               or ("works" if verb in WORK_VERBS else None))
+        words = {w for w in tail if w not in STALE_WORDS}
+        for f in self.facts.values():
+            if f.subject == subj and not f.superseded and (rel is None or f.relation == rel) \
+                    and words & set(f.value.split()):
+                f.superseded = True
+                self.turn_updates.append(f.key())
 
     def _name_or_fact(self, subj: str, name: str):
         if subj.startswith("my:"):
@@ -923,6 +946,30 @@ class Mind:
             likes.sort(key=lambda f: -f.count)
             return Answer("likes", {}, [f.key() for f in likes[:2]])
 
+        # what someone likes, where someone works or lives: any person it knows of
+        m = re.match(r"^(?:what|where|who) (?:do|does|did) (.+?) (like|love|enjoy|hate|work|live)"
+                     r"(?: at| in| for)?$", line)
+        if m and m.group(1) not in ("i", "you"):
+            key = self.resolve(m.group(1))
+            if key is None:
+                return Answer("unknown", {"who": m.group(1).replace("my ", "your ")})
+            rel = {"work": ("works",), "live": ("lives",), "hate": ("hates",)}.get(
+                m.group(2), ("likes", "loves"))
+            found = [f for f in self.facts.values() if f.subject == key
+                     and f.relation in rel and not f.superseded]
+            if not found:
+                return Answer("none_yet", {"what": f"what {m.group(1).replace('my ', 'your ')} "
+                                                   f"{m.group(2)}s"})
+            return Answer("about", {"who": self.display(key)}, [f.key() for f in found[:2]])
+        m = re.match(r"^where do i (work|live)$", line)
+        if m:
+            rel = "works" if m.group(1) == "work" else "lives"
+            found = [f for f in self.facts.values() if f.subject == "user"
+                     and f.relation == rel and not f.superseded]
+            if not found:
+                return Answer("none_yet", {"what": f"where you {m.group(1)}"})
+            return Answer("about", {"who": "you"}, [f.key() for f in found[:1]])
+
         if re.match(r"^what did i do( today| this morning)?$", line) or "what did i do today" in line:
             today = _now_day()
             done = [f for f in self.facts.values() if f.relation in ("did", "at")
@@ -1013,6 +1060,22 @@ class Mind:
             elif old is not None:
                 thoughts.append(Thought("contradiction", 3.0, {"old": self.realize(old_key)},
                                         [old_key]))
+
+        # Something the owner said is no longer so, and what holds now if they said it.
+        for old_key in self.turn_updates:
+            old = self.facts.get(old_key)
+            if old is None:
+                continue
+            now_true = [self.facts[k] for k in self.turn_facts if k in self.facts
+                        and self.facts[k].subject == old.subject
+                        and self.facts[k].relation == old.relation
+                        and not self.facts[k].superseded]
+            if now_true:
+                thoughts.append(Thought("updated", 3.1, {"new": self.realize(now_true[0].key()),
+                                                         "old": old.value},
+                                        [now_true[0].key()]))
+            else:
+                thoughts.append(Thought("no_longer", 3.1, {"old": self.realize(old_key)}))
 
         # A name it just learned is said back, so the owner knows it stuck.
         for key, alias in self.turn_named:

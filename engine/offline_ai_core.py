@@ -1802,8 +1802,29 @@ class OfflineAI:
             self.journal.save_header()
 
             logger.info(f"[OFFLINE AI] Snapshot '{name}' created for {self.account_id}")
+            if name.startswith("base_"):
+                self._prune_base_snapshots(keep=name)
         except Exception as e:
             logger.error(f"[OFFLINE AI] Snapshot process failed: {e}")
+
+    # A session's baseline is only needed to replay that session; older ones are let go
+    # so the phone's storage doesn't grow by a full copy every time Agora is opened.
+    BASE_SNAPSHOTS_KEPT = 3
+
+    def _prune_base_snapshots(self, keep: str):
+        import shutil
+        root = self.storage_dir / self.account_id / "snapshots"
+        try:
+            bases = sorted((d for d in root.iterdir() if d.is_dir() and d.name.startswith("base_")),
+                           key=lambda d: d.stat().st_mtime, reverse=True)
+        except Exception:
+            return
+        kept = [d for d in bases if d.name == keep] + [d for d in bases if d.name != keep]
+        for old in kept[self.BASE_SNAPSHOTS_KEPT:]:
+            try:
+                shutil.rmtree(old)
+            except Exception as e:
+                logger.warning(f"[OFFLINE AI] Could not let go of old snapshot {old.name}: {e}")
 
     def get_snapshot_hash(self, name: str) -> str:
         """Calculate a stable SHA256 hash for a snapshot's contents."""

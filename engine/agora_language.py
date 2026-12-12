@@ -909,6 +909,14 @@ class Language:
         for mm in mats[:1]:
             self._link(concept, "made_of", mm, 4.0, 4.0, "told")
             learned.append((concept, "made_of", mm))
+        # what it is like, said along the way ('a soft kind of toy'): a physical quality
+        reading = self.conv.read(" ".join(toks))
+        for w, ss in reading.senses.items():
+            q = next((c for c in ss if c in g.concepts and g.concepts[c].sort == "quality"
+                      and g.home.get(c) == "Properties"), None)
+            if q and q != concept:
+                self._link(concept, "has_property", q, 4.0, 4.0, "told")
+                learned.append((concept, "has_property", q))
         return learned
 
     def _learn_event(self, toks: List[str], reading, thing: Optional[str]) -> Meaning:
@@ -1329,6 +1337,9 @@ class Language:
             desc = self.word(kind) if kind else "thing"
             if mat:
                 desc = f"{self.word(mat)} {desc}"
+            for _, r, q in m.learned:                   # 'a soft toy': what it is like
+                if r == "has_property":
+                    desc = f"{self.word(q)} {desc}"
             return f"Got it: {self.np(m.thing)} is {_article(desc)} {desc}."
         if m.act == "report":
             verb = self.word(m.other)

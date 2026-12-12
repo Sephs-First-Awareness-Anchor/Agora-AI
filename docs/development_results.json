@@ -1,0 +1,1006 @@
+{
+ "everyday": {
+  "name": "everyday",
+  "sessions": [
+   {
+    "talk": [
+     {
+      "said": "Hey there",
+      "reply": "Hey, Tester."
+     },
+     {
+      "said": "My dog Pepper loves chasing squirrels.",
+      "reply": "Pepper, got it. Now I know your dog's name."
+     },
+     {
+      "said": "I work at a bakery on weekends.",
+      "reply": "What's bakery? I haven't heard that one before."
+     },
+     {
+      "said": "It's raining outside.",
+      "reply": "Mm-hm. I'm listening, Tester."
+     },
+     {
+      "said": "Okay",
+      "reply": "Mm-hm."
+     },
+     {
+      "said": "My sister likes purple and I like orange.",
+      "reply": "Purple and orange are a fair way apart. I lean toward yellow myself."
+     },
+     {
+      "said": "Thanks, talk later",
+      "reply": "You're welcome. Take care, Tester."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 6,
+     "disk_bytes": 75398
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Morning!",
+      "reply": "Good morning, Tester."
+     },
+     {
+      "said": "Pepper is sleeping on the couch.",
+      "reply": "That reminds me, you told me Pepper loves chasing squirrels."
+     },
+     {
+      "said": "I baked bread this morning.",
+      "reply": "So you baked bread this morning."
+     },
+     {
+      "said": "What's your favourite colour?",
+      "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons."
+     },
+     {
+      "said": "Do you prefer circles or squares?",
+      "reply": "Circle, because I like that it's smooth and round, with no sharp corners."
+     },
+     {
+      "said": "Okay",
+      "reply": "Mm-hm."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 8,
+     "disk_bytes": 117877
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Hi again",
+      "reply": "Hi again, Tester."
+     },
+     {
+      "said": "I don't work at the bakery anymore, I work at a library now.",
+      "reply": "Got it: you work at a library now, not at a bakery on weekends anymore."
+     },
+     {
+      "said": "It's windy today.",
+      "reply": "I hear you, Tester. That makes sense."
+     },
+     {
+      "said": "My friend Jo is visiting tomorrow.",
+      "reply": "Jo, got it. Now I know your friend's name."
+     },
+     {
+      "said": "Bye for now",
+      "reply": "See you, Tester."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 11,
+     "disk_bytes": 140610
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Hello",
+      "reply": "Hello, Tester."
+     },
+     {
+      "said": "Jo brought cookies.",
+      "reply": "Oh, and you said Jo is visiting tomorrow, right?"
+     },
+     {
+      "said": "What do you remember about Pepper?",
+      "reply": "Pepper is your dog. Pepper loves chasing squirrels. Pepper is sleeping on the couch."
+     },
+     {
+      "said": "Okay",
+      "reply": "Mm-hm."
+     },
+     {
+      "said": "See you",
+      "reply": "Take care, Tester."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 12,
+     "disk_bytes": 201104
+    }
+   }
+  ],
+  "matrix": {
+   "dog": [
+    {
+     "reply": "Your dog's name is Pepper.",
+     "right": true
+    },
+    {
+     "reply": "Your dog's name is Pepper.",
+     "right": true
+    },
+    {
+     "reply": "Your dog's name is Pepper.",
+     "right": true
+    },
+    {
+     "reply": "Your dog's name is Pepper.",
+     "right": true
+    }
+   ],
+   "work": [
+    {
+     "reply": "You work at a bakery on weekends.",
+     "right": true
+    },
+    {
+     "reply": "You work at a bakery on weekends.",
+     "right": true
+    },
+    {
+     "reply": "You work at a library now.",
+     "right": true
+    },
+    {
+     "reply": "You work at a library now.",
+     "right": true
+    }
+   ],
+   "sister": [
+    {
+     "reply": "Your sister likes purple.",
+     "right": true
+    },
+    {
+     "reply": "Your sister likes purple.",
+     "right": true
+    },
+    {
+     "reply": "Your sister likes purple.",
+     "right": true
+    },
+    {
+     "reply": "Your sister likes purple.",
+     "right": true
+    }
+   ],
+   "mine": [
+    {
+     "reply": "You like orange.",
+     "right": true
+    },
+    {
+     "reply": "You like orange.",
+     "right": true
+    },
+    {
+     "reply": "You like orange.",
+     "right": true
+    },
+    {
+     "reply": "You like orange.",
+     "right": true
+    }
+   ],
+   "friend": [
+    {
+     "reply": "You haven't told me about jo yet. Tell me about them?",
+     "right": null
+    },
+    {
+     "reply": "You haven't told me about jo yet. Tell me about them?",
+     "right": null
+    },
+    {
+     "reply": "Jo is your friend. Jo is visiting tomorrow.",
+     "right": true
+    },
+    {
+     "reply": "Jo is your friend. Jo is visiting tomorrow. Jo brought cookies.",
+     "right": true
+    }
+   ],
+   "brother": [
+    {
+     "reply": "You haven't told me about your brother's job yet. Tell me about them?",
+     "right": true
+    },
+    {
+     "reply": "You haven't told me about your brother's job yet. Tell me about them?",
+     "right": true
+    },
+    {
+     "reply": "You haven't told me about your brother's job yet. Tell me about them?",
+     "right": true
+    },
+    {
+     "reply": "You haven't told me about your brother's job yet. Tell me about them?",
+     "right": true
+    }
+   ],
+   "fav": [
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
+     "right": null
+    }
+   ]
+  },
+  "lines": [
+   "Hey, Tester.",
+   "Pepper, got it. Now I know your dog's name.",
+   "What's bakery? I haven't heard that one before.",
+   "Mm-hm. I'm listening, Tester.",
+   "Mm-hm.",
+   "Purple and orange are a fair way apart. I lean toward yellow myself.",
+   "You're welcome. Take care, Tester.",
+   "Good morning, Tester.",
+   "That reminds me, you told me Pepper loves chasing squirrels.",
+   "So you baked bread this morning.",
+   "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
+   "Circle, because I like that it's smooth and round, with no sharp corners.",
+   "Mm-hm.",
+   "Hi again, Tester.",
+   "Got it: you work at a library now, not at a bakery on weekends anymore.",
+   "I hear you, Tester. That makes sense.",
+   "Jo, got it. Now I know your friend's name.",
+   "See you, Tester.",
+   "Hello, Tester.",
+   "Oh, and you said Jo is visiting tomorrow, right?",
+   "Pepper is your dog. Pepper loves chasing squirrels. Pepper is sleeping on the couch.",
+   "Mm-hm.",
+   "Take care, Tester."
+  ],
+  "reply_ms": {
+   "average": 47.7,
+   "slowest": 271.8
+  },
+  "score": {
+   "curve": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "forgotten": [],
+   "never_right": [],
+   "unsteady": [],
+   "repeated_lines": 2,
+   "lines": 23,
+   "empty_prompts": [],
+   "growth": [
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 6,
+     "disk_bytes": 75398
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 8,
+     "disk_bytes": 117877
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 11,
+     "disk_bytes": 140610
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 12,
+     "disk_bytes": 201104
+    }
+   ]
+  }
+ },
+ "teaching": {
+  "name": "teaching",
+  "sessions": [
+   {
+    "talk": [
+     {
+      "said": "A zibber is a kind of tool made of rubber.",
+      "reply": "Got it: a zibber is a rubber tool."
+     },
+     {
+      "said": "Would a zibber break if I dropped it?",
+      "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it."
+     },
+     {
+      "said": "A plonk is a soft kind of toy.",
+      "reply": "Got it: a plonk is a soft toy."
+     },
+     {
+      "said": "Okay",
+      "reply": "Okay."
+     }
+    ],
+    "size": {
+     "concepts": 542,
+     "links": 714,
+     "words": 2269,
+     "facts": 0,
+     "disk_bytes": 93773
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Is a plonk soft?",
+      "reply": "Yes, a plonk is soft."
+     },
+     {
+      "said": "A crindle is a kind of cup made of glass.",
+      "reply": "Got it: a crindle is a glass cup."
+     },
+     {
+      "said": "What is a crindle made of?",
+      "reply": "A crindle is made of glass."
+     }
+    ],
+    "size": {
+     "concepts": 543,
+     "links": 716,
+     "words": 2270,
+     "facts": 0,
+     "disk_bytes": 104102
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "If I drop my crindle, will it break?",
+      "reply": "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it."
+     },
+     {
+      "said": "What is a zibber?",
+      "reply": "A zibber is a kind of tool."
+     },
+     {
+      "said": "My zibber cracked when I bent it.",
+      "reply": "Good question about your zibber."
+     }
+    ],
+    "size": {
+     "concepts": 543,
+     "links": 716,
+     "words": 2272,
+     "facts": 1,
+     "disk_bytes": 156452
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Would a zibber break if I dropped it?",
+      "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it."
+     },
+     {
+      "said": "Is a plonk hard?",
+      "reply": "No, a plonk is not hard, because hard is the opposite of soft."
+     }
+    ],
+    "size": {
+     "concepts": 543,
+     "links": 716,
+     "words": 2272,
+     "facts": 1,
+     "disk_bytes": 188843
+    }
+   }
+  ],
+  "matrix": {
+   "zibber_drop": [
+    {
+     "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+     "right": true
+    },
+    {
+     "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+     "right": true
+    },
+    {
+     "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+     "right": true
+    },
+    {
+     "reply": "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+     "right": true
+    }
+   ],
+   "zibber_kind": [
+    {
+     "reply": "A zibber is a kind of tool.",
+     "right": true
+    },
+    {
+     "reply": "A zibber is a kind of tool.",
+     "right": true
+    },
+    {
+     "reply": "A zibber is a kind of tool.",
+     "right": true
+    },
+    {
+     "reply": "A zibber is a kind of tool.",
+     "right": true
+    }
+   ],
+   "plonk_soft": [
+    {
+     "reply": "Yes, a plonk is soft.",
+     "right": true
+    },
+    {
+     "reply": "Yes, a plonk is soft.",
+     "right": true
+    },
+    {
+     "reply": "Yes, a plonk is soft.",
+     "right": true
+    },
+    {
+     "reply": "Yes, a plonk is soft.",
+     "right": true
+    }
+   ],
+   "crindle_made": [
+    {
+     "reply": "I don't know the word crindle yet. What is a crindle?",
+     "right": null
+    },
+    {
+     "reply": "A crindle is made of glass.",
+     "right": true
+    },
+    {
+     "reply": "A crindle is made of glass.",
+     "right": true
+    },
+    {
+     "reply": "A crindle is made of glass.",
+     "right": true
+    }
+   ],
+   "crindle_drop": [
+    {
+     "reply": "I don't know the word crindle yet. What is a crindle?",
+     "right": null
+    },
+    {
+     "reply": "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+     "right": true
+    },
+    {
+     "reply": "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+     "right": true
+    },
+    {
+     "reply": "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+     "right": true
+    }
+   ],
+   "blorp": [
+    {
+     "reply": "I don't know the word blorp yet. What is a blorp?",
+     "right": true
+    },
+    {
+     "reply": "I don't know the word blorp yet. What is a blorp?",
+     "right": true
+    },
+    {
+     "reply": "I don't know the word blorp yet. What is a blorp?",
+     "right": true
+    },
+    {
+     "reply": "I don't know the word blorp yet. What is a blorp?",
+     "right": true
+    }
+   ]
+  },
+  "lines": [
+   "Got it: a zibber is a rubber tool.",
+   "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+   "Got it: a plonk is a soft toy.",
+   "Okay.",
+   "Yes, a plonk is soft.",
+   "Got it: a crindle is a glass cup.",
+   "A crindle is made of glass.",
+   "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+   "A zibber is a kind of tool.",
+   "Good question about your zibber.",
+   "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
+   "No, a plonk is not hard, because hard is the opposite of soft."
+  ],
+  "reply_ms": {
+   "average": 101.3,
+   "slowest": 387.6
+  },
+  "score": {
+   "curve": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "forgotten": [],
+   "never_right": [],
+   "unsteady": [],
+   "repeated_lines": 1,
+   "lines": 12,
+   "empty_prompts": [],
+   "growth": [
+    {
+     "concepts": 542,
+     "links": 714,
+     "words": 2269,
+     "facts": 0,
+     "disk_bytes": 93773
+    },
+    {
+     "concepts": 543,
+     "links": 716,
+     "words": 2270,
+     "facts": 0,
+     "disk_bytes": 104102
+    },
+    {
+     "concepts": 543,
+     "links": 716,
+     "words": 2272,
+     "facts": 1,
+     "disk_bytes": 156452
+    },
+    {
+     "concepts": 543,
+     "links": 716,
+     "words": 2272,
+     "facts": 1,
+     "disk_bytes": 188843
+    }
+   ]
+  }
+ },
+ "senses": {
+  "name": "senses",
+  "sessions": [
+   {
+    "talk": [
+     {
+      "said": "What do you see?",
+      "reply": "Nothing new just now. The last thing I noticed was a table about 2 minutes ago."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 713,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 69424
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Does the mug look like the table?",
+      "reply": "No, not much. The mug is white and the table is brown."
+     },
+     {
+      "said": "That's jazz.",
+      "reply": "Got it: jazz, a kind of music."
+     }
+    ],
+    "size": {
+     "concepts": 541,
+     "links": 716,
+     "words": 2268,
+     "facts": 0,
+     "disk_bytes": 123876
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "What do you hear?",
+      "reply": "I hear talking."
+     }
+    ],
+    "size": {
+     "concepts": 541,
+     "links": 717,
+     "words": 2268,
+     "facts": 0,
+     "disk_bytes": 125383
+    }
+   }
+  ],
+  "matrix": {
+   "table_look": [
+    {
+     "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+     "right": true
+    },
+    {
+     "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+     "right": true
+    },
+    {
+     "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it 3 times, and it looks about the same each time.",
+     "right": true
+    }
+   ],
+   "music_sound": [
+    {
+     "reply": "When I bring music to mind, it's loud, high and fast, with clear notes. I've heard it once.",
+     "right": true
+    },
+    {
+     "reply": "When I bring music to mind, it's loud, high and fast, with clear notes. I've heard it twice, and there's more than one kind: jazz.",
+     "right": true
+    },
+    {
+     "reply": "When I bring music to mind, it's loud, high and fast, with clear notes. I've heard it twice, and there's more than one kind: jazz.",
+     "right": true
+    }
+   ],
+   "mug_look": [
+    {
+     "reply": "I haven't seen a cup yet. Going by the table, the one thing of the same general sort I've seen, I'd guess it looks brown, darker at the bottom.",
+     "right": null
+    },
+    {
+     "reply": "When I picture the mug, it's white, about as light all over. I've seen it once.",
+     "right": true
+    },
+    {
+     "reply": "When I picture the mug, it's white, about as light all over. I've seen it once.",
+     "right": true
+    }
+   ],
+   "jazz_sound": [
+    {
+     "reply": "I haven't heard a jazz yet, so I can't bring it to mind.",
+     "right": null
+    },
+    {
+     "reply": "When I bring jazz to mind, it's soft and slow, with clear notes. I've heard it once.",
+     "right": true
+    },
+    {
+     "reply": "When I bring jazz to mind, it's soft and slow, with clear notes. I've heard it once.",
+     "right": true
+    }
+   ],
+   "green_look": [
+    {
+     "reply": "I haven't seen green with my own eyes yet, but I can picture it from what I know: a vivid green, between yellow and blue, like grass and leaves.",
+     "right": true
+    },
+    {
+     "reply": "I haven't seen green with my own eyes yet, but I can picture it from what I know: a vivid green, between yellow and blue, like grass and leaves.",
+     "right": true
+    },
+    {
+     "reply": "I haven't seen green with my own eyes yet, but I can picture it from what I know: a vivid green, between yellow and blue, like grass and leaves.",
+     "right": true
+    }
+   ],
+   "alarm_sound": [
+    {
+     "reply": "I haven't heard an alarm myself yet, but from what I know it would sound loud and high and fast, with clear notes, around 2400 vibrations a second, near the note D.",
+     "right": true
+    },
+    {
+     "reply": "I haven't heard an alarm myself yet, but from what I know it would sound loud and high and fast, with clear notes, around 2400 vibrations a second, near the note D.",
+     "right": true
+    },
+    {
+     "reply": "I haven't heard an alarm myself yet, but from what I know it would sound loud and high and fast, with clear notes, around 2400 vibrations a second, near the note D.",
+     "right": true
+    }
+   ]
+  },
+  "lines": [
+   "Nothing new just now. The last thing I noticed was a table about 2 minutes ago.",
+   "No, not much. The mug is white and the table is brown.",
+   "Got it: jazz, a kind of music.",
+   "I hear talking."
+  ],
+  "reply_ms": {
+   "average": 10.9,
+   "slowest": 17.0
+  },
+  "score": {
+   "curve": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "forgotten": [],
+   "never_right": [],
+   "unsteady": [],
+   "repeated_lines": 0,
+   "lines": 4,
+   "empty_prompts": [],
+   "growth": [
+    {
+     "concepts": 540,
+     "links": 713,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 69424
+    },
+    {
+     "concepts": 541,
+     "links": 716,
+     "words": 2268,
+     "facts": 0,
+     "disk_bytes": 123876
+    },
+    {
+     "concepts": 541,
+     "links": 717,
+     "words": 2268,
+     "facts": 0,
+     "disk_bytes": 125383
+    }
+   ]
+  }
+ },
+ "thinking": {
+  "name": "thinking",
+  "sessions": [
+   {
+    "talk": [
+     {
+      "said": "Picture a blue ball rolling across a table.",
+      "reply": "I'm picturing it, not remembering it: a blue ball, vivid blue, round all over, with no corners or edges, the same from every side. The blue ball would go rolling across the table and slow down as it goes. If it was going fast enough to reach the edge, it would fall off; slow enough, and it would stop on the table. That's my best guess; I haven't seen it happen."
+     },
+     {
+      "said": "What happens next?",
+      "reply": "At the edge there's nothing under it, so it would fall off the table. It would hit the floor and bounce, since it's flexible, then roll away."
+     },
+     {
+      "said": "What if it was made of glass?",
+      "reply": "The blue glass ball would go rolling across the table. At the edge there's nothing under it, so it would fall off the table. Then it would hit the floor, and a fall like that is too much for glass, so it would break."
+     },
+     {
+      "said": "What happens if it snows?",
+      "reply": "If it snows, things would get slippery and wet. That's from what I know, not something I've seen."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 63715
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Imagine a wooden cube sliding across the floor.",
+      "reply": "I'm picturing it, not remembering it: a wooden cube, 8 corners and flat faces. The wooden cube would go sliding across the floor and slow down as it goes. On the floor there's no edge to fall from, so it would come to a stop. That's my best guess; I haven't seen it happen."
+     },
+     {
+      "said": "What if it was red?",
+      "reply": "Nothing would change. Being red doesn't change how it moves; sliding doesn't depend on colour."
+     },
+     {
+      "said": "What is pitch?",
+      "reply": "Pitch is how low or high a sound is. Thunder sits at the low end and birdsong at the high end, from about 120 to 2800 vibrations a second."
+     },
+     {
+      "said": "What does fire do?",
+      "reply": "Fire can lead to burning and damaging."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 103634
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "What do you think about yellow?",
+      "reply": "Yellow is a bright, vivid colour, sitting between orange and green, and it's warm. I know it as the colour of bananas, sun and flowers, and it's the one I lean toward most."
+     },
+     {
+      "said": "What is a triangle?",
+      "reply": "A triangle is a shape with 3 corners and straight sides."
+     },
+     {
+      "said": "What would happen if it rains?",
+      "reply": "If it rains, things would get wet and slippery. That's from what I know, not something I've seen."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 109186
+    }
+   }
+  ],
+  "matrix": {
+   "scene": [
+    {
+     "reply": "I'm picturing it, not remembering it: a glass ball, round all over, with no corners or edges, the same from every side. The glass ball would go rolling across the table. At the edge there's nothing under it, so it would fall off the table. Then it would hit the floor, and a fall like that is too much for glass, so it would break.",
+     "right": true
+    },
+    {
+     "reply": "I'm picturing it, not remembering it: a glass ball, round all over, with no corners or edges, the same from every side. The glass ball would go rolling across the table. At the edge there's nothing under it, so it would fall off the table. Then it would hit the floor, and a fall like that is too much for glass, so it would break.",
+     "right": true
+    },
+    {
+     "reply": "I'm picturing it, not remembering it: a glass ball, round all over, with no corners or edges, the same from every side. The glass ball would go rolling across the table. At the edge there's nothing under it, so it would fall off the table. Then it would hit the floor, and a fall like that is too much for glass, so it would break.",
+     "right": true
+    }
+   ],
+   "cube": [
+    {
+     "reply": "I'm picturing it, not remembering it: a cube, 8 corners and flat faces. A cube has 8 corners and flat faces, so it wouldn't roll; pushed, it would slide or tip over instead. The cube would go sliding across the floor and slow down as it goes. Then on the floor there's no edge to fall from, so it would come to a stop. That's my best guess; I haven't seen it happen.",
+     "right": true
+    },
+    {
+     "reply": "I'm picturing it, not remembering it: a cube, 8 corners and flat faces. A cube has 8 corners and flat faces, so it wouldn't roll; pushed, it would slide or tip over instead. The cube would go sliding across the floor and slow down as it goes. Then on the floor there's no edge to fall from, so it would come to a stop. That's my best guess; I haven't seen it happen.",
+     "right": true
+    },
+    {
+     "reply": "I'm picturing it, not remembering it: a cube, 8 corners and flat faces. A cube has 8 corners and flat faces, so it wouldn't roll; pushed, it would slide or tip over instead. The cube would go sliding across the floor and slow down as it goes. Then on the floor there's no edge to fall from, so it would come to a stop. That's my best guess; I haven't seen it happen.",
+     "right": true
+    }
+   ],
+   "snow": [
+    {
+     "reply": "If it snows, things would get slippery and wet. That's from what I know, not something I've seen.",
+     "right": true
+    },
+    {
+     "reply": "If it snows, things would get slippery and wet. That's from what I know, not something I've seen.",
+     "right": true
+    },
+    {
+     "reply": "If it snows, things would get slippery and wet. That's from what I know, not something I've seen.",
+     "right": true
+    }
+   ],
+   "pitch": [
+    {
+     "reply": "Pitch is how low or high a sound is. Thunder sits at the low end and birdsong at the high end, from about 120 to 2800 vibrations a second.",
+     "right": true
+    },
+    {
+     "reply": "Pitch is how low or high a sound is. Thunder sits at the low end and birdsong at the high end, from about 120 to 2800 vibrations a second.",
+     "right": true
+    },
+    {
+     "reply": "Pitch is how low or high a sound is. Thunder sits at the low end and birdsong at the high end, from about 120 to 2800 vibrations a second.",
+     "right": true
+    }
+   ],
+   "fav": [
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    }
+   ]
+  },
+  "lines": [
+   "I'm picturing it, not remembering it: a blue ball, vivid blue, round all over, with no corners or edges, the same from every side. The blue ball would go rolling across the table and slow down as it goes. If it was going fast enough to reach the edge, it would fall off; slow enough, and it would stop on the table. That's my best guess; I haven't seen it happen.",
+   "At the edge there's nothing under it, so it would fall off the table. It would hit the floor and bounce, since it's flexible, then roll away.",
+   "The blue glass ball would go rolling across the table. At the edge there's nothing under it, so it would fall off the table. Then it would hit the floor, and a fall like that is too much for glass, so it would break.",
+   "If it snows, things would get slippery and wet. That's from what I know, not something I've seen.",
+   "I'm picturing it, not remembering it: a wooden cube, 8 corners and flat faces. The wooden cube would go sliding across the floor and slow down as it goes. On the floor there's no edge to fall from, so it would come to a stop. That's my best guess; I haven't seen it happen.",
+   "Nothing would change. Being red doesn't change how it moves; sliding doesn't depend on colour.",
+   "Pitch is how low or high a sound is. Thunder sits at the low end and birdsong at the high end, from about 120 to 2800 vibrations a second.",
+   "Fire can lead to burning and damaging.",
+   "Yellow is a bright, vivid colour, sitting between orange and green, and it's warm. I know it as the colour of bananas, sun and flowers, and it's the one I lean toward most.",
+   "A triangle is a shape with 3 corners and straight sides.",
+   "If it rains, things would get wet and slippery. That's from what I know, not something I've seen."
+  ],
+  "reply_ms": {
+   "average": 77.3,
+   "slowest": 309.3
+  },
+  "score": {
+   "curve": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "forgotten": [],
+   "never_right": [],
+   "unsteady": [],
+   "repeated_lines": 0,
+   "lines": 11,
+   "empty_prompts": [],
+   "growth": [
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 63715
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 103634
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 0,
+     "disk_bytes": 109186
+    }
+   ]
+  }
+ }
+}

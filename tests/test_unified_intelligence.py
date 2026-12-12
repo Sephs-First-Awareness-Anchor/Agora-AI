@@ -10,6 +10,7 @@ from its owner's and from someone else's, and plain everyday talk that used to g
 "what's next?". It also measures what the directive asks to be measured: how long a reply
 takes, and that imagining grows nothing on the map.
 """
+import re
 import statistics
 import tempfile
 import time
@@ -140,7 +141,10 @@ class TestUnifiedIntelligence(unittest.TestCase):
                 for line in ("Okay", "I went to the market this morning", "It's windy today",
                              "I'm going to make soup now"):
                     r = say(line)
-                    check(r and _strip_empty_prompts(r) == r,
+                    # an empty prompt asks for more with nothing in it ("What's next?",
+                    # "Tell me more"); a plain nod back ("Okay.") asks nothing
+                    check(r and (_strip_empty_prompts(r) == r
+                                 or not re.search(r"\?|tell me", r, re.IGNORECASE)),
                           f"talk: {line!r} got an empty prompt: {r!r}")
 
                 # ---- 9, 10, 16: imagining grew nothing; replies are quick

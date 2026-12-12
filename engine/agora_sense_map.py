@@ -105,6 +105,7 @@ ALIKE = [re.compile(r"^(?:does|do|did) " + _ART + r"(.+?) (look|sound) like " + 
                     r"(?:alike|the same)[?.!]*$")]
 KINDS = re.compile(r"^how many kinds of (.+?) (?:have you (?:heard|seen)|do you know)[?.!]*$")
 TOGETHER = "heard together"         # the source of a sight-and-sound link
+FRESH_S = 120.0                     # how long a new sight or sound stays the one in front
 QUIET = ("silence_s", "talking_s")  # never tied to a sight: quiet, and voices
 NAMING = re.compile(r"^(?:that's|that is|this is|it's|it is)(?: called)? " + _ART +
                     r"([a-z]+)[.!]*$")
@@ -133,6 +134,9 @@ class SenseMap:
             if op and op[0] == "sensed":
                 self.last[op[1]] = dict(op[2])
         self.topic: Optional[str] = None       # the sense the last answer was about
+        # the sense that took in something new since the last answer, and when: 'that's
+        # jazz' names what is in front of Agora now, not what was last talked about
+        self.fresh: Optional[Tuple[str, float]] = None
         self._born: Optional[str] = None
         # the gist of each thing seen and kind of sound heard (engine/agora_gist.py)
         store = getattr(language, "store", None)
@@ -236,6 +240,7 @@ class SenseMap:
                 if self._is_thing(c):
                     sub = subs.get(c)
                     self.held["see"] = (sub or c, x)
+                    self.fresh = ("see", now)
                     if new and x:
                         self._fold(sub if sub and sub != self._born else c, "sight", x)
                 elif is_under(self.g, c, "colour") and c != "colour":
@@ -272,6 +277,7 @@ class SenseMap:
             got += new
             if x:
                 self.held["hear"] = (sub or kind, x)
+                self.fresh = ("hear", now)
                 if new:
                     self._fold(sub if sub and sub != self._born else kind, "sound", x)
             self._born = None
@@ -559,14 +565,21 @@ class SenseMap:
         said = self._imagery(low)
         if said:
             return said
-        if recent and self.topic:
+        fresh = self.fresh if self.fresh and self._clock() - self.fresh[1] <= FRESH_S else None
+        if (recent and self.topic) or fresh:
+            before = self.topic
+            if fresh:
+                self.topic = fresh[0]
             said = self._naming(low)
             if said:
+                self.fresh = None
                 return said
+            self.topic = before
         q = self.read(text, recent)
         if q is None:
             return None
         self.topic = q["sense"]
+        self.fresh = None
         if q.get("general"):
             return self._general(*q["general"])
         if q.get("who"):

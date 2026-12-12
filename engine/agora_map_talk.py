@@ -137,6 +137,8 @@ class MapTalk:
             return True                        # is it waterproof, could a pot hold water
         if asking and about and forceful and unknown:
             return True                        # would a pillow flonk if I dropped it
+        if asking and toks[:1] == ["what"] and L._coined_in(toks):
+            return True                        # what is a zibber: a word it was taught
         if not asking and DEFINING.search(low) and (material or things) and unknown:
             return True                        # a blicket is a glass jug
         return False
