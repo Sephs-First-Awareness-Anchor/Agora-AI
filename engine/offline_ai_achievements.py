@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Any, Set
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from .agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -655,8 +656,7 @@ class AchievementManager:
         
         path = self.persistence_dir / "achievements.json"
         try:
-            with open(path, 'w') as f:
-                json.dump(state, f, indent=2)
+            write_json(path, state, indent=2)
         except Exception as e:
             logger.error(f"[ACHIEVEMENTS] Failed to save: {e}")
     

@@ -1,0 +1,476 @@
+{
+ "now": {
+  "concepts": 540,
+  "ladder": {
+   "needs more foundation": 0,
+   "named": 147,
+   "categorized": 106,
+   "descriptively defined": 36,
+   "relationally grounded": 65,
+   "sensory-grounded": 19,
+   "computationally reconstructable": 59,
+   "reliably inferable": 108
+  },
+  "foundations": {
+   "visual": {
+    "colour": {
+     "concept": "colour",
+     "top": "sensory-grounded"
+    },
+    "hue": {
+     "concept": "hue_d",
+     "top": "sensory-grounded"
+    },
+    "saturation": {
+     "concept": "saturation_d",
+     "top": "sensory-grounded"
+    },
+    "brightness": {
+     "concept": "brightness_d",
+     "top": "sensory-grounded"
+    },
+    "light": {
+     "concept": "light_p",
+     "top": "relationally grounded"
+    },
+    "contrast": {
+     "concept": "contrast_d",
+     "top": "sensory-grounded"
+    },
+    "shape": {
+     "concept": "shape_c",
+     "top": "sensory-grounded"
+    },
+    "geometry": {
+     "concept": "shape_c",
+     "top": "sensory-grounded"
+    },
+    "size": {
+     "concept": "size_q",
+     "top": "sensory-grounded"
+    },
+    "distance": {
+     "concept": "distance",
+     "top": "named"
+    },
+    "position": {
+     "concept": "spatial_relation",
+     "top": "sensory-grounded"
+    },
+    "above": {
+     "concept": "above_q",
+     "top": "computationally reconstructable"
+    },
+    "below": {
+     "concept": "below_q",
+     "top": "computationally reconstructable"
+    },
+    "left": {
+     "concept": "direction",
+     "top": "named"
+    },
+    "right": {
+     "concept": "right_m",
+     "top": "named"
+    },
+    "movement": {
+     "concept": "moving_v",
+     "top": "named"
+    },
+    "edge": {
+     "concept": "edge_c",
+     "top": "reliably inferable"
+    },
+    "texture": {
+     "concept": null,
+     "top": "missing"
+    },
+    "red": {
+     "concept": "red_c",
+     "top": "computationally reconstructable"
+    },
+    "green": {
+     "concept": "green_c",
+     "top": "computationally reconstructable"
+    },
+    "blue": {
+     "concept": "blue_c",
+     "top": "computationally reconstructable"
+    },
+    "circle": {
+     "concept": "circle",
+     "top": "computationally reconstructable"
+    },
+    "square": {
+     "concept": "square",
+     "top": "computationally reconstructable"
+    },
+    "triangle": {
+     "concept": "triangle",
+     "top": "computationally reconstructable"
+    },
+    "sphere": {
+     "concept": "sphere",
+     "top": "computationally reconstructable"
+    },
+    "cube": {
+     "concept": "cube",
+     "top": "computationally reconstructable"
+    }
+   },
+   "auditory": {
+    "sound": {
+     "concept": "sound_c",
+     "top": "sensory-grounded"
+    },
+    "frequency": {
+     "concept": "pitch_q",
+     "top": "sensory-grounded"
+    },
+    "pitch": {
+     "concept": "pitch_q",
+     "top": "sensory-grounded"
+    },
+    "loud": {
+     "concept": "loud",
+     "top": "computationally reconstructable"
+    },
+    "quiet": {
+     "concept": "quiet",
+     "top": "computationally reconstructable"
+    },
+    "duration": {
+     "concept": "duration",
+     "top": "named"
+    },
+    "rhythm": {
+     "concept": "rhythm_q",
+     "top": "sensory-grounded"
+    },
+    "tempo": {
+     "concept": "rhythm_q",
+     "top": "sensory-grounded"
+    },
+    "harmony": {
+     "concept": "peace",
+     "top": "reliably inferable"
+    },
+    "music": {
+     "concept": "music_s",
+     "top": "computationally reconstructable"
+    },
+    "noise": {
+     "concept": "noise_s",
+     "top": "computationally reconstructable"
+    },
+    "silence": {
+     "concept": "silence_s",
+     "top": "computationally reconstructable"
+    },
+    "note": {
+     "concept": "pitch_q",
+     "top": "sensory-grounded"
+    },
+    "chord": {
+     "concept": "chord",
+     "top": "computationally reconstructable"
+    },
+    "drum": {
+     "concept": "drum_beat",
+     "top": "computationally reconstructable"
+    }
+   },
+   "physical": {
+    "roll": {
+     "concept": "roll",
+     "top": "reliably inferable"
+    },
+    "slide": {
+     "concept": "slide_m",
+     "top": "reliably inferable"
+    },
+    "fall": {
+     "concept": "fall_down",
+     "top": "reliably inferable"
+    },
+    "bounce": {
+     "concept": "bounce",
+     "top": "reliably inferable"
+    },
+    "break": {
+     "concept": "break_apart",
+     "top": "reliably inferable"
+    },
+    "surface": {
+     "concept": "surface_c",
+     "top": "reliably inferable"
+    },
+    "table": {
+     "concept": "table",
+     "top": "reliably inferable"
+    },
+    "ball": {
+     "concept": "ball",
+     "top": "reliably inferable"
+    },
+    "glass": {
+     "concept": "glass",
+     "top": "reliably inferable"
+    },
+    "rubber": {
+     "concept": "rubber",
+     "top": "relationally grounded"
+    },
+    "wood": {
+     "concept": "wood",
+     "top": "relationally grounded"
+    },
+    "heavy": {
+     "concept": "heavy",
+     "top": "descriptively defined"
+    },
+    "light": {
+     "concept": "light_p",
+     "top": "relationally grounded"
+    }
+   }
+  }
+ },
+ "before": {
+  "concepts": 475,
+  "ladder": {
+   "needs more foundation": 0,
+   "named": 150,
+   "categorized": 121,
+   "descriptively defined": 38,
+   "relationally grounded": 66,
+   "sensory-grounded": 3,
+   "computationally reconstructable": 0,
+   "reliably inferable": 97
+  },
+  "foundations": {
+   "visual": {
+    "colour": {
+     "concept": "colour",
+     "top": "named"
+    },
+    "hue": {
+     "concept": null,
+     "top": "missing"
+    },
+    "saturation": {
+     "concept": null,
+     "top": "missing"
+    },
+    "brightness": {
+     "concept": null,
+     "top": "missing"
+    },
+    "light": {
+     "concept": "light_p",
+     "top": "relationally grounded"
+    },
+    "contrast": {
+     "concept": null,
+     "top": "missing"
+    },
+    "shape": {
+     "concept": null,
+     "top": "missing"
+    },
+    "geometry": {
+     "concept": null,
+     "top": "missing"
+    },
+    "size": {
+     "concept": "size_q",
+     "top": "sensory-grounded"
+    },
+    "distance": {
+     "concept": "distance",
+     "top": "named"
+    },
+    "position": {
+     "concept": null,
+     "top": "missing"
+    },
+    "above": {
+     "concept": "up",
+     "top": "named"
+    },
+    "below": {
+     "concept": "down",
+     "top": "named"
+    },
+    "left": {
+     "concept": "direction",
+     "top": "named"
+    },
+    "right": {
+     "concept": "right_m",
+     "top": "named"
+    },
+    "movement": {
+     "concept": "moving_v",
+     "top": "named"
+    },
+    "edge": {
+     "concept": "edge_part",
+     "top": "categorized"
+    },
+    "texture": {
+     "concept": null,
+     "top": "missing"
+    },
+    "red": {
+     "concept": "red_c",
+     "top": "categorized"
+    },
+    "green": {
+     "concept": "green_c",
+     "top": "categorized"
+    },
+    "blue": {
+     "concept": "blue_c",
+     "top": "categorized"
+    },
+    "circle": {
+     "concept": null,
+     "top": "missing"
+    },
+    "square": {
+     "concept": null,
+     "top": "missing"
+    },
+    "triangle": {
+     "concept": null,
+     "top": "missing"
+    },
+    "sphere": {
+     "concept": null,
+     "top": "missing"
+    },
+    "cube": {
+     "concept": null,
+     "top": "missing"
+    }
+   },
+   "auditory": {
+    "sound": {
+     "concept": "sound_c",
+     "top": "named"
+    },
+    "frequency": {
+     "concept": null,
+     "top": "missing"
+    },
+    "pitch": {
+     "concept": "pitch_q",
+     "top": "sensory-grounded"
+    },
+    "loud": {
+     "concept": "loud",
+     "top": "relationally grounded"
+    },
+    "quiet": {
+     "concept": "quiet",
+     "top": "relationally grounded"
+    },
+    "duration": {
+     "concept": "duration",
+     "top": "named"
+    },
+    "rhythm": {
+     "concept": "rhythm_q",
+     "top": "sensory-grounded"
+    },
+    "tempo": {
+     "concept": "rhythm_q",
+     "top": "sensory-grounded"
+    },
+    "harmony": {
+     "concept": "peace",
+     "top": "reliably inferable"
+    },
+    "music": {
+     "concept": "music_s",
+     "top": "relationally grounded"
+    },
+    "noise": {
+     "concept": "noise_s",
+     "top": "categorized"
+    },
+    "silence": {
+     "concept": "silence_s",
+     "top": "categorized"
+    },
+    "note": {
+     "concept": "pitch_q",
+     "top": "sensory-grounded"
+    },
+    "chord": {
+     "concept": null,
+     "top": "missing"
+    },
+    "drum": {
+     "concept": null,
+     "top": "missing"
+    }
+   },
+   "physical": {
+    "roll": {
+     "concept": "roll",
+     "top": "categorized"
+    },
+    "slide": {
+     "concept": "slide_m",
+     "top": "categorized"
+    },
+    "fall": {
+     "concept": "fall_down",
+     "top": "reliably inferable"
+    },
+    "bounce": {
+     "concept": null,
+     "top": "missing"
+    },
+    "break": {
+     "concept": "break_apart",
+     "top": "reliably inferable"
+    },
+    "surface": {
+     "concept": "surface_part",
+     "top": "categorized"
+    },
+    "table": {
+     "concept": null,
+     "top": "missing"
+    },
+    "ball": {
+     "concept": null,
+     "top": "missing"
+    },
+    "glass": {
+     "concept": "glass",
+     "top": "reliably inferable"
+    },
+    "rubber": {
+     "concept": "rubber",
+     "top": "relationally grounded"
+    },
+    "wood": {
+     "concept": "wood",
+     "top": "relationally grounded"
+    },
+    "heavy": {
+     "concept": "heavy",
+     "top": "descriptively defined"
+    },
+    "light": {
+     "concept": "light_p",
+     "top": "relationally grounded"
+    }
+   }
+  }
+ }
+}

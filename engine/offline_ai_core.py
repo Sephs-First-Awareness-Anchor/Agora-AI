@@ -105,6 +105,14 @@ from .offline_ai_system import (
     IdentitySessionLock, CheckpointManager, RestoreEngine
 )
 from .offline_ai_dynamics import OfflineAIEnergyRegulator, OfflineAIEntropicRegulator
+from .agora_competency import CompetencyLedger, stability_threshold
+from .agora_hearing import SOUND_SEEDS, SoundSense
+from .agora_naming import ObjectLookup, VisualNamer, default_providers
+from .offline_ai_expression import BASE_LEXICAL_ANCHORS, BASE_PHONETIC_SEEDS, BASE_VISION_PERCEPTS
+from .agora_knowledge import WordKnowledge
+from .agora_mind import Mind
+from .agora_dialogue import is_question
+from .agora_safe_files import write_json
 
 # Pretrained library loader for first-boot data injection
 try:
@@ -146,7 +154,8 @@ class OfflineAI:
     def __init__(self, account_id: str, serial_code: str,
                  storage_dir: str = "./offline_ai_data",
                  device_id: str = None, device_name: str = None,
-                 safe_mode: bool = False):
+                 safe_mode: bool = False,
+                 onboarding_profile: Optional[OnboardingProfile] = None):
         """
         Initialize offline AI for a specific account.
         
@@ -167,6 +176,20 @@ class OfflineAI:
             logger.error(f"[OFFLINE AI] Failed to create storage directory {storage_dir}: {e}")
 
         self.safe_mode = safe_mode
+        # A newly onboarded companion cannot initialize learning until the
+        # six real acoustic observations have produced one committed birth.
+        # Existing accounts use an explicit legacy path, never a silent rebirth.
+        if onboarding_profile is not None:
+            born = getattr(onboarding_profile, "birth_record", None)
+            legacy = getattr(onboarding_profile, "legacy_identity", False)
+            if born is None and not legacy:
+                raise ValueError("PENDING_ENROLLMENT: no immutable birth committed")
+            self.birth_state = "BIRTH_COMMITTED" if born else "LEGACY_EXISTING"
+        else:
+            self.birth_state = "HEADLESS_COMPATIBILITY"
+        self.onboarding_profile = onboarding_profile
+        self.user_name = onboarding_profile.user_name if onboarding_profile else "User"
+        self.favorite_color = onboarding_profile.favorite_color if onboarding_profile else "blue"
         self.lifecycle = OfflineAILifecycle.CREATED
         
         # Initialize memory system
@@ -179,6 +202,10 @@ class OfflineAI:
         
         # Placeholders for heavy subsystems (initialized in initialize())
         self.lexicon = None
+        self.competency = None
+        self.hearing = None
+        self.namer = None
+        self.object_lookup = None
         self.audio = None
         self.language = None
         self.vision = None
@@ -226,7 +253,7 @@ class OfflineAI:
         self.ui_busy = False # True during scene load, animation transition, etc.
 
         # AI Identity (initialized for Runtime)
-        self.ai_name = "Unknown"
+        self.ai_name = onboarding_profile.ai_name if onboarding_profile else "Unknown"
         self.wake_phrase = "come on"
         self.visible = False
         self.current_persona_key = None
@@ -332,6 +359,10 @@ class OfflineAI:
 
         self.interface_runtime = InterfaceRuntime(self.device, self.speech_runtime, self.vision, self)
 
+        # Learned response composer: turns learned language into replies, with a
+        # per-AI variation profile (specialization pair + random ability multipliers)
+        self._init_response_composer()
+
         # Load pretrained data on first boot (before loading persisted state)
         if HAS_PRETRAINED_LOADER and load_all_pretrained:
             try:
@@ -434,6 +465,126 @@ class OfflineAI:
 
         return False
 
+    def _init_response_composer(self):
+        """Create the composer and apply this AI's variation profile to its learning."""
+        from .offline_ai_response_composer import LearnedResponseComposer, AIVariationProfile
+        composer_dir = self.storage_dir / self.account_id / "composer"
+        is_new_profile = not (composer_dir / AIVariationProfile.FILE_NAME).exists()
+        self.response_composer = LearnedResponseComposer(
+            str(composer_dir),
+            seed_source=f"{self.account_id}:{self.serial_code}",
+            lexicon=self.lexicon,
+            evolution=self.language.intent_evolution.evo,
+            audio=self.audio,
+            vision=self.vision,
+            seed_lines=self._seed_lines,
+            ai_name=self.onboarding_profile.ai_name if self.onboarding_profile else "",
+            behavior_mode=self.onboarding_profile.mode if self.onboarding_profile else "",
+            birth_record=getattr(self.onboarding_profile, "birth_record", None),
+        )
+        profile = self.response_composer.profile
+        self.specialization = profile.specialization_profile()
+        gains = profile.gain_vector()
+        # Lexical gain sets how quickly heard words become stable lexemes (base 5 hearings)
+        self.lexicon.STABILITY_THRESHOLD = stability_threshold(gains.get("lexical", 1.0))
+        # Every domain learns by the same rule and starts from a basic level at birth
+        self.competency = CompetencyLedger.load(
+            str(self.storage_dir / self.account_id / "competency"), gains,
+            seeds={"literacy": BASE_LEXICAL_ANCHORS,
+                   "audio": list(BASE_PHONETIC_SEEDS) + list(SOUND_SEEDS),
+                   "visual": BASE_VISION_PERCEPTS})
+        self.competency.sync_literacy(self.lexicon)
+        self.response_composer.competency = self.competency
+        # General knowledge of everyday words, sized by lexical gain, built on
+        # with what the owner explains (agora_knowledge).
+        self.knowledge = WordKnowledge(str(self.storage_dir / self.account_id / "knowledge"),
+                                       lexical_gain=gains.get("lexical", 1.0))
+        self.response_composer.knowledge = self.knowledge
+        # One shared mind: speech, sight, hearing and mood write facts into it,
+        # and reasoning reads across all of them (agora_mind).
+        self.mind = Mind(str(self.storage_dir / self.account_id / "mind"),
+                         knowledge=self.knowledge,
+                         owner_name=getattr(self, "user_name", "") or "")
+        self.mind.self_name = (getattr(self, "ai_name", "") or "").lower()
+        self.response_composer.mind = self.mind
+        # The concept map and its reasoning (stages 1 to 4): talk about things is
+        # answered on the map, and what it learns is journaled in this companion's folder.
+        musical = "musician" in (self.specialization.primary.value,
+                                 self.specialization.secondary.value)
+        try:
+            from .agora_gist import FOCUS
+            from .agora_map_talk import MapTalk
+            # its eye and ear are as keen as its specialization and birth made them, and
+            # lean toward what its specialization notices (a musician: kinds of music)
+            keen = {"visual": gains.get("visual", 1.0), "audio": gains.get("audio", 1.0),
+                    "focus": [f for sp in (self.specialization.primary.value,
+                                           self.specialization.secondary.value)
+                              for f in FOCUS.get(sp, ())]}
+            self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"),
+                                    keen=keen)
+            # its own nature (the birth temperament) and what the owner has said, for
+            # questions about Agora itself (engine/agora_self.py)
+            born = getattr(self.onboarding_profile, "birth_record", None) or {}
+            self.map_talk.nature = dict(born.get("normalized_traits") or {})
+            self.map_talk.mind = self.mind
+            self.response_composer.map_talk = self.map_talk
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")
+            self.map_talk = None
+        # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,
+        # reminders and drafts on request, and how the phone is doing, kept on the map.
+        try:
+            from .agora_phone import PhoneTalk
+            self.phone = PhoneTalk(
+                language=(self.map_talk._language if self.map_talk is not None else None),
+                home=str(self.storage_dir))
+            self.response_composer.phone = self.phone
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Phone talk unavailable: {e}")
+            self.phone = None
+        # Hearing beyond words: music, rhythm and other sounds of the room
+        try:
+            self.hearing = SoundSense(str(self.storage_dir / self.account_id / "sound"),
+                                      music_specialization=musical,
+                                      audio_gain=gains.get("audio", 1.0))
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Sound hearing unavailable: {e}")
+            self.hearing = None
+        # Names for what it sees come from the owner, checking a looked-up guess
+        self.namer = VisualNamer()
+        self.namer.load(getattr(self.vision.concept_memory, "concepts", {}))
+        self.response_composer.percept_namer = self.namer.display
+        self.object_lookup = ObjectLookup(default_providers())
+        # Personality offsets shape the voice genome once, when the AI is first created
+        if is_new_profile:
+            harmony = self.language.harmony
+            harmony.voice_genome = profile.apply_personality(harmony.voice_genome)
+        logger.info(f"[OFFLINE AI] Specialization {profile.primary.value}/{profile.secondary.value}, "
+                    f"gains {gains}")
+
+    def _seed_lines(self, intent: str, user_name: str) -> List[str]:
+        """Directed fallback lines, used while the companion has learned little."""
+        return self._directed_lines().get(intent, self._directed_lines()["INFORM"])
+
+    def compose_reply(self, analysis: Dict[str, Any]) -> str:
+        """Build reply content from what this AI has learned (falls back to directed lines)."""
+        language = analysis.get("language", {})
+        intent = language.get("intent", "INFORM")
+        user_input = analysis.get("user_input", self.last_user_input)
+        composer = getattr(self, "response_composer", None)
+        if composer is not None:
+            try:
+                valence = getattr(getattr(self, "affect", None), "valence", 0.0) or 0.0
+                text = composer.compose(intent, user_input, getattr(self, "user_name", "friend"),
+                                        style=language.get("style"), affect_valence=valence)
+                if text:
+                    language["composed"] = True
+                    return text
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Composer failed, using directed line: {e}")
+        import random
+        return random.choice(self._seed_lines(intent, getattr(self, "user_name", "friend")))
+
     def handle_voice_input(self, text: str):
         """
         Handle voice input with dismissal detection and auto-response.
@@ -464,9 +615,8 @@ class OfflineAI:
             logger.debug("[OFFLINE AI] Input ignored")
             return
 
-        # Generate a contextual response
-        intent = analysis.get('language', {}).get('intent', 'INFORM')
-        content = self._get_contextual_response(intent, text)
+        # Generate a response from learned language
+        content = self.compose_reply(analysis)
 
         response = self.generate_response(analysis, content)
         response_text = response.get("text", content) if isinstance(response, dict) else response
@@ -476,22 +626,18 @@ class OfflineAI:
             self.speak_text(response_text)
 
     def _get_contextual_response(self, intent: str, user_input: str) -> str:
-        """Generate contextual response content based on intent with personality"""
-        import random
+        """Reply content for this turn. Uses the learned composer with the last analysis."""
+        analysis = getattr(self, "_last_analysis", None)
+        if analysis is None or analysis.get("user_input") != user_input:
+            analysis = {"user_input": user_input, "language": {"intent": intent}}
+        return self.compose_reply(analysis)
 
+    def _directed_lines(self) -> Dict[str, List[str]]:
+        """The directed starter lines per intent (Agora's scripted baseline)."""
         # Get user name if available
         user_name = getattr(self, 'user_name', 'friend')
         ai_name = getattr(self, 'ai_name', 'KO')
         
-        # Determine emotional tone based on affect
-        valence = getattr(self, 'affect', None)
-        if valence:
-            is_positive = valence.valence > 0.2
-            is_excited = valence.arousal > 0.6
-        else:
-            is_positive = True
-            is_excited = False
-
         responses = {
             'CONNECT': [
                 f"Hello {user_name}! It's wonderful to see you!",
@@ -499,17 +645,22 @@ class OfflineAI:
                 f"Hi {user_name}! I was hoping you'd stop by!",
                 f"Hello! I've been waiting for you!",
             ],
+            # Honest lines: none promises an answer that never comes.
             'QUESTION': [
-                f"That's a fascinating question, {user_name}. Let me think...",
-                f"Ooh, good one! I'm processing that now...",
-                f"You always ask interesting things! Here's what I think...",
-                f"Hmm, let me consider that from every angle...",
+                f"I'm not sure yet, {user_name}. What do you think?",
+                f"Good question. I don't know that one yet. Can you tell me?",
+                f"Hmm, I don't know yet. I'm still learning. What's the answer?",
+                f"I haven't learned that yet, {user_name}. Will you teach me?",
             ],
             'INFORM': [
-                f"I see! Thanks for sharing that with me, {user_name}.",
-                f"Really? That's so interesting! Tell me more!",
+                f"I see! Thanks for telling me, {user_name}.",
+                f"Oh, really? Tell me more!",
                 f"I hear you, {user_name}. That makes sense.",
-                f"Thanks for letting me know! I'm taking note of that.",
+                f"Got it. What happens next?",
+                f"Okay! What else is going on today?",
+                f"Mm-hm. I'm listening, {user_name}.",
+                f"Oh yeah? How did that go?",
+                f"Nice. How are you feeling about it?",
             ],
             'EXPRESS': [
                 f"I hear you, {user_name}. I'm right here with you.",
@@ -543,8 +694,7 @@ class OfflineAI:
             ],
         }
 
-        intent_responses = responses.get(intent, responses['INFORM'])
-        return random.choice(intent_responses)
+        return responses
 
     def _on_speech_text(self, text: str):
         """Callback for SpeechRuntime"""
@@ -552,15 +702,14 @@ class OfflineAI:
         analysis = self.process_input(text)
         if not analysis.get("ignored"):
             # Trigger autonomous response
-            intent = analysis.get('language', {}).get('intent', 'INFORM')
-            content = self._get_fallback_content(intent)
+            content = self.compose_reply(analysis)
             self.generate_response(analysis, content)
 
     def _get_fallback_content(self, intent: str) -> str:
         """Simple fallback response content based on intent"""
         responses = {
             'CONNECT': "Hello! It's good to hear from you.",
-            'QUESTION': "That's a great question. Let me think about it.",
+            'QUESTION': "I'm not sure yet. What do you think?",
             'INFORM': "I understand. Thanks for sharing that with me.",
             'EXPRESS': "I hear you. I'm here.",
             'THANK': "You're welcome! Always happy to help.",
@@ -591,14 +740,11 @@ class OfflineAI:
                         profile.favorite_color = saved_profile["favorite_color"]
                         profile.mode = saved_profile["mode"]
             elif profile:
-                with open(onboarding_file, 'w') as f:
-                    json.dump({
-                        "ai_name": profile.ai_name,
-                        "favorite_color": profile.favorite_color,
-                        "mode": profile.mode
-                    }, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
+                write_json(onboarding_file, {
+                    "ai_name": profile.ai_name,
+                    "favorite_color": profile.favorite_color,
+                    "mode": profile.mode
+                }, indent=2)
         except Exception as e:
             logger.warning(f"[OFFLINE AI] Could not access onboarding file: {e}")
 
@@ -663,8 +809,17 @@ class OfflineAI:
 
             # Fix IndexError when ai_name is empty
             name = profile.ai_name if profile.ai_name else "KO"
-            letter = name[0].upper()
-            persona_key = LETTER_PERSONA_MAP.get(letter, "B_WARM")
+            birth = getattr(profile, "birth_record", None)
+            if birth is not None:
+                persona_key = birth["persona_key"]
+                if birth["mode"] != profile.mode:
+                    raise ValueError("Birth mode must not change after commitment")
+                if persona_key not in BOOT_PERSONAS or BOOT_PERSONAS[persona_key]["mode"] not in ("both",profile.mode):
+                    raise ValueError("Committed persona is incompatible with birth mode")
+            else:
+                # Unmigrated existing companions retain the original persona.
+                letter = name[0].upper()
+                persona_key = LETTER_PERSONA_MAP.get(letter, "B_WARM")
             self.current_persona_key = persona_key
             persona = BOOT_PERSONAS[persona_key]
 
@@ -680,10 +835,8 @@ class OfflineAI:
                 self.affect.arousal += color_bias["arousal"]
                 self.affect.dominance += color_bias["dominance"]
 
-            # Enforce introvert / extrovert compatibility
-            if persona["mode"] != "both" and persona["mode"] != profile.mode:
-                persona = BOOT_PERSONAS["B_WARM"]
-
+            # Original name-led persona applies in either behavioral mode.
+            # Introversion/extroversion affects presentation, not identity.
             # Execute animation sequence
             logger.info(f"[OFFLINE AI] Intro sequence: {persona_key} ({len(persona['lines'])} lines)")
             self.face_animator.animate("alpha", 1.0, 0.3)
@@ -742,8 +895,7 @@ class OfflineAI:
             logger.error(f"[OFFLINE AI] Failed to create session directory {session_dir}: {e}")
         session_file = session_dir / "session_metadata.json"
         try:
-            with open(session_file, 'w') as f:
-                json.dump({"highest_session_id": session_id, "timestamp": datetime.now().isoformat()}, f, indent=2)
+            write_json(session_file, {"highest_session_id": session_id, "timestamp": datetime.now().isoformat()}, indent=2)
             self.highest_session_id = session_id
         except Exception as e:
             logger.error(f"[OFFLINE AI] Failed to record session commit: {e}")
@@ -1033,30 +1185,89 @@ class OfflineAI:
 
         self.entropic.advance_generation()
 
-    def _process_multimodal_grounding(self, intent: str, text: str, visual_analysis: Dict[str, Any]):
-        """Section VIII: Vision–Lexicon–Intent Grounding."""
-        import re
-        words = re.findall(r'\w+', text.lower())
-        objects = visual_analysis.get("objects", [])
+    def name_seen_thing(self, label: str, name: str, source: str = "owner") -> None:
+        """Keep the name of a thing Agora saw, as the owner gave or confirmed it.
 
-        if not objects or not words:
+        The name is kept on the visual concept, tied to it like any word to
+        what is seen, and learned as a word.
+        """
+        if not label or not name:
+            return
+        concepts = self.vision.concept_memory.concepts
+        concept = concepts.get(label)
+        if concept is None:
+            concept = concepts[label] = {"label_hypotheses": {}, "confidence": 0.5}
+        hypotheses = concept.setdefault("label_hypotheses", {})
+        hypotheses[name] = 1.0
+        concept["name"] = name
+        concept["name_source"] = source
+        if self.namer is not None:
+            self.namer.names[label] = name
+        if getattr(self, "mind", None) is not None:
+            self.mind.observe_named_sight(name, label)
+        evolution = getattr(self.language.order, "evolution_engine", None)
+        if evolution is not None:
+            evolution.record_grounding("INFORM", name, label)
+        self.vision.record_grounding("INFORM", name, label, sound_class="speech")
+        if self.competency is not None:
+            self.competency.observe("grounding", f"{name}~{label}")
+        if self.lexicon is not None:
+            self.lexicon.process_text(name, "INFORM")
+            if self.competency is not None:
+                self.competency.sync_literacy(self.lexicon)
+        logger.info(f"[OFFLINE AI] Named '{label}' as '{name}' ({source})")
+
+    def _process_multimodal_grounding(self, intent: str, text: str, visual_analysis: Dict[str, Any]):
+        """Section VIII: Vision–Lexicon–Intent Grounding.
+
+        Binds the words the turn is about to what was seen while they were
+        said (a red thing held up while the owner says "ball").
+        """
+        import re
+        objects = [o for o in (visual_analysis or {}).get("objects", []) if o][:2]
+        sounds = [s for s in (visual_analysis or {}).get("sounds", []) if s][:1]
+        if not (objects or sounds) or not text:
             return
 
-        # Simple grounding: bind the primary intent, the first recognized object, and a core word
-        lexeme = words[0]
-        percept = objects[0]
+        lexemes = []
+        composer = getattr(self, "response_composer", None)
+        if composer is not None and hasattr(composer, "topics_in"):
+            try:
+                lexemes = list(composer.topics_in(text))
+            except Exception:
+                lexemes = []
+        if not lexemes:
+            lexemes = [w for w in re.findall(r"[a-z']+", text.lower()) if len(w) > 3]
+        lexemes = lexemes[:2]
+        if not lexemes:
+            return
 
-        # Use the language bootstrap's evolution engine for grounding
-        if hasattr(self.language.order, "evolution_engine") and self.language.order.evolution_engine:
-            self.language.order.evolution_engine.record_grounding(intent, lexeme, percept)
-
-        # Expand grounding in Vision Manager: bind (intent, lexeme, visual_concept, sound_class)
-        self.vision.record_grounding(intent, lexeme, percept, sound_class="speech")
+        evolution = getattr(self.language.order, "evolution_engine", None)
+        for lexeme in lexemes:
+            # Words said while a sound is in the air are tied to that sound.
+            for sound in sounds:
+                percept = f"heard {sound}"
+                if evolution is not None:
+                    evolution.record_grounding(intent, lexeme, percept)
+                if self.competency is not None:
+                    self.competency.observe("grounding", f"{lexeme}~{percept}")
+            for percept in objects:
+                if evolution is not None:
+                    evolution.record_grounding(intent, lexeme, percept)
+                # Bind (intent, lexeme, visual_concept, sound_class) in vision memory
+                self.vision.record_grounding(intent, lexeme, percept, sound_class="speech")
+                # A word tied to a thing seen is learned like a word: by repetition
+                if self.competency is not None:
+                    self.competency.observe("grounding", f"{lexeme}~{percept}")
     
     def process_input(self, user_input: str, image_path: Optional[str] = None, voice_fingerprint: Optional[str] = None,
-                      audio_metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                      audio_metadata: Optional[Dict[str, Any]] = None,
+                      visual_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Process user input and prepare for response generation.
+
+        visual_context: what the camera showed in the last few seconds
+        ({"objects": [...]}) so the turn's words can be grounded in it.
 
         Returns analysis dict with everything needed to generate response.
         """
@@ -1099,7 +1310,7 @@ class OfflineAI:
             self.entropic.advance_generation()
 
         # Preliminary language analysis for intent context
-        language_analysis_pre = self.language.process_input(user_input)
+        language_analysis_pre = self.language.process_input(user_input, commit=False)
 
         # 0. Voice recognition
         current_voice_profile = None
@@ -1118,6 +1329,8 @@ class OfflineAI:
 
         # 1.5 Lexical Acquisition (Section III)
         self.lexicon.process_text(user_input, language_analysis_pre["intent"])
+        if self.competency is not None:
+            self.competency.sync_literacy(self.lexicon)
 
         # 2. Visual Input processing
         visual_analysis = {}
@@ -1128,6 +1341,9 @@ class OfflineAI:
             # Micro-Reaction Engine Ingestion
             self.micro_react.process_observation(visual_analysis)
             process_visual_gesture(visual_analysis, self.affect)
+        elif visual_context:
+            # Live camera percepts, already read by the runtime
+            visual_analysis = dict(visual_context)
 
         # 2.5 Audio Prosody Ingestion
         if audio_metadata:
@@ -1163,6 +1379,35 @@ class OfflineAI:
         # 5. Multimodal Grounding (Section VIII)
         self._process_multimodal_grounding(language_analysis["intent"], user_input, visual_analysis)
 
+        # 5.4 The mind hub: facts from what was said, what is seen and heard
+        # now, and the mood, so reasoning can work across all of them.
+        mind = getattr(self, "mind", None)
+        if mind is not None:
+            try:
+                objects = list((visual_analysis or {}).get("objects", []) or [])
+                namer = getattr(self, "namer", None)
+                if namer is not None:
+                    objects = [getattr(namer, "names", {}).get(o, o) for o in objects]
+                mind.observe_senses(seen=objects[:3],
+                                    heard=list((visual_analysis or {}).get("sounds", []) or [])[:2])
+                map_talk = getattr(self, "map_talk", None)
+                if map_talk is not None:   # the same readings, onto the concept map
+                    map_talk.observe(seen=objects[:3],
+                                     sound=(visual_analysis or {}).get("sound"),
+                                     frame=(visual_analysis or {}).get("frame"))
+                mind.observe_mood(getattr(getattr(self, "affect", None), "valence", 0.0) or 0.0)
+                mind.observe_utterance(user_input, is_question=is_question(user_input))
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Mind observe failed: {e}")
+
+        # 5.5 Composer learns topics, associations and the user's own phrasing
+        composer = getattr(self, "response_composer", None)
+        if composer is not None:
+            try:
+                composer.observe_user_turn(language_analysis["intent"], user_input)
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Composer observe failed: {e}")
+
         # 6. Entropic Pressure Query
         pressure = self.entropic.query_pressure(
             language_analysis["intent"],
@@ -1184,7 +1429,8 @@ class OfflineAI:
             "proactive_suggestions": proactive_suggestions,
             "rng_seed": rng_seed
         }
-        
+        self._last_analysis = analysis
+
         return analysis
     
     def _executive_control(self, analysis: Dict[str, Any]):
@@ -1208,8 +1454,8 @@ class OfflineAI:
         # Autonomy is permanently locked. We ignore extrovert proactivity if it exceeds the hard lock.
         current_autonomy = 0.3 if self.is_extrovert else 0.2
         if current_autonomy > AUTONOMY_PERMANENT:
-             # If extrovert mode would push autonomy above the permanent lock, we throttle it
-             self.is_extrovert = False
+             # Keep the behavioral birth mode intact while clamping autonomy.
+             current_autonomy = AUTONOMY_PERMANENT
 
         # Clamps on curiosity if energy is low
         if energy_status.get("total_energy", 100) < 5.0:
@@ -1270,6 +1516,10 @@ class OfflineAI:
 
         # Apply Executive Control
         self._executive_control(analysis)
+
+        # Feedback passed with this turn trains the composer's selection
+        if user_feedback and getattr(self, "response_composer", None) is not None:
+            self.response_composer.record_feedback(user_feedback.get("satisfaction", 0.5))
 
         # Apply Entropic Deformation (simulated by style biasing in language)
         pressure = analysis.get("entropic_pressure", 0.0)
@@ -1421,6 +1671,8 @@ class OfflineAI:
             "accuracy": max(0.0, min(1.0, accuracy)),
             "helpfulness": max(0.0, min(1.0, helpfulness))
         }
+        if getattr(self, "response_composer", None) is not None:
+            self.response_composer.record_feedback(feedback["satisfaction"])
         
         # Apply feedback to law registry
         feedback_results = self.law_registry.law_sets["FEEDBACK"].analyze_dialogue(
@@ -1486,10 +1738,18 @@ class OfflineAI:
         self.voice_profiles.save_profiles(self.session_id)
         if self.lexicon:
             self.lexicon.save_state()
+        if self.competency is not None:
+            self.competency.save()
+        if self.hearing is not None:
+            self.hearing.save()
         if self.audio:
             self.audio.save_state()
         if self.vision:
             self.vision.save_state()
+        if getattr(self, "response_composer", None) is not None:
+            self.response_composer.save_state()
+        if getattr(self, "mind", None) is not None:
+            self.mind.save()
 
         # Expression Persistence
         expr_path = self.storage_dir / self.account_id / "expression_state.json"
@@ -1502,8 +1762,7 @@ class OfflineAI:
                 with open(session_file, 'r') as f:
                     data = json.load(f)
                 add_version_metadata(data, "core")
-                with open(session_file, 'w') as f:
-                    json.dump(data, f, indent=2)
+                write_json(session_file, data, indent=2)
             except Exception:
                 pass
 
@@ -1659,6 +1918,8 @@ class OfflineAI:
         if hasattr(self, 'face_widget') and self.face_widget and hasattr(self.face_widget, 'cleanup'):
             self.face_widget.cleanup()
         self.end_conversation()
+        if getattr(self, "hearing", None) is not None:
+            self.hearing.end_session()
         self.memory.shutdown()
         logger.info(f"[OFFLINE AI] Shutdown complete for {self.account_id}")
 
@@ -1669,7 +1930,8 @@ class OfflineAI:
         return {
             "voice_gnome": params.get("voice_gnome"),
             "visual_competency": params.get("visual_competency"),
-            "expression_style": params.get("expression_style")
+            "expression_style": params.get("expression_style"),
+            "competency": self.competency.levels() if self.competency is not None else {},
         }
 
     def get_entropy_state(self) -> Dict[str, Any]:
@@ -1745,7 +2007,8 @@ class OfflineAIFactory:
     def activate(self, serial_code: str, 
                 device_id: str = None, 
                 device_name: str = None,
-                safe_mode: bool = False) -> Optional[OfflineAI]:
+                safe_mode: bool = False,
+                onboarding_profile: Optional[OnboardingProfile] = None) -> Optional[OfflineAI]:
         """
         Activate an AI instance with a serial code.
         
@@ -1769,7 +2032,8 @@ class OfflineAIFactory:
             storage_dir=str(self.storage_dir),
             device_id=device_id,
             device_name=device_name,
-            safe_mode=safe_mode
+            safe_mode=safe_mode,
+            onboarding_profile=onboarding_profile
         )
         
         # Track active instance

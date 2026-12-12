@@ -29,6 +29,7 @@ from datetime import datetime
 from .offline_ai_memory import AccountLinkedMemory, DialogueNode, create_dialogue_node
 from .offline_ai_expression import VoiceGnome, VisualCompetency, ExpressionStyle
 from .offline_ai_system import add_version_metadata, engine as migration_engine, STATE_VERSION
+from .agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -479,10 +480,7 @@ class MoralGovernor:
         }
         add_version_metadata(state, "morality")
         try:
-            with open(self.persistence_dir / "morality_state.json", 'w') as f:
-                json.dump(state, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "morality_state.json", state, indent=2)
         except Exception as e:
             logger.error(f"[MORALITY] Failed to save state: {e}")
 
@@ -631,10 +629,7 @@ class OfflineAIDPME:
         }
         add_version_metadata(data, "dpme")
         try:
-            with open(self.persistence_dir / "dpme_state.json", 'w') as f:
-                json.dump(data, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.persistence_dir / "dpme_state.json", data, indent=2)
         except Exception as e:
             logger.error(f"[DPME] Failed to save state: {e}")
 
@@ -742,7 +737,7 @@ class OfflineAIGovernor:
         state = {"session_id": session_id, "interaction_count": self.interaction_count, "personalized_parameters": self.personalized_params.parameters, "learning_sessions": self.learning_sessions[-100:]}
         add_version_metadata(state, "governance")
         try:
-            with open(self.persistence_path, 'w') as f: json.dump(state, f, indent=2)
+            write_json(self.persistence_path, state, indent=2)
         except Exception as e: logger.error(f"[GOVERNOR] Failed to save state: {e}")
 
     def _load_state(self, highest_session_id: str = ""):

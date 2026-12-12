@@ -1,0 +1,1534 @@
+{
+ "broad_seeds_skipped": {
+  "Adaptation": [
+   "change.v.02"
+  ],
+  "Agency": [
+   "Intentionally_act",
+   "Intentionally_affect",
+   "act.n.02",
+   "do.v.01",
+   "make.v.01"
+  ],
+  "Causality": [
+   "Objective_influence",
+   "causal_agent.n.01",
+   "make.v.03"
+  ],
+  "Change": [
+   "Process",
+   "Event",
+   "event.n.01",
+   "change.v.01",
+   "change.v.02"
+  ],
+  "Composition": [
+   "whole.n.02"
+  ],
+  "Existence": [
+   "being.n.01",
+   "be.v.01"
+  ],
+  "Interaction": [
+   "get.v.01"
+  ],
+  "Organization": [
+   "group.n.01"
+  ],
+  "Properties": [
+   "Gradable_attributes",
+   "attribute.n.02"
+  ],
+  "State": [
+   "State",
+   "being.n.01"
+  ]
+ },
+ "directive_27_only": {
+  "framenet": {
+   "frames_covered": 1089,
+   "frames_pct": 89.2,
+   "frames_total": 1221,
+   "lexical_units_pct": 94.3
+  },
+  "wordnet": {
+   "everyday_weight_pct": 84.8,
+   "nouns_everyday_pct": 84.4,
+   "synsets_covered": 71099,
+   "synsets_pct": 74.2,
+   "synsets_total": 95882,
+   "verbs_everyday_pct": 85.4
+  }
+ },
+ "families": {
+  "Adaptation": {
+   "everyday_weight_pct": 0.59,
+   "frames": 52,
+   "lexical_units": 484,
+   "shared_most_with": [
+    [
+     "Change",
+     0.18
+    ],
+    [
+     "Knowledge",
+     0.14
+    ],
+    [
+     "Agency",
+     0.11
+    ]
+   ],
+   "synsets": 362,
+   "unique_share": 0.512
+  },
+  "Agency": {
+   "everyday_weight_pct": 10.42,
+   "frames": 193,
+   "lexical_units": 2229,
+   "shared_most_with": [
+    [
+     "Change",
+     0.17
+    ],
+    [
+     "Interaction",
+     0.1
+    ],
+    [
+     "Communication",
+     0.08
+    ]
+   ],
+   "synsets": 8021,
+   "unique_share": 0.575
+  },
+  "Body": {
+   "everyday_weight_pct": 3.82,
+   "frames": 59,
+   "lexical_units": 1358,
+   "shared_most_with": [
+    [
+     "Composition",
+     0.41
+    ],
+    [
+     "State",
+     0.39
+    ],
+    [
+     "Life",
+     0.23
+    ]
+   ],
+   "synsets": 4418,
+   "unique_share": 0.026
+  },
+  "Causality": {
+   "everyday_weight_pct": 1.91,
+   "frames": 159,
+   "lexical_units": 1233,
+   "shared_most_with": [
+    [
+     "Change",
+     0.19
+    ],
+    [
+     "Agency",
+     0.13
+    ],
+    [
+     "Matter",
+     0.12
+    ]
+   ],
+   "synsets": 682,
+   "unique_share": 0.401
+  },
+  "Change": {
+   "everyday_weight_pct": 9.14,
+   "frames": 294,
+   "lexical_units": 3572,
+   "shared_most_with": [
+    [
+     "Motion",
+     0.37
+    ],
+    [
+     "Agency",
+     0.2
+    ],
+    [
+     "Matter",
+     0.12
+    ]
+   ],
+   "synsets": 6742,
+   "unique_share": 0.26
+  },
+  "Communication": {
+   "everyday_weight_pct": 8.47,
+   "frames": 139,
+   "lexical_units": 1603,
+   "shared_most_with": [
+    [
+     "Information",
+     0.81
+    ],
+    [
+     "Agency",
+     0.11
+    ],
+    [
+     "Interaction",
+     0.1
+    ]
+   ],
+   "synsets": 6386,
+   "unique_share": 0.086
+  },
+  "Composition": {
+   "everyday_weight_pct": 5.42,
+   "frames": 95,
+   "lexical_units": 1463,
+   "shared_most_with": [
+    [
+     "Matter",
+     0.52
+    ],
+    [
+     "Body",
+     0.26
+    ],
+    [
+     "Space",
+     0.06
+    ]
+   ],
+   "synsets": 6823,
+   "unique_share": 0.088
+  },
+  "Context": {
+   "everyday_weight_pct": 0.51,
+   "frames": 39,
+   "lexical_units": 506,
+   "shared_most_with": [
+    [
+     "State",
+     0.44
+    ],
+    [
+     "Space",
+     0.25
+    ],
+    [
+     "Logic",
+     0.2
+    ]
+   ],
+   "synsets": 266,
+   "unique_share": 0.052
+  },
+  "Distinction": {
+   "everyday_weight_pct": 0.21,
+   "frames": 109,
+   "lexical_units": 1114,
+   "shared_most_with": [
+    [
+     "Logic",
+     0.49
+    ],
+    [
+     "Evaluation",
+     0.43
+    ],
+    [
+     "Possibility",
+     0.4
+    ]
+   ],
+   "synsets": 112,
+   "unique_share": 0.072
+  },
+  "Emotion": {
+   "everyday_weight_pct": 1.3,
+   "frames": 103,
+   "lexical_units": 1713,
+   "shared_most_with": [
+    [
+     "State",
+     0.48
+    ],
+    [
+     "Properties",
+     0.11
+    ],
+    [
+     "Motivation",
+     0.11
+    ]
+   ],
+   "synsets": 828,
+   "unique_share": 0.305
+  },
+  "Evaluation": {
+   "everyday_weight_pct": 2.31,
+   "frames": 110,
+   "lexical_units": 1509,
+   "shared_most_with": [
+    [
+     "Properties",
+     0.75
+    ],
+    [
+     "Knowledge",
+     0.23
+    ],
+    [
+     "Norms",
+     0.13
+    ]
+   ],
+   "synsets": 1701,
+   "unique_share": 0.006
+  },
+  "Existence": {
+   "everyday_weight_pct": 5.71,
+   "frames": 87,
+   "lexical_units": 1275,
+   "shared_most_with": [
+    [
+     "State",
+     0.26
+    ],
+    [
+     "Space",
+     0.22
+    ],
+    [
+     "Properties",
+     0.22
+    ]
+   ],
+   "synsets": 242,
+   "unique_share": 0.289
+  },
+  "Function": {
+   "everyday_weight_pct": 7.73,
+   "frames": 96,
+   "lexical_units": 1622,
+   "shared_most_with": [
+    [
+     "Organization",
+     0.15
+    ],
+    [
+     "Information",
+     0.03
+    ],
+    [
+     "Agency",
+     0.02
+    ]
+   ],
+   "synsets": 10903,
+   "unique_share": 0.784
+  },
+  "Identity": {
+   "everyday_weight_pct": 1.04,
+   "frames": 29,
+   "lexical_units": 321,
+   "shared_most_with": [
+    [
+     "Composition",
+     0.24
+    ],
+    [
+     "Distinction",
+     0.22
+    ],
+    [
+     "Logic",
+     0.21
+    ]
+   ],
+   "synsets": 261,
+   "unique_share": 0.083
+  },
+  "Information": {
+   "everyday_weight_pct": 9.31,
+   "frames": 143,
+   "lexical_units": 1752,
+   "shared_most_with": [
+    [
+     "Communication",
+     0.61
+    ],
+    [
+     "Knowledge",
+     0.35
+    ],
+    [
+     "Agency",
+     0.06
+    ]
+   ],
+   "synsets": 8457,
+   "unique_share": 0.014
+  },
+  "Interaction": {
+   "everyday_weight_pct": 4.81,
+   "frames": 173,
+   "lexical_units": 1459,
+   "shared_most_with": [
+    [
+     "Agency",
+     0.29
+    ],
+    [
+     "Possession",
+     0.26
+    ],
+    [
+     "Communication",
+     0.23
+    ]
+   ],
+   "synsets": 2724,
+   "unique_share": 0.32
+  },
+  "Knowledge": {
+   "everyday_weight_pct": 7.72,
+   "frames": 92,
+   "lexical_units": 882,
+   "shared_most_with": [
+    [
+     "Information",
+     0.56
+    ],
+    [
+     "Possibility",
+     0.11
+    ],
+    [
+     "Evaluation",
+     0.08
+    ]
+   ],
+   "synsets": 5312,
+   "unique_share": 0.165
+  },
+  "Life": {
+   "everyday_weight_pct": 17.3,
+   "frames": 93,
+   "lexical_units": 1204,
+   "shared_most_with": [
+    [
+     "Sociality",
+     0.36
+    ],
+    [
+     "Nature",
+     0.3
+    ],
+    [
+     "Matter",
+     0.05
+    ]
+   ],
+   "synsets": 28966,
+   "unique_share": 0.253
+  },
+  "Logic": {
+   "everyday_weight_pct": 1.34,
+   "frames": 143,
+   "lexical_units": 1317,
+   "shared_most_with": [
+    [
+     "Knowledge",
+     0.36
+    ],
+    [
+     "Communication",
+     0.25
+    ],
+    [
+     "Information",
+     0.25
+    ]
+   ],
+   "synsets": 506,
+   "unique_share": 0.096
+  },
+  "Matter": {
+   "everyday_weight_pct": 4.07,
+   "frames": 88,
+   "lexical_units": 1519,
+   "shared_most_with": [
+    [
+     "Composition",
+     0.58
+    ],
+    [
+     "Life",
+     0.24
+    ],
+    [
+     "Change",
+     0.14
+    ]
+   ],
+   "synsets": 6148,
+   "unique_share": 0.073
+  },
+  "Motion": {
+   "everyday_weight_pct": 4.58,
+   "frames": 109,
+   "lexical_units": 1424,
+   "shared_most_with": [
+    [
+     "Change",
+     0.9
+    ],
+    [
+     "Agency",
+     0.17
+    ],
+    [
+     "Space",
+     0.16
+    ]
+   ],
+   "synsets": 2802,
+   "unique_share": 0.04
+  },
+  "Motivation": {
+   "everyday_weight_pct": 1.22,
+   "frames": 94,
+   "lexical_units": 959,
+   "shared_most_with": [
+    [
+     "Communication",
+     0.32
+    ],
+    [
+     "Norms",
+     0.28
+    ],
+    [
+     "Change",
+     0.25
+    ]
+   ],
+   "synsets": 373,
+   "unique_share": 0.156
+  },
+  "Nature": {
+   "everyday_weight_pct": 5.41,
+   "frames": 30,
+   "lexical_units": 368,
+   "shared_most_with": [
+    [
+     "Life",
+     0.77
+    ],
+    [
+     "Matter",
+     0.07
+    ],
+    [
+     "Change",
+     0.06
+    ]
+   ],
+   "synsets": 11220,
+   "unique_share": 0.163
+  },
+  "Norms": {
+   "everyday_weight_pct": 0.97,
+   "frames": 82,
+   "lexical_units": 690,
+   "shared_most_with": [
+    [
+     "Agency",
+     0.37
+    ],
+    [
+     "Information",
+     0.34
+    ],
+    [
+     "Evaluation",
+     0.26
+    ]
+   ],
+   "synsets": 804,
+   "unique_share": 0.04
+  },
+  "Organization": {
+   "everyday_weight_pct": 4.01,
+   "frames": 72,
+   "lexical_units": 760,
+   "shared_most_with": [
+    [
+     "Function",
+     0.45
+    ],
+    [
+     "Sociality",
+     0.35
+    ],
+    [
+     "Composition",
+     0.03
+    ]
+   ],
+   "synsets": 3561,
+   "unique_share": 0.07
+  },
+  "Perception": {
+   "everyday_weight_pct": 2.01,
+   "frames": 172,
+   "lexical_units": 2367,
+   "shared_most_with": [
+    [
+     "Change",
+     0.23
+    ],
+    [
+     "Properties",
+     0.23
+    ],
+    [
+     "Knowledge",
+     0.17
+    ]
+   ],
+   "synsets": 879,
+   "unique_share": 0.195
+  },
+  "Possession": {
+   "everyday_weight_pct": 3.31,
+   "frames": 86,
+   "lexical_units": 493,
+   "shared_most_with": [
+    [
+     "Interaction",
+     0.36
+    ],
+    [
+     "Change",
+     0.02
+    ],
+    [
+     "State",
+     0.02
+    ]
+   ],
+   "synsets": 1968,
+   "unique_share": 0.584
+  },
+  "Possibility": {
+   "everyday_weight_pct": 0.9,
+   "frames": 130,
+   "lexical_units": 1285,
+   "shared_most_with": [
+    [
+     "Knowledge",
+     0.75
+    ],
+    [
+     "Evaluation",
+     0.13
+    ],
+    [
+     "Logic",
+     0.12
+    ]
+   ],
+   "synsets": 693,
+   "unique_share": 0.029
+  },
+  "Properties": {
+   "everyday_weight_pct": 3.36,
+   "frames": 131,
+   "lexical_units": 2084,
+   "shared_most_with": [
+    [
+     "Evaluation",
+     0.42
+    ],
+    [
+     "Quantity",
+     0.08
+    ],
+    [
+     "Perception",
+     0.07
+    ]
+   ],
+   "synsets": 3104,
+   "unique_share": 0.304
+  },
+  "Quantity": {
+   "everyday_weight_pct": 4.03,
+   "frames": 63,
+   "lexical_units": 704,
+   "shared_most_with": [
+    [
+     "Time",
+     0.27
+    ],
+    [
+     "Properties",
+     0.08
+    ],
+    [
+     "Body",
+     0.02
+    ]
+   ],
+   "synsets": 2959,
+   "unique_share": 0.589
+  },
+  "Sociality": {
+   "everyday_weight_pct": 12.31,
+   "frames": 83,
+   "lexical_units": 823,
+   "shared_most_with": [
+    [
+     "Life",
+     0.79
+    ],
+    [
+     "Organization",
+     0.1
+    ],
+    [
+     "Space",
+     0.01
+    ]
+   ],
+   "synsets": 12973,
+   "unique_share": 0.087
+  },
+  "Space": {
+   "everyday_weight_pct": 5.88,
+   "frames": 143,
+   "lexical_units": 2190,
+   "shared_most_with": [
+    [
+     "Motion",
+     0.08
+    ],
+    [
+     "Composition",
+     0.07
+    ],
+    [
+     "Change",
+     0.05
+    ]
+   ],
+   "synsets": 5342,
+   "unique_share": 0.776
+  },
+  "State": {
+   "everyday_weight_pct": 3.56,
+   "frames": 66,
+   "lexical_units": 572,
+   "shared_most_with": [
+    [
+     "Body",
+     0.46
+    ],
+    [
+     "Life",
+     0.2
+    ],
+    [
+     "Emotion",
+     0.12
+    ]
+   ],
+   "synsets": 3763,
+   "unique_share": 0.276
+  },
+  "Time": {
+   "everyday_weight_pct": 2.05,
+   "frames": 38,
+   "lexical_units": 410,
+   "shared_most_with": [
+    [
+     "Quantity",
+     0.75
+    ],
+    [
+     "Properties",
+     0.09
+    ],
+    [
+     "Change",
+     0.01
+    ]
+   ],
+   "synsets": 1052,
+   "unique_share": 0.145
+  }
+ },
+ "families_measured": [
+  "Existence",
+  "Identity",
+  "Distinction",
+  "Composition",
+  "Quantity",
+  "Space",
+  "Time",
+  "Change",
+  "Causality",
+  "Interaction",
+  "Possibility",
+  "Agency",
+  "Evaluation",
+  "Properties",
+  "State",
+  "Function",
+  "Information",
+  "Perception",
+  "Knowledge",
+  "Logic",
+  "Emotion",
+  "Motivation",
+  "Sociality",
+  "Communication",
+  "Organization",
+  "Context",
+  "Adaptation",
+  "Possession",
+  "Life",
+  "Body",
+  "Matter",
+  "Norms",
+  "Motion",
+  "Nature"
+ ],
+ "framenet": {
+  "frames_covered": 1174,
+  "frames_pct": 96.2,
+  "frames_total": 1221,
+  "lexical_units_pct": 99.4
+ },
+ "framenet_uncovered": [
+  {
+   "examples": [
+    "Change_accessibility",
+    "Cause_to_wake",
+    "Abandonment",
+    "Cause_to_experience",
+    "Corroding_caused",
+    "Military_operation",
+    "Interrupt_process",
+    "Cause_to_be_sharp"
+   ],
+   "frames": 20,
+   "lexical_units": 53,
+   "root": "Dynamic_situation_scenario"
+  },
+  {
+   "examples": [
+    "Entity"
+   ],
+   "frames": 1,
+   "lexical_units": 6,
+   "root": "Entity"
+  },
+  {
+   "examples": [
+    "Extreme_point",
+    "Attributes"
+   ],
+   "frames": 2,
+   "lexical_units": 5,
+   "root": "Attributes"
+  },
+  {
+   "examples": [
+    "Performing_arts"
+   ],
+   "frames": 1,
+   "lexical_units": 3,
+   "root": "Performing_arts"
+  },
+  {
+   "examples": [
+    "Cognitive_impact"
+   ],
+   "frames": 1,
+   "lexical_units": 2,
+   "root": "Cognitive_impact"
+  },
+  {
+   "examples": [
+    "Locale_closure"
+   ],
+   "frames": 1,
+   "lexical_units": 2,
+   "root": "Locale_closure"
+  },
+  {
+   "examples": [
+    "Product_development",
+    "Product_development_scenario"
+   ],
+   "frames": 2,
+   "lexical_units": 2,
+   "root": "Product_development_scenario"
+  },
+  {
+   "examples": [
+    "Graph_shape"
+   ],
+   "frames": 1,
+   "lexical_units": 2,
+   "root": "Graph_shape"
+  },
+  {
+   "examples": [
+    "Serving_in_capacity"
+   ],
+   "frames": 1,
+   "lexical_units": 1,
+   "root": "Serving_in_capacity"
+  },
+  {
+   "examples": [
+    "Meet_with_response",
+    "Response_scenario"
+   ],
+   "frames": 2,
+   "lexical_units": 1,
+   "root": "Response_scenario"
+  },
+  {
+   "examples": [
+    "First_experience"
+   ],
+   "frames": 1,
+   "lexical_units": 1,
+   "root": "First_experience"
+  },
+  {
+   "examples": [
+    "Relation"
+   ],
+   "frames": 1,
+   "lexical_units": 1,
+   "root": "Relation"
+  },
+  {
+   "examples": [
+    "Knot_creation_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Knot_creation_scenario"
+  },
+  {
+   "examples": [
+    "Inclusion_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Inclusion_scenario"
+  },
+  {
+   "examples": [
+    "Container_focused_placing"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Dynamic_situation_scenario + Placing_scenario"
+  },
+  {
+   "examples": [
+    "Change_of_phase_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Change_of_phase_scenario"
+  },
+  {
+   "examples": [
+    "Access_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Access_scenario"
+  },
+  {
+   "examples": [
+    "Lose_possession_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Lose_possession_scenario"
+  },
+  {
+   "examples": [
+    "Removing_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Removing_scenario"
+  },
+  {
+   "examples": [
+    "Placing_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Placing_scenario"
+  },
+  {
+   "examples": [
+    "Image_schema"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Image_schema"
+  },
+  {
+   "examples": [
+    "Being_included"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Dynamic_situation_scenario + Inclusion_scenario"
+  },
+  {
+   "examples": [
+    "Getting_scenario"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Getting_scenario"
+  },
+  {
+   "examples": [
+    "Container_focused_removing"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Dynamic_situation_scenario + Removing_scenario"
+  },
+  {
+   "examples": [
+    "Process_pause"
+   ],
+   "frames": 1,
+   "lexical_units": 0,
+   "root": "Dynamic_situation_scenario + Process"
+  }
+ ],
+ "missing_anchors": {},
+ "missing_seeds": {},
+ "overlaps": [
+  {
+   "containment": 0.902,
+   "jaccard": 0.359,
+   "pair": [
+    "Change",
+    "Motion"
+   ],
+   "smaller": "Motion",
+   "verdict": "possibly derivable"
+  },
+  {
+   "containment": 0.808,
+   "jaccard": 0.535,
+   "pair": [
+    "Information",
+    "Communication"
+   ],
+   "smaller": "Communication",
+   "verdict": "possibly derivable"
+  },
+  {
+   "containment": 0.792,
+   "jaccard": 0.325,
+   "pair": [
+    "Sociality",
+    "Life"
+   ],
+   "smaller": "Sociality",
+   "verdict": "entangled"
+  },
+  {
+   "containment": 0.774,
+   "jaccard": 0.276,
+   "pair": [
+    "Life",
+    "Nature"
+   ],
+   "smaller": "Nature",
+   "verdict": "entangled"
+  },
+  {
+   "containment": 0.753,
+   "jaccard": 0.37,
+   "pair": [
+    "Evaluation",
+    "Properties"
+   ],
+   "smaller": "Evaluation",
+   "verdict": "entangled"
+  },
+  {
+   "containment": 0.579,
+   "jaccard": 0.378,
+   "pair": [
+    "Composition",
+    "Matter"
+   ],
+   "smaller": "Matter",
+   "verdict": "entangled"
+  },
+  {
+   "containment": 0.557,
+   "jaccard": 0.274,
+   "pair": [
+    "Information",
+    "Knowledge"
+   ],
+   "smaller": "Knowledge",
+   "verdict": "entangled"
+  },
+  {
+   "containment": 0.459,
+   "jaccard": 0.268,
+   "pair": [
+    "State",
+    "Body"
+   ],
+   "smaller": "State",
+   "verdict": "entangled"
+  }
+ ],
+ "wordnet": {
+  "everyday_weight_pct": 95.4,
+  "nouns_everyday_pct": 98.5,
+  "synsets_covered": 91803,
+  "synsets_pct": 95.7,
+  "synsets_total": 95882,
+  "verbs_everyday_pct": 90.4
+ },
+ "wordnet_uncovered_by_lexname": [
+  {
+   "lexname": "verb.change",
+   "uncovered_pct": 19.0,
+   "uncovered_weight": 1965
+  },
+  {
+   "lexname": "verb.possession",
+   "uncovered_pct": 27.4,
+   "uncovered_weight": 1956
+  },
+  {
+   "lexname": "verb.stative",
+   "uncovered_pct": 5.7,
+   "uncovered_weight": 1423
+  },
+  {
+   "lexname": "verb.social",
+   "uncovered_pct": 10.9,
+   "uncovered_weight": 944
+  },
+  {
+   "lexname": "verb.contact",
+   "uncovered_pct": 10.7,
+   "uncovered_weight": 827
+  },
+  {
+   "lexname": "noun.act",
+   "uncovered_pct": 4.2,
+   "uncovered_weight": 650
+  },
+  {
+   "lexname": "verb.creation",
+   "uncovered_pct": 13.7,
+   "uncovered_weight": 596
+  },
+  {
+   "lexname": "noun.object",
+   "uncovered_pct": 17.1,
+   "uncovered_weight": 562
+  },
+  {
+   "lexname": "verb.communication",
+   "uncovered_pct": 3.1,
+   "uncovered_weight": 447
+  },
+  {
+   "lexname": "verb.cognition",
+   "uncovered_pct": 4.6,
+   "uncovered_weight": 407
+  },
+  {
+   "lexname": "verb.motion",
+   "uncovered_pct": 4.4,
+   "uncovered_weight": 405
+  },
+  {
+   "lexname": "verb.competition",
+   "uncovered_pct": 22.5,
+   "uncovered_weight": 402
+  },
+  {
+   "lexname": "verb.perception",
+   "uncovered_pct": 6.9,
+   "uncovered_weight": 388
+  },
+  {
+   "lexname": "verb.body",
+   "uncovered_pct": 18.2,
+   "uncovered_weight": 367
+  },
+  {
+   "lexname": "noun.location",
+   "uncovered_pct": 4.3,
+   "uncovered_weight": 311
+  },
+  {
+   "lexname": "noun.relation",
+   "uncovered_pct": 20.6,
+   "uncovered_weight": 287
+  },
+  {
+   "lexname": "noun.substance",
+   "uncovered_pct": 4.8,
+   "uncovered_weight": 247
+  },
+  {
+   "lexname": "verb.emotion",
+   "uncovered_pct": 9.3,
+   "uncovered_weight": 233
+  },
+  {
+   "lexname": "noun.artifact",
+   "uncovered_pct": 0.9,
+   "uncovered_weight": 197
+  },
+  {
+   "lexname": "noun.person",
+   "uncovered_pct": 0.9,
+   "uncovered_weight": 186
+  },
+  {
+   "lexname": "noun.group",
+   "uncovered_pct": 1.5,
+   "uncovered_weight": 124
+  },
+  {
+   "lexname": "noun.Tops",
+   "uncovered_pct": 1.0,
+   "uncovered_weight": 103
+  },
+  {
+   "lexname": "verb.weather",
+   "uncovered_pct": 48.3,
+   "uncovered_weight": 97
+  },
+  {
+   "lexname": "verb.consumption",
+   "uncovered_pct": 4.9,
+   "uncovered_weight": 89
+  },
+  {
+   "lexname": "noun.attribute",
+   "uncovered_pct": 0.6,
+   "uncovered_weight": 51
+  },
+  {
+   "lexname": "noun.event",
+   "uncovered_pct": 0.5,
+   "uncovered_weight": 15
+  },
+  {
+   "lexname": "noun.process",
+   "uncovered_pct": 0.3,
+   "uncovered_weight": 4
+  },
+  {
+   "lexname": "noun.phenomenon",
+   "uncovered_pct": 0.2,
+   "uncovered_weight": 3
+  },
+  {
+   "lexname": "noun.animal",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 2
+  },
+  {
+   "lexname": "noun.food",
+   "uncovered_pct": 0.1,
+   "uncovered_weight": 2
+  },
+  {
+   "lexname": "noun.cognition",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 1
+  },
+  {
+   "lexname": "noun.communication",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 1
+  },
+  {
+   "lexname": "noun.state",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 1
+  },
+  {
+   "lexname": "noun.body",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.feeling",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.motive",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.plant",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.possession",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.quantity",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.shape",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  },
+  {
+   "lexname": "noun.time",
+   "uncovered_pct": 0.0,
+   "uncovered_weight": 0
+  }
+ ],
+ "wordnet_uncovered_tops": [
+  {
+   "size": 1267,
+   "synset": "entity.n.01",
+   "weight": 2747
+  },
+  {
+   "size": 79,
+   "synset": "have.v.01",
+   "weight": 1639
+  },
+  {
+   "size": 12,
+   "synset": "fire.v.02",
+   "weight": 97
+  },
+  {
+   "size": 3,
+   "synset": "be.v.08",
+   "weight": 89
+  },
+  {
+   "size": 48,
+   "synset": "touch.n.05",
+   "weight": 84
+  },
+  {
+   "size": 6,
+   "synset": "vital_principle.n.01",
+   "weight": 73
+  },
+  {
+   "size": 17,
+   "synset": "gain.v.05",
+   "weight": 73
+  },
+  {
+   "size": 13,
+   "synset": "charge.v.02",
+   "weight": 73
+  },
+  {
+   "size": 24,
+   "synset": "affect.v.02",
+   "weight": 72
+  },
+  {
+   "size": 7,
+   "synset": "create.v.05",
+   "weight": 71
+  },
+  {
+   "size": 2,
+   "synset": "assume.v.03",
+   "weight": 71
+  },
+  {
+   "size": 33,
+   "synset": "operator.n.02",
+   "weight": 69
+  },
+  {
+   "size": 19,
+   "synset": "strengthen.v.01",
+   "weight": 68
+  },
+  {
+   "size": 29,
+   "synset": "clean.v.01",
+   "weight": 68
+  },
+  {
+   "size": 15,
+   "synset": "assail.v.01",
+   "weight": 68
+  },
+  {
+   "size": 20,
+   "synset": "travel.v.03",
+   "weight": 67
+  },
+  {
+   "size": 4,
+   "synset": "save.v.03",
+   "weight": 67
+  },
+  {
+   "size": 26,
+   "synset": "account.v.02",
+   "weight": 66
+  },
+  {
+   "size": 21,
+   "synset": "remove.v.02",
+   "weight": 63
+  },
+  {
+   "size": 16,
+   "synset": "develop.v.12",
+   "weight": 63
+  },
+  {
+   "size": 28,
+   "synset": "departure.n.01",
+   "weight": 63
+  },
+  {
+   "size": 11,
+   "synset": "refrain.v.01",
+   "weight": 62
+  },
+  {
+   "size": 19,
+   "synset": "take.v.21",
+   "weight": 60
+  },
+  {
+   "size": 10,
+   "synset": "leave.v.08",
+   "weight": 59
+  },
+  {
+   "size": 30,
+   "synset": "causing.n.01",
+   "weight": 58
+  },
+  {
+   "size": 14,
+   "synset": "hold.v.10",
+   "weight": 56
+  },
+  {
+   "size": 1,
+   "synset": "bring.v.02",
+   "weight": 56
+  },
+  {
+   "size": 17,
+   "synset": "let_go_of.v.01",
+   "weight": 55
+  },
+  {
+   "size": 17,
+   "synset": "transform.v.02",
+   "weight": 54
+  },
+  {
+   "size": 1,
+   "synset": "stand.v.02",
+   "weight": 54
+  },
+  {
+   "size": 11,
+   "synset": "production.n.01",
+   "weight": 54
+  },
+  {
+   "size": 15,
+   "synset": "mix.v.05",
+   "weight": 54
+  },
+  {
+   "size": 19,
+   "synset": "beat.v.02",
+   "weight": 54
+  },
+  {
+   "size": 3,
+   "synset": "spot.v.02",
+   "weight": 53
+  },
+  {
+   "size": 26,
+   "synset": "inactivity.n.03",
+   "weight": 53
+  },
+  {
+   "size": 9,
+   "synset": "confuse.v.02",
+   "weight": 52
+  },
+  {
+   "size": 22,
+   "synset": "weaken.v.01",
+   "weight": 51
+  },
+  {
+   "size": 9,
+   "synset": "succeed.v.02",
+   "weight": 51
+  },
+  {
+   "size": 5,
+   "synset": "originate.v.02",
+   "weight": 51
+  },
+  {
+   "size": 7,
+   "synset": "learn.v.04",
+   "weight": 51
+  }
+ ]
+}

@@ -16,6 +16,8 @@ to the AI's vision system.
 """
 
 import logging
+
+from .agora_scheduling import schedule_once as _shared_schedule_once
 import threading
 import time
 from typing import Callable, Optional, Dict, Any
@@ -40,14 +42,11 @@ IS_ANDROID = (platform == 'android') if platform else False
 
 # Safe scheduling helper
 def schedule_once(callback, delay=0):
-    """Safely schedule a callback using Clock or threading fallback."""
-    if Clock is not None:
-        Clock.schedule_once(lambda dt: callback(), delay)
-    else:
-        import threading
-        timer = threading.Timer(delay, callback)
-        timer.daemon = True
-        timer.start()
+    """Safely schedule a callback using Clock or threading fallback.
+
+    Accepts both ``lambda: ...`` and Kivy-style ``lambda dt: ...``.
+    """
+    _shared_schedule_once(callback, delay)
 
 if IS_ANDROID:
     try:
@@ -74,8 +73,13 @@ if IS_ANDROID:
             logger.warning(f"[VISION_CAPTURE] FaceDetector unavailable: {e}")
         
 
+        # Camera frames are read on their own thread, never the UI thread.
+        HandlerThread = autoclass('android.os.HandlerThread')
+        Handler = autoclass('android.os.Handler')
+
         # Image processing
         Bitmap = autoclass('android.graphics.Bitmap')
+        BitmapConfig = autoclass('android.graphics.Bitmap$Config')
         BitmapFactory = autoclass('android.graphics.BitmapFactory')
         Matrix = autoclass('android.graphics.Matrix')
         
@@ -136,6 +140,76 @@ class VisionFrame:
     motion_detected: bool
     dominant_color: tuple
     brightness: float
+    # Real samples taken from the camera image (None when unavailable).
+    luma: Optional[list] = None          # brightness 0..255, row by row
+    grid_width: int = 0
+    grid_height: int = 0
+    chroma_u: Optional[list] = None      # colour samples 0..255
+    chroma_v: Optional[list] = None
+    chroma_width: int = 0
+    chroma_height: int = 0
+    face_count: int = 0                  # faces found by the phone's detector
+
+
+# ============================================================================
+# SAMPLING (pure, testable)
+# ============================================================================
+
+# Scene grid: enough for brightness, movement and colour, cheap to read.
+SCENE_COLS, SCENE_ROWS = 16, 12
+CHROMA_COLS, CHROMA_ROWS = 8, 6
+# Face grid, upright (portrait). Width must be even for the detector.
+FACE_COLS, FACE_ROWS = 60, 80
+SNAP_LONG, SNAP_SHORT = 160, 120  # snapshot size for asking about a thing
+SCENE_INTERVAL = 0.5    # seconds between scene readings
+FACE_INTERVAL = 1.5     # seconds between face checks
+
+
+def sample_plane(get, row_stride: int, pixel_stride: int, width: int, height: int,
+                 cols: int, rows: int, rotate: int = 0) -> list:
+    """Sample a cols x rows grid (unsigned 0..255) from one image plane.
+
+    get(index) returns the byte at index (signed or unsigned). rotate is
+    the clockwise rotation (0, 90, 180, 270) that makes the image upright;
+    the grid is laid out in the rotated (upright) orientation.
+    """
+    out = []
+    for oy in range(rows):
+        fy = (oy + 0.5) / rows
+        for ox in range(cols):
+            fx = (ox + 0.5) / cols
+            if rotate == 90:
+                sx, sy = fy, 1.0 - fx
+            elif rotate == 180:
+                sx, sy = 1.0 - fx, 1.0 - fy
+            elif rotate == 270:
+                sx, sy = 1.0 - fy, fx
+            else:
+                sx, sy = fx, fy
+            x = min(width - 1, int(sx * width))
+            y = min(height - 1, int(sy * height))
+            out.append(int(get(y * row_stride + x * pixel_stride)) & 0xFF)
+    return out
+
+
+def upsample2(grid: list, cols: int, rows: int) -> list:
+    """Double a cols x rows grid in both directions (nearest neighbour)."""
+    out = []
+    for y in range(rows * 2):
+        row = grid[(y // 2) * cols:(y // 2 + 1) * cols]
+        for value in row:
+            out.append(value)
+            out.append(value)
+    return out
+
+
+def gray_argb(luma: list) -> list:
+    """Grey ARGB pixels as signed Java ints, for Bitmap.createBitmap."""
+    pixels = []
+    for y in luma:
+        value = 0xFF000000 | (y << 16) | (y << 8) | y
+        pixels.append(value - 0x100000000 if value >= 0x80000000 else value)
+    return pixels
 
 
 # ============================================================================
@@ -172,8 +246,18 @@ class AndroidCameraCapture:
         
         # Frame processing
         self._last_frame_time = 0
-        self._frame_interval = 1.0 / 15  # 15 FPS max
+        self._frame_interval = SCENE_INTERVAL
         self._frame_count = 0
+        self._last_face_time = 0.0
+        self._last_face_count = 0
+        self._face_rotation = 270   # front cameras usually; flips if none found
+        self._face_detector = None
+        self._snapshot_cb = None   # set by request_snapshot
+
+        # Java callbacks must stay referenced or they are garbage collected.
+        self._java_refs = {}
+        self._thread = None
+        self._handler = None
         
         # Thread safety
         self._lock = threading.Lock()
@@ -234,6 +318,12 @@ class AndroidCameraCapture:
             return False
         
         try:
+            # Frames are read on a thread of their own.
+            if self._thread is None:
+                self._thread = HandlerThread("AgoraCamera")
+                self._thread.start()
+                self._handler = Handler(self._thread.getLooper())
+
             # Create image reader for frame capture
             self._image_reader = ImageReader.newInstance(
                 640, 480,  # Resolution
@@ -268,6 +358,7 @@ class AndroidCameraCapture:
                     self.capture._on_camera_error(camera, error)
             
             callback = StateCallback(self)
+            self._java_refs["state"] = callback
             
             @run_on_ui_thread
             def _open():
@@ -300,7 +391,10 @@ class AndroidCameraCapture:
                 camera._process_image(reader)
         
         listener = ImageListener()
-        self._image_reader.setOnImageAvailableListener(listener, None)
+        self._java_refs["image"] = listener
+        # A null handler needs a Looper on this thread, which Python's
+        # thread does not have; the camera thread has one.
+        self._image_reader.setOnImageAvailableListener(listener, self._handler)
     
     def _on_camera_opened(self, camera):
         """Called when camera is opened"""
@@ -327,6 +421,7 @@ class AndroidCameraCapture:
                 logger.error("[CAMERA] Session configuration failed")
         
         callback = SessionCallback(self)
+        self._java_refs["session"] = callback
         
         @run_on_ui_thread
         def _create_session():
@@ -363,56 +458,170 @@ class AndroidCameraCapture:
         _start_capture()
     
     def _on_camera_disconnected(self, camera):
-        """Handle camera disconnection"""
+        """Handle camera disconnection.
+
+        Android disconnects the camera when another app takes it or this app
+        goes to the background. Its documentation asks the app to close the
+        device here; a device left open keeps sending callbacks into an app
+        that can no longer use them.
+        """
         logger.warning("[CAMERA] Disconnected")
-        self.state = CameraState.ERROR
-    
+        self._release_after_loss(camera)
+
     def _on_camera_error(self, camera, error):
-        """Handle camera error"""
+        """Handle camera error (closed as for a disconnection)."""
         logger.error(f"[CAMERA] Error: {error}")
+        self._release_after_loss(camera)
+
+    def _release_after_loss(self, camera):
+        try:
+            if camera is not None:
+                camera.close()
+        except Exception as e:
+            logger.debug(f"[CAMERA] Close after loss: {e}")
+        self._capture_session = None
+        self._camera_device = None
         self.state = CameraState.ERROR
     
     def _process_image(self, reader):
-        """Process captured image"""
-        now = time.time()
-        if now - self._last_frame_time < self._frame_interval:
-            return  # Throttle FPS
-        
-        self._last_frame_time = now
-        self._frame_count += 1
-        
+        """Read a frame: real brightness/colour samples and a face count.
+
+        Every image is acquired and closed, even when skipped, so the
+        reader never fills up and stops sending frames.
+        """
         try:
             image = reader.acquireLatestImage()
-            if not image:
-                return
-            
-            # Get image data
+        except Exception as e:
+            logger.debug(f"[CAMERA] Acquire error: {e}")
+            return
+        if not image:
+            return
+
+        now = time.time()
+        try:
+            if self._snapshot_cb is not None:
+                callback, self._snapshot_cb = self._snapshot_cb, None
+                self._take_snapshot(image, callback, now)
+            if now - self._last_frame_time < self._frame_interval:
+                return  # Throttle
+            self._last_frame_time = now
+            self._frame_count += 1
+
             width = image.getWidth()
             height = image.getHeight()
-            
-            # Process planes (YUV format)
-            # For now, simplified processing
-            
-            # Create vision frame
+            planes = image.getPlanes()
+
+            y_plane = planes[0]
+            y_buf = y_plane.getBuffer()
+            y_stride, y_pix = y_plane.getRowStride(), y_plane.getPixelStride()
+            luma = sample_plane(y_buf.get, y_stride, y_pix, width, height,
+                                SCENE_COLS, SCENE_ROWS)
+
+            u = v = None
+            if len(planes) >= 3:
+                u_plane, v_plane = planes[1], planes[2]
+                cw, ch = max(1, width // 2), max(1, height // 2)
+                u = sample_plane(u_plane.getBuffer().get, u_plane.getRowStride(),
+                                 u_plane.getPixelStride(), cw, ch, CHROMA_COLS, CHROMA_ROWS)
+                v = sample_plane(v_plane.getBuffer().get, v_plane.getRowStride(),
+                                 v_plane.getPixelStride(), cw, ch, CHROMA_COLS, CHROMA_ROWS)
+
+            face_count = self._last_face_count
+            if FaceDetector is not None and now - self._last_face_time >= FACE_INTERVAL:
+                self._last_face_time = now
+                face_count = self._count_faces(y_buf.get, y_stride, y_pix, width, height)
+                self._last_face_count = face_count
+
             frame = VisionFrame(
                 timestamp=now,
                 width=width,
                 height=height,
-                faces=[],  # Would run face detection here
+                faces=[],  # positions are not read; see face_count
                 motion_detected=False,
                 dominant_color=(0.5, 0.5, 0.5),
-                brightness=0.5
+                brightness=sum(luma) / (255.0 * len(luma)),
+                luma=luma, grid_width=SCENE_COLS, grid_height=SCENE_ROWS,
+                chroma_u=u, chroma_v=v,
+                chroma_width=CHROMA_COLS if u else 0,
+                chroma_height=CHROMA_ROWS if u else 0,
+                face_count=face_count,
             )
-            
-            # Notify callback
+
             if self.on_frame:
                 schedule_once(lambda: self.on_frame(frame), 0)
-            
-            # Close image
-            image.close()
-            
         except Exception as e:
             logger.error(f"[CAMERA] Image processing error: {e}")
+        finally:
+            try:
+                image.close()
+            except Exception:
+                pass
+
+    def request_snapshot(self, callback) -> bool:
+        """Ask for a small upright colour picture of the next frame.
+
+        callback(snapshot) runs on the main thread with an
+        engine.agora_naming.Snapshot, or None if it could not be taken.
+        """
+        if self.state != CameraState.PREVIEW:
+            return False
+        self._snapshot_cb = callback
+        return True
+
+    def _take_snapshot(self, image, callback, now):
+        """Small upright RGB copy of this frame (kept in memory only)."""
+        from .agora_naming import Snapshot, yuv_planes_to_rgb
+        snapshot = None
+        try:
+            width, height = image.getWidth(), image.getHeight()
+            planes = image.getPlanes()
+            rotate = self._face_rotation
+            cols, rows = ((SNAP_SHORT, SNAP_LONG) if rotate in (90, 270)
+                          else (SNAP_LONG, SNAP_SHORT))
+            yp = planes[0]
+            luma = sample_plane(yp.getBuffer().get, yp.getRowStride(), yp.getPixelStride(),
+                                width, height, cols, rows, rotate=rotate)
+            if len(planes) >= 3:
+                cw, ch = max(1, width // 2), max(1, height // 2)
+                up, vp = planes[1], planes[2]
+                # Colour is sampled at half size and spread out, as the
+                # camera stores it.
+                hc, hr = cols // 2, rows // 2
+                u = upsample2(sample_plane(up.getBuffer().get, up.getRowStride(),
+                                           up.getPixelStride(), cw, ch, hc, hr,
+                                           rotate=rotate), hc, hr)
+                v = upsample2(sample_plane(vp.getBuffer().get, vp.getRowStride(),
+                                           vp.getPixelStride(), cw, ch, hc, hr,
+                                           rotate=rotate), hc, hr)
+            else:
+                u = v = [128] * len(luma)
+            snapshot = Snapshot(rgb=yuv_planes_to_rgb(luma, u, v, cols, rows),
+                                width=cols, height=rows, taken_at=now)
+        except Exception as e:
+            logger.warning(f"[CAMERA] Snapshot failed: {e}")
+        schedule_once(lambda: callback(snapshot), 0)
+
+    def _count_faces(self, get, row_stride, pixel_stride, width, height) -> int:
+        """Count faces with the phone's own detector on a small upright copy.
+
+        The sensor image is sideways; which way depends on the phone, so
+        when no face is found the other rotation is tried next time.
+        """
+        try:
+            luma = sample_plane(get, row_stride, pixel_stride, width, height,
+                                FACE_COLS, FACE_ROWS, rotate=self._face_rotation)
+            bitmap = Bitmap.createBitmap(gray_argb(luma), FACE_COLS, FACE_ROWS,
+                                         BitmapConfig.RGB_565)
+            if self._face_detector is None:
+                self._face_detector = FaceDetector(FACE_COLS, FACE_ROWS, 2)
+            found = int(self._face_detector.findFaces(bitmap, [None, None]) or 0)
+            bitmap.recycle()
+            if found == 0:
+                self._face_rotation = 90 if self._face_rotation == 270 else 270
+            return found
+        except Exception as e:
+            logger.debug(f"[CAMERA] Face check error: {e}")
+            return 0
     
     def stop_preview(self):
         """Stop camera preview"""
@@ -435,6 +644,14 @@ class AndroidCameraCapture:
             if self._image_reader:
                 self._image_reader.close()
                 self._image_reader = None
+
+            if self._thread is not None:
+                try:
+                    self._thread.quitSafely()
+                except Exception:
+                    pass
+                self._thread = None
+                self._handler = None
             
             self.state = CameraState.READY
             logger.info("[CAMERA] Preview stopped")
@@ -498,7 +715,8 @@ class VisionProcessor:
             self.frame_history.pop(0)
         
         # Detect person presence
-        person_now = len(frame.faces) > 0 or self._detect_person_heuristic(frame)
+        faces = max(len(frame.faces), getattr(frame, "face_count", 0) or 0)
+        person_now = faces > 0 or self._detect_person_heuristic(frame)
         if person_now != self._person_present:
             self._person_present = person_now
             if self.on_person_present:
@@ -583,20 +801,32 @@ class VisionCapture:
         self.camera = AndroidCameraCapture(facing)
         self.processor = VisionProcessor(vision_manager)
         
-        # Wire camera to processor
-        self.camera.on_frame = self.processor.process_frame
-        
         # Runtime callbacks
         self.on_person_present = None
         self.on_face_detected = None
+        self.on_frame = None
         
-        # Wire processor to runtime
+        # Camera frames go to the processor and then on to the runtime.
+        self.camera.on_frame = self._on_camera_frame
         self.processor.on_person_present = self._on_person_change
         
         self._active = False
         
         logger.info(f"[VISION_CAPTURE] Initialized (facing={facing})")
     
+    def _on_camera_frame(self, frame: VisionFrame):
+        """Process a frame and pass it on to the runtime."""
+        self.processor.process_frame(frame)
+        if self.on_frame:
+            self.on_frame(frame)
+
+    def request_snapshot(self, callback) -> bool:
+        """Ask the camera for a small colour picture of what it sees now."""
+        camera = getattr(self, "camera", None)
+        if camera is None or not hasattr(camera, "request_snapshot"):
+            return False
+        return bool(camera.request_snapshot(callback))
+
     def _on_person_change(self, present: bool):
         """Forward person detection to runtime"""
         if self.on_person_present:
@@ -604,9 +834,14 @@ class VisionCapture:
     
     def start(self) -> bool:
         """Start vision capture"""
-        if self._active:
+        if self._active and self.camera.state == CameraState.PREVIEW:
             return True
-        
+        if self._active:
+            # The camera was lost (disconnected, or released on pause):
+            # close what is left of it and open it again.
+            self.camera.stop_preview()
+            self._active = False
+
         success = self.camera.start_preview()
         if success:
             self._active = True
@@ -647,6 +882,7 @@ class MockVisionCapture:
         self._active = False
         self.on_person_present = None
         self.on_face_detected = None
+        self.on_frame = None
         logger.info("[VISION_CAPTURE] Using MOCK (desktop mode)")
     
     def start(self) -> bool:
@@ -660,6 +896,9 @@ class MockVisionCapture:
     
     def is_active(self) -> bool:
         return self._active
+
+    def request_snapshot(self, callback) -> bool:
+        return False
     
     def get_summary(self) -> Dict[str, Any]:
         return {

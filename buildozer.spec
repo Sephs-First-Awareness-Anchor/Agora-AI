@@ -13,7 +13,7 @@ package.domain = com.agoraai
 source.dir = .
 
 # (list) Source files to include (let empty to include all the files)
-source.include_exts = py,png,jpg,kv,atlas,json,md
+source.include_exts = py,png,jpg,kv,atlas,json,md,txt
 
 # (list) List of inclusions using pattern matching
 source.include_patterns = app/**,engine/**,shared/**,platform/**
@@ -28,11 +28,13 @@ source.exclude_dirs = tests,.git,.github,__pycache__,.venv,venv
 source.exclude_patterns = license,images/**/original/*
 
 # (str) Application versioning (method 1)
-version = 0.1.0
+version = 0.1.1
 
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3,kivy==2.3.0,kivymd==1.2.0,numpy,cryptography,pillow,pyjnius
+# Kivy 2.x compiles only with Cython 3.0, which cannot target Python 3.14,
+# so the app's Python stays on 3.13 while the Android target is API 36.
+requirements = python3==3.13.18,hostpython3==3.13.18,kivy==2.3.1,kivymd==1.2.0,numpy,pillow,pyjnius
 
 # (str) Custom source folders for requirements
 # Sets custom source for any requirements with recipes
@@ -58,16 +60,18 @@ fullscreen = 0
 # (list) Permissions
 # SECURITY: Minimal permissions to avoid "harmful app" warning
 # Additional permissions requested at runtime when needed
-android.permissions = INTERNET,CAMERA,RECORD_AUDIO,VIBRATE
+# Phone help (engine/agora_phone.py): network state and alarms are normal permissions,
+# granted at install; Bluetooth is asked for only after the owner says yes.
+android.permissions = INTERNET,CAMERA,RECORD_AUDIO,VIBRATE,ACCESS_NETWORK_STATE,com.android.alarm.permission.SET_ALARM,BLUETOOTH,BLUETOOTH_CONNECT
 
 # (int) Target Android API, should be as high as possible.
-android.api = 33
+android.api = 36
 
 # (int) Minimum API your APK / AAB will support.
 android.minapi = 26
 
 # (str) Android NDK version to use
-android.ndk = 25b
+android.ndk = 28c
 
 # (int) Android NDK API to use. This is the minimum API your app will support, it should usually match android.minapi.
 android.ndk_api = 26
@@ -111,6 +115,10 @@ android.accept_sdk_license = True
 
 # (list) Android AAR archives to add
 #android.add_aars =
+
+# (list) Gradle dependencies: Google ML Kit image labeling (free, on-device,
+# no key) so Agora can guess what a thing it sees is before asking.
+android.gradle_dependencies = com.google.mlkit:image-labeling:17.0.9
 
 # (list) Put these files or directories in the apk assets directory.
 # Either form may be used, and assets need not be in 'source.dir'.
@@ -156,6 +164,15 @@ android.allow_backup = False
 # (str) XML file for custom backup rules (see official auto backup rules documentation)
 #android.backup_rules =
 
+# (str) Extra xml written directly inside the <manifest> tag of AndroidManifest.xml.
+# Agora needs <queries> for the speech recognizer and text-to-speech services,
+# or Android 11+ hides them and the mic and voice report unavailable.
+android.extra_manifest_xml = ./android/extra_manifest.xml
+
+# (str) Intent filters for the main activity. ASSIST lets Agora be picked as the
+# phone's digital assistant (android/intent_filters.xml).
+android.manifest.intent_filters = android/intent_filters.xml
+
 # (str) If you need to insert variables into your AndroidManifest.xml file,
 # you can do so with the manifestplaceholders property.
 # This value will be in strings.xml resource file as @string/app_name
@@ -181,7 +198,7 @@ android.debug_artifact = apk
 #p4a.fork = kivy
 
 # (str) python-for-android branch to use, defaults to master
-#p4a.branch = master
+p4a.branch = v2026.05.09
 
 # (str) python-for-android specific commit to use, defaults to HEAD, must be within p4a.branch
 #p4a.commit = HEAD
@@ -249,7 +266,7 @@ android.request_legacy_external_storage = False
 android.enable_androidx = True
 
 # Target SDK version (compliance)
-android.api = 33
+android.api = 36
 
 # Don't use broad permissions
 android.wakelock = False

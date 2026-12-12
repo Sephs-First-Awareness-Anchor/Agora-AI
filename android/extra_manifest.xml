@@ -1,0 +1,20 @@
+<!-- Agora AI: package visibility for Android 11+ (API 30 and up).
+     Authored by Sunni (Sir) Morningstar and Cael Devo.
+     Without these queries the phone hides its speech recognizer and
+     text-to-speech engines from the app, so the microphone reports
+     unavailable and Agora's voice never starts.
+     The launcher query lets Agora see the apps the phone's home screen shows,
+     so "open YouTube" can find YouTube; it needs no permission and is not the
+     QUERY_ALL_PACKAGES permission. -->
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+</queries>

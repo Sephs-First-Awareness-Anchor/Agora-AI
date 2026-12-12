@@ -9,11 +9,11 @@ on:
 
 env:
   PYTHON_VERSION: "3.10"
-  ANDROID_API: "33"
+  ANDROID_API: "36"
   ANDROID_MINAPI: "26"
-  ANDROID_NDK: "25b"
+  ANDROID_NDK: "28c"
   ANDROID_NDK_API: "26"
-  ANDROID_SDK: "33"
+  ANDROID_SDK: "36"
 
 jobs:
   build:
@@ -48,10 +48,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-local-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}-${{ hashFiles('**/*.py') }}
+          # The compiled Python/numpy dist must come from the same p4a + NDK as the
+          # spec, so only reuse a build made with this exact buildozer.spec.
+          key: buildozer-local-v2-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}-${{ hashFiles('**/*.py') }}
           restore-keys: |
-            buildozer-local-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}-
-            buildozer-local-${{ runner.os }}-
+            buildozer-local-v2-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}-
 
       - name: Install system dependencies
         run: |
@@ -95,7 +96,7 @@ jobs:
         run: |
           set -euxo pipefail
           python -m pip install --upgrade pip setuptools wheel
-          pip install buildozer==1.5.0 cython==0.29.36
+          pip install buildozer==1.6.0 cython
           if [ -f requirements.txt ]; then
             pip install -r requirements.txt
           fi
@@ -111,15 +112,60 @@ jobs:
           # Display key settings
           grep -E "^android\.(api|minapi|ndk)" buildozer.spec || true
 
+      - name: Sign with the project's one debug key, and number the build
+        run: |
+          set -euxo pipefail
+          # Every runner otherwise makes a fresh debug key, and Android refuses
+          # to install an update signed by a different key ("App not
+          # installed"). One committed debug key (Android's standard debug
+          # passwords, not a secret) lets each new APK install over the last
+          # one and keep the companion's data.
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+          # A versionCode that only goes up. Builds before this one used
+          # p4a's default 102610101 (10, minsdk 26, version 0.1.1).
+          CODE=$((102700000 + GITHUB_RUN_NUMBER))
+          sed -i "s/^#\?android.numeric_version = .*/android.numeric_version = $CODE/" buildozer.spec
+          grep "^android.numeric_version" buildozer.spec
+          printf '{"version_code": %s, "commit": "%s", "run": %s}\n' \
+            "$CODE" "${GITHUB_SHA::7}" "$GITHUB_RUN_NUMBER" > app/build_info.json
+          cat app/build_info.json
+
+      - name: Drop the packaged app from the restored cache
+        run: |
+          set -euxo pipefail
+          # Keep the compiled Python, numpy and Kivy builds, but let p4a lay
+          # out the Android project again. A packaged project saved after a
+          # good build made every later packageDebug fail (Dec 2), even after
+          # gradle clean; recreating it costs only a few seconds.
+          rm -rf .buildozer/android/platform/build-*/dists .buildozer/android/app bin
+
       - name: Build Debug APK (always logs)
         run: |
           set -euxo pipefail
           echo "Starting debug build..." | tee build.log
           # Let Buildozer manage SDK/NDK paths; hardcoding is fragile on CI
-          buildozer android debug 2>&1 | tee -a build.log
+          if ! buildozer android debug 2>&1 | tee -a build.log; then
+            # Gradle's package step can fail once with no reason given and then
+            # pass when run again on the same build (Dec 12, run 48966121382:
+            # IncrementalSplitterRunnable). Run that step once more and keep its
+            # APK; any other failure still fails here.
+            echo "Package step failed; running Gradle once more" | tee -a build.log
+            DIST=$(ls -d .buildozer/android/platform/build-*/dists/agoraai | head -1)
+            (cd "$DIST" && ./gradlew assembleDebug --stacktrace) 2>&1 | tee -a build.log
+            mkdir -p bin
+            cp "$DIST"/build/outputs/apk/debug/*-debug.apk bin/
+          fi
         env:
           BUILDOZER_WARN_ON_ROOT: 0
         timeout-minutes: 150
+
+      - name: Explain a failed package step
+        if: failure()
+        run: |
+          # Gradle's own reason when packaging fails: Buildozer hides the stack trace.
+          cd .buildozer/android/platform/build-*/dists/agoraai 2>/dev/null || exit 0
+          ./gradlew assembleDebug --stacktrace 2>&1 | grep -E "Caused by|Exception|What went wrong" -A3 | head -80 | tee -a "$GITHUB_WORKSPACE/build.log" || true
 
       - name: Verify APK output
         if: always()
@@ -128,6 +174,21 @@ jobs:
           echo "Checking for APK files..." | tee -a build.log
           ls -la bin/ 2>/dev/null | tee -a build.log || echo "No bin directory found" | tee -a build.log
           find . -name "*.apk" -type f 2>/dev/null | head -10 | tee -a build.log
+
+      - name: Sign the APK with the project's debug key, and check it
+        run: |
+          set -euxo pipefail
+          APKSIGNER=$(find ~/.buildozer -name apksigner -type f | sort | tail -1)
+          # Gradle's own debug signing did not pick up the committed key on the
+          # runner (Dec 12), so sign the finished APK with it directly.
+          for apk in bin/*.apk; do
+            "$APKSIGNER" sign --ks ci/debug.keystore --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android "$apk"
+          done
+          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep -m1 "SHA256:" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          GOT=$("$APKSIGNER" verify --print-certs bin/*.apk | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+          echo "want $WANT got $GOT"
+          test "$WANT" = "$GOT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

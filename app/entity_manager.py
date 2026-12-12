@@ -17,12 +17,14 @@ ANDROID-FRIENDLY: Uses privacy-compliant device identification
 import json
 import hashlib
 import time
+import uuid
 import logging
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timedelta
 from enum import Enum
 from app.android_device import AndroidFriendlyDevice
+from engine.agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -302,8 +304,7 @@ class EntityManager:
         """Save entity to storage"""
         if self.current_entity:
             try:
-                with open(self.entity_file, 'w') as f:
-                    json.dump(self.current_entity.to_dict(), f, indent=2)
+                write_json(self.entity_file, self.current_entity.to_dict(), indent=2)
             except Exception as e:
                 logger.error(f"[ENTITY] Failed to save entity: {e}")
     
