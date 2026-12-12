@@ -166,7 +166,44 @@ THINKING = {
     ],
 }
 
-SERIES = {"everyday": EVERYDAY, "teaching": TEACHING, "senses": SENSES, "thinking": THINKING}
+# Plain chat with little to answer from: the turns where stock lines come up most. Sir
+# (Dec 12): stock lines are fine, but not leaned on, and said in Agora's own way.
+SMALLTALK = {
+    "sessions": [
+        [("say", "Long day today."),
+         ("say", "I had coffee with lunch."),
+         ("say", "Gotcha"),
+         ("say", "The bus was late again."),
+         ("say", "Traffic was bad."),
+         ("say", "Cool"),
+         ("say", "I'm going to watch a movie later.")],
+        [("say", "It was a quiet morning."),
+         ("say", "I cleaned the kitchen."),
+         ("say", "Gotcha"),
+         ("say", "The neighbours are loud tonight."),
+         ("say", "I might go for a walk."),
+         ("say", "Cool")],
+        [("say", "Work was busy."),
+         ("say", "I fixed the sink."),
+         ("say", "The game is on tonight."),
+         ("say", "Gotcha"),
+         ("say", "I'm tired."),
+         ("say", "The weather was nice.")],
+        [("say", "I went shopping."),
+         ("say", "The store was crowded."),
+         ("say", "Cool"),
+         ("say", "I made pasta for dinner."),
+         ("say", "My shoes got wet."),
+         ("say", "The movie was good.")],
+    ],
+    "probes": [
+        ("fav", "What's your favourite colour?", None, 0, "steady"),
+        ("nothing", "What's my cat's name?", ["yet"], 0, "abstain"),
+    ],
+}
+
+SERIES = {"everyday": EVERYDAY, "teaching": TEACHING, "senses": SENSES, "thinking": THINKING,
+          "smalltalk": SMALLTALK}
 
 
 # ------------------------------------------------------------------ running
@@ -223,6 +260,10 @@ def run_series(name, spec, keep_log=True):
                 reply = ai.compose_reply(ai.process_input(step[1])) or ""
                 times.append((time.perf_counter() - t) * 1000)
                 lines.append(reply)
+                comp = getattr(ai, "response_composer", None)
+                if comp is not None and (comp._last or {}).get("move") == "seed_line":
+                    pend = getattr(getattr(comp, "wording", None), "_pending", None) or ("", reply, reply, "")
+                    out.setdefault("stock", []).append({"base": pend[1], "said": reply})
                 talk.append({"said": step[1], "reply": reply})
             ai.shutdown()
             clock["t"] += 3600 * 20                   # a night between sessions
@@ -277,7 +318,12 @@ def score(out, spec):
     empty = [line for line in said if _strip_empty_prompts(line) != line
              and re.search(r"\?|tell me", line, re.IGNORECASE)
              and not re.search(r"\b(?:what is|what's|tell me what) (?:that|it)\b", line, re.IGNORECASE)]
-    return {"curve": curve, "forgotten": forgot, "never_right": never, "unsteady": steady_bad,
+    stock = out.get("stock", [])
+    stock_said = Counter(x["said"] for x in stock)
+    return {"stock_lines": len(stock),
+            "stock_repeats": sum(c - 1 for c in stock_said.values() if c > 1),
+            "stock_own_way": sum(1 for x in stock if x["said"] != x["base"]),
+            "curve": curve, "forgotten": forgot, "never_right": never, "unsteady": steady_bad,
             "repeated_lines": repeats, "lines": len(said), "empty_prompts": empty,
             "growth": [s["size"] for s in out["sessions"]]}
 
@@ -299,6 +345,8 @@ def main():
               f"never right {s['never_right'] or 'none'}  unsteady {s['unsteady'] or 'none'}  "
               f"repeats {s['repeated_lines']}/{s['lines']}  empty prompts {len(s['empty_prompts'])}  "
               f"reply {out['reply_ms']['average']} ms  ({time.time() - t:.1f}s)")
+        print(f"   stock lines {s['stock_lines']} of {s['lines']}, said again {s['stock_repeats']}, "
+              f"in its own way {s['stock_own_way']}")
         g0, g1 = s["growth"][0], s["growth"][-1]
         print(f"   growth: concepts {g0['concepts']}->{g1['concepts']}, links {g0['links']}->{g1['links']}, "
               f"words {g0['words']}->{g1['words']}, facts {g0['facts']}->{g1['facts']}, "

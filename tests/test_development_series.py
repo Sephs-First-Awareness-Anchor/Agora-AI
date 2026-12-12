@@ -5,7 +5,8 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 Sir asked (Dec 12) to run series of conversations across several sessions on a throwaway
 copy and watch the development. tools/run_development.py does that: four series (everyday
 talk, teaching new words, sights and sounds, imagining and cause and effect), each over
-three or four sessions with a real shutdown and reopen between them, probed after every
+three or four sessions with a real shutdown and reopen between them, plus a fifth of
+plain small talk where stock lines come up most, probed after every
 session on a copy so probing teaches nothing. The measures follow how others judge an agent
 that keeps learning: the accuracy matrix and forgetting (Lopez-Paz and Ranzato 2017;
 Chaudhry et al. 2018), knowledge updates and saying "I don't know" (LongMemEval, Wu et al.
@@ -53,6 +54,18 @@ class TestDevelopmentSeries(unittest.TestCase):
             check(per <= DISK_PER_SESSION_KB, f"{name}: storage grows {per:.0f} KB a session")
             check(g[-1]["concepts"] >= g[0]["concepts"] and g[-1]["links"] >= g[0]["links"],
                   f"{name}: the map shrank across sessions ({g[0]} to {g[-1]})")
+            # Sir (Dec 12): stock lines are fine, not leaned on, and said its own way
+            if s["stock_lines"]:
+                check(s["stock_repeats"] <= max(1, s["stock_lines"] // 3),
+                      f"{name}: {s['stock_repeats']} of {s['stock_lines']} stock lines said "
+                      f"word for word again")
+                check(s["stock_own_way"] * 2 >= s["stock_lines"],
+                      f"{name}: only {s['stock_own_way']} of {s['stock_lines']} stock lines "
+                      f"said its own way")
+            if name == "smalltalk":
+                later = " ".join(out["lines"][7:]).lower()
+                check("gotcha" in later or "cool" in later,
+                      "smalltalk: the owner's 'gotcha' and 'cool' never became its words")
 
         self.assertEqual(bugs, [], "development bug roster:\n" + "\n".join(bugs))
 

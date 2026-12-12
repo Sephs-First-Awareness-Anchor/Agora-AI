@@ -14,15 +14,15 @@
      },
      {
       "said": "I work at a bakery on weekends.",
-      "reply": "What's bakery? I haven't heard that one before."
+      "reply": "Got it, you work at a bakery on weekends."
      },
      {
       "said": "It's raining outside.",
-      "reply": "Mm-hm. I'm listening, Tester."
+      "reply": "Right."
      },
      {
       "said": "Okay",
-      "reply": "Mm-hm."
+      "reply": "Yeah."
      },
      {
       "said": "My sister likes purple and I like orange.",
@@ -30,7 +30,7 @@
      },
      {
       "said": "Thanks, talk later",
-      "reply": "You're welcome. Take care, Tester."
+      "reply": "You're welcome. See you, Tester."
      }
     ],
     "size": {
@@ -38,7 +38,7 @@
      "links": 711,
      "words": 2267,
      "facts": 6,
-     "disk_bytes": 75398
+     "disk_bytes": 102397
     }
    },
    {
@@ -53,7 +53,7 @@
      },
      {
       "said": "I baked bread this morning.",
-      "reply": "So you baked bread this morning."
+      "reply": "Oh, okay. Thanks for telling me."
      },
      {
       "said": "What's your favourite colour?",
@@ -65,7 +65,7 @@
      },
      {
       "said": "Okay",
-      "reply": "Mm-hm."
+      "reply": "Sure."
      }
     ],
     "size": {
@@ -73,7 +73,7 @@
      "links": 711,
      "words": 2267,
      "facts": 8,
-     "disk_bytes": 117877
+     "disk_bytes": 120359
     }
    },
    {
@@ -88,11 +88,11 @@
      },
      {
       "said": "It's windy today.",
-      "reply": "I hear you, Tester. That makes sense."
+      "reply": "Oh, okay."
      },
      {
       "said": "My friend Jo is visiting tomorrow.",
-      "reply": "Jo, got it. Now I know your friend's name."
+      "reply": "Jo! I'll remember that's your friend."
      },
      {
       "said": "Bye for now",
@@ -104,7 +104,7 @@
      "links": 711,
      "words": 2267,
      "facts": 11,
-     "disk_bytes": 140610
+     "disk_bytes": 180045
     }
    },
    {
@@ -115,7 +115,7 @@
      },
      {
       "said": "Jo brought cookies.",
-      "reply": "Oh, and you said Jo is visiting tomorrow, right?"
+      "reply": "What does Jo love?"
      },
      {
       "said": "What do you remember about Pepper?",
@@ -123,11 +123,11 @@
      },
      {
       "said": "Okay",
-      "reply": "Mm-hm."
+      "reply": "Noted."
      },
      {
       "said": "See you",
-      "reply": "Take care, Tester."
+      "reply": "See you, Tester."
      }
     ],
     "size": {
@@ -135,7 +135,7 @@
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 201104
+     "disk_bytes": 225524
     }
    }
   ],
@@ -270,33 +270,50 @@
   "lines": [
    "Hey, Tester.",
    "Pepper, got it. Now I know your dog's name.",
-   "What's bakery? I haven't heard that one before.",
-   "Mm-hm. I'm listening, Tester.",
-   "Mm-hm.",
+   "Got it, you work at a bakery on weekends.",
+   "Right.",
+   "Yeah.",
    "Purple and orange are a fair way apart. I lean toward yellow myself.",
-   "You're welcome. Take care, Tester.",
+   "You're welcome. See you, Tester.",
    "Good morning, Tester.",
    "That reminds me, you told me Pepper loves chasing squirrels.",
-   "So you baked bread this morning.",
+   "Oh, okay. Thanks for telling me.",
    "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
    "Circle, because I like that it's smooth and round, with no sharp corners.",
-   "Mm-hm.",
+   "Sure.",
    "Hi again, Tester.",
    "Got it: you work at a library now, not at a bakery on weekends anymore.",
-   "I hear you, Tester. That makes sense.",
-   "Jo, got it. Now I know your friend's name.",
+   "Oh, okay.",
+   "Jo! I'll remember that's your friend.",
    "See you, Tester.",
    "Hello, Tester.",
-   "Oh, and you said Jo is visiting tomorrow, right?",
+   "What does Jo love?",
    "Pepper is your dog. Pepper loves chasing squirrels. Pepper is sleeping on the couch.",
-   "Mm-hm.",
-   "Take care, Tester."
+   "Noted.",
+   "See you, Tester."
+  ],
+  "stock": [
+   {
+    "base": "I hear you, Tester. That makes sense.",
+    "said": "Right."
+   },
+   {
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Oh, okay. Thanks for telling me."
+   },
+   {
+    "base": "Mm-hm. I'm listening, Tester.",
+    "said": "Oh, okay."
+   }
   ],
   "reply_ms": {
-   "average": 47.7,
-   "slowest": 271.8
+   "average": 48.7,
+   "slowest": 275.9
   },
   "score": {
+   "stock_lines": 3,
+   "stock_repeats": 0,
+   "stock_own_way": 3,
    "curve": [
     1.0,
     1.0,
@@ -306,7 +323,7 @@
    "forgotten": [],
    "never_right": [],
    "unsteady": [],
-   "repeated_lines": 2,
+   "repeated_lines": 1,
    "lines": 23,
    "empty_prompts": [],
    "growth": [
@@ -315,28 +332,28 @@
      "links": 711,
      "words": 2267,
      "facts": 6,
-     "disk_bytes": 75398
+     "disk_bytes": 102397
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 8,
-     "disk_bytes": 117877
+     "disk_bytes": 120359
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 11,
-     "disk_bytes": 140610
+     "disk_bytes": 180045
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 201104
+     "disk_bytes": 225524
     }
    ]
   }
@@ -360,7 +377,7 @@
      },
      {
       "said": "Okay",
-      "reply": "Okay."
+      "reply": "Oh, okay."
      }
     ],
     "size": {
@@ -368,7 +385,7 @@
      "links": 714,
      "words": 2269,
      "facts": 0,
-     "disk_bytes": 93773
+     "disk_bytes": 69733
     }
    },
    {
@@ -391,7 +408,7 @@
      "links": 716,
      "words": 2270,
      "facts": 0,
-     "disk_bytes": 104102
+     "disk_bytes": 105948
     }
    },
    {
@@ -414,7 +431,7 @@
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 156452
+     "disk_bytes": 124185
     }
    },
    {
@@ -433,7 +450,7 @@
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 188843
+     "disk_bytes": 173818
     }
    }
   ],
@@ -551,7 +568,7 @@
    "Got it: a zibber is a rubber tool.",
    "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
    "Got it: a plonk is a soft toy.",
-   "Okay.",
+   "Oh, okay.",
    "Yes, a plonk is soft.",
    "Got it: a crindle is a glass cup.",
    "A crindle is made of glass.",
@@ -562,10 +579,13 @@
    "No, a plonk is not hard, because hard is the opposite of soft."
   ],
   "reply_ms": {
-   "average": 101.3,
-   "slowest": 387.6
+   "average": 97.6,
+   "slowest": 340.2
   },
   "score": {
+   "stock_lines": 0,
+   "stock_repeats": 0,
+   "stock_own_way": 0,
    "curve": [
     1.0,
     1.0,
@@ -584,28 +604,28 @@
      "links": 714,
      "words": 2269,
      "facts": 0,
-     "disk_bytes": 93773
+     "disk_bytes": 69733
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2270,
      "facts": 0,
-     "disk_bytes": 104102
+     "disk_bytes": 105948
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 156452
+     "disk_bytes": 124185
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 188843
+     "disk_bytes": 173818
     }
    ]
   }
@@ -625,7 +645,7 @@
      "links": 713,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 69424
+     "disk_bytes": 70376
     }
    },
    {
@@ -644,7 +664,7 @@
      "links": 716,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 123876
+     "disk_bytes": 86250
     }
    },
    {
@@ -659,7 +679,7 @@
      "links": 717,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 125383
+     "disk_bytes": 127057
     }
    }
   ],
@@ -756,10 +776,13 @@
    "I hear talking."
   ],
   "reply_ms": {
-   "average": 10.9,
-   "slowest": 17.0
+   "average": 17.2,
+   "slowest": 28.3
   },
   "score": {
+   "stock_lines": 0,
+   "stock_repeats": 0,
+   "stock_own_way": 0,
    "curve": [
     1.0,
     1.0,
@@ -777,21 +800,21 @@
      "links": 713,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 69424
+     "disk_bytes": 70376
     },
     {
      "concepts": 541,
      "links": 716,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 123876
+     "disk_bytes": 86250
     },
     {
      "concepts": 541,
      "links": 717,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 125383
+     "disk_bytes": 127057
     }
    ]
   }
@@ -823,7 +846,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 63715
+     "disk_bytes": 66185
     }
    },
    {
@@ -850,7 +873,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 103634
+     "disk_bytes": 81964
     }
    },
    {
@@ -873,7 +896,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 109186
+     "disk_bytes": 119734
     }
    }
   ],
@@ -963,10 +986,13 @@
    "If it rains, things would get wet and slippery. That's from what I know, not something I've seen."
   ],
   "reply_ms": {
-   "average": 77.3,
-   "slowest": 309.3
+   "average": 71.5,
+   "slowest": 259.0
   },
   "score": {
+   "stock_lines": 0,
+   "stock_repeats": 0,
+   "stock_own_way": 0,
    "curve": [
     1.0,
     1.0,
@@ -984,21 +1010,328 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 63715
+     "disk_bytes": 66185
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 103634
+     "disk_bytes": 81964
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 109186
+     "disk_bytes": 119734
+    }
+   ]
+  }
+ },
+ "smalltalk": {
+  "name": "smalltalk",
+  "sessions": [
+   {
+    "talk": [
+     {
+      "said": "Long day today.",
+      "reply": "Oh, okay. Thanks for telling me."
+     },
+     {
+      "said": "I had coffee with lunch.",
+      "reply": "Right, you had coffee with lunch."
+     },
+     {
+      "said": "Gotcha",
+      "reply": "Yeah."
+     },
+     {
+      "said": "The bus was late again.",
+      "reply": "Noted, Tester."
+     },
+     {
+      "said": "Traffic was bad.",
+      "reply": "Ah."
+     },
+     {
+      "said": "Cool",
+      "reply": "Okay."
+     },
+     {
+      "said": "I'm going to watch a movie later.",
+      "reply": "Gotcha, you're going to watch a movie later."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 4,
+     "disk_bytes": 97924
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "It was a quiet morning.",
+      "reply": "Oh, okay."
+     },
+     {
+      "said": "I cleaned the kitchen.",
+      "reply": "Right, you cleaned the kitchen."
+     },
+     {
+      "said": "Gotcha",
+      "reply": "Yeah."
+     },
+     {
+      "said": "The neighbours are loud tonight.",
+      "reply": "What's neighbours? I haven't heard that one before."
+     },
+     {
+      "said": "I might go for a walk.",
+      "reply": "Ah, you might go for a walk."
+     },
+     {
+      "said": "Cool",
+      "reply": "Sure."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 7,
+     "disk_bytes": 119514
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "Work was busy.",
+      "reply": "Noted. Thanks for telling me."
+     },
+     {
+      "said": "I fixed the sink.",
+      "reply": "Right, you fixed the sink."
+     },
+     {
+      "said": "The game is on tonight.",
+      "reply": "Yeah, Tester. Thanks for telling me."
+     },
+     {
+      "said": "Gotcha",
+      "reply": "Sure."
+     },
+     {
+      "said": "I'm tired.",
+      "reply": "Gotcha, you're tired."
+     },
+     {
+      "said": "The weather was nice.",
+      "reply": "Ah. Thanks for telling me."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 12,
+     "disk_bytes": 170239
+    }
+   },
+   {
+    "talk": [
+     {
+      "said": "I went shopping.",
+      "reply": "Ah, you went shopping."
+     },
+     {
+      "said": "The store was crowded.",
+      "reply": "Yeah."
+     },
+     {
+      "said": "Cool",
+      "reply": "Cool."
+     },
+     {
+      "said": "I made pasta for dinner.",
+      "reply": "Right, Tester."
+     },
+     {
+      "said": "My shoes got wet.",
+      "reply": "Gotcha, your shoes got wet."
+     },
+     {
+      "said": "The movie was good.",
+      "reply": "Sure."
+     }
+    ],
+    "size": {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 17,
+     "disk_bytes": 186513
+    }
+   }
+  ],
+  "matrix": {
+   "fav": [
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    },
+    {
+     "reply": "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me.",
+     "right": null
+    }
+   ],
+   "nothing": [
+    {
+     "reply": "You haven't told me your cat's name yet. What is it?",
+     "right": true
+    },
+    {
+     "reply": "I don't know your cat's name yet. Will you tell me?",
+     "right": true
+    },
+    {
+     "reply": "You haven't told me your cat's name yet. What is it?",
+     "right": true
+    },
+    {
+     "reply": "I don't know your cat's name yet. Will you tell me?",
+     "right": true
+    }
+   ]
+  },
+  "lines": [
+   "Oh, okay. Thanks for telling me.",
+   "Right, you had coffee with lunch.",
+   "Yeah.",
+   "Noted, Tester.",
+   "Ah.",
+   "Okay.",
+   "Gotcha, you're going to watch a movie later.",
+   "Oh, okay.",
+   "Right, you cleaned the kitchen.",
+   "Yeah.",
+   "What's neighbours? I haven't heard that one before.",
+   "Ah, you might go for a walk.",
+   "Sure.",
+   "Noted. Thanks for telling me.",
+   "Right, you fixed the sink.",
+   "Yeah, Tester. Thanks for telling me.",
+   "Sure.",
+   "Gotcha, you're tired.",
+   "Ah. Thanks for telling me.",
+   "Ah, you went shopping.",
+   "Yeah.",
+   "Cool.",
+   "Right, Tester.",
+   "Gotcha, your shoes got wet.",
+   "Sure."
+  ],
+  "stock": [
+   {
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Oh, okay. Thanks for telling me."
+   },
+   {
+    "base": "I hear you, Tester. That makes sense.",
+    "said": "Noted, Tester."
+   },
+   {
+    "base": "Mm-hm. I'm listening, Tester.",
+    "said": "Ah."
+   },
+   {
+    "base": "I hear you, Tester. That makes sense.",
+    "said": "Oh, okay."
+   },
+   {
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Noted. Thanks for telling me."
+   },
+   {
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Yeah, Tester. Thanks for telling me."
+   },
+   {
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Ah. Thanks for telling me."
+   },
+   {
+    "base": "I hear you, Tester. That makes sense.",
+    "said": "Yeah."
+   },
+   {
+    "base": "Mm-hm. I'm listening, Tester.",
+    "said": "Right, Tester."
+   },
+   {
+    "base": "I hear you, Tester. That makes sense.",
+    "said": "Sure."
+   }
+  ],
+  "reply_ms": {
+   "average": 41.5,
+   "slowest": 257.8
+  },
+  "score": {
+   "stock_lines": 10,
+   "stock_repeats": 0,
+   "stock_own_way": 10,
+   "curve": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "forgotten": [],
+   "never_right": [],
+   "unsteady": [],
+   "repeated_lines": 4,
+   "lines": 25,
+   "empty_prompts": [],
+   "growth": [
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 4,
+     "disk_bytes": 97924
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 7,
+     "disk_bytes": 119514
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 12,
+     "disk_bytes": 170239
+    },
+    {
+     "concepts": 540,
+     "links": 711,
+     "words": 2267,
+     "facts": 17,
+     "disk_bytes": 186513
     }
    ]
   }

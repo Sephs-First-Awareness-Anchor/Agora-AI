@@ -77,16 +77,46 @@ The full rows are in `docs/development_results_first_run.json` and
 9. Every session kept a full copy of the saved state and never let one go. Only the last
    three session copies are now kept. (`offline_ai_core._prune_base_snapshots`)
 
+## Stock lines in its own way (Sir, Dec 12)
+
+Sir: "I don't mind stock lines so long as the system doesn't default to the use of those
+stock lines repetitively and it learns to adjust those stock replies into its own voice."
+
+`engine/agora_wording.py` now rewords each stock line as it goes out. A fifth series,
+small talk, gives Agora little to answer from, so it is where stock lines come up most.
+
+- **Set at birth.** Each Agora gets its own ranking of acknowledgements, how often it
+  uses the owner's name, how often it exclaims, and how much it trims, all from its
+  variation profile. This follows PERSONAGE (Mairesse and Walker 2007, 2011).
+- **The owner's words.** The owner's own "gotcha" and "cool" become words Agora uses
+  too. This is lexical entrainment (Brennan and Clark 1996).
+- **What lands.** A wording the owner carried the talk on from is kept as one of its own
+  lines. A wording that drew "huh?" loses ground.
+- **Not said again soon.** How often each stock line has been said is remembered across
+  sessions, and a worn line gives way to the others. The lines that hand the owner's
+  words back ("Got it, you fixed the sink") open in its own way too.
+
+| Small-talk series | Before | After |
+| --- | --- | --- |
+| Stock lines | 12 of 25 replies | 10 of 25 replies |
+| Stock lines said word for word again | 9 | 0 |
+| Stock lines said in its own way | 0 | 10 |
+| Any line said twice | 11 of 25 | 4 of 25 |
+
+Before, the most common line was "I see! Thanks for telling me, Tester.", said 5 times.
+After, the same stock line comes out as, for example, "Oh, okay. Thanks for telling me.",
+"Noted. Thanks for telling me." or "Gotcha, Tester!".
+
 ## Still open
 
-- Repeated lines: 3 lines out of 50 across all series, mostly stock acknowledgements.
+- Short nods ("Right.", "Ah.") still come up a few times in a long run of small talk.
 - "Jo brought cookies." can draw a question about "cookies" as an unknown word.
 - "My zibber cracked when I bent it" is kept as news, but it is not weighed against "made
   of rubber, sturdy".
 
 ## The check
 
-`tests/test_development_series.py` runs all four series in about 9 seconds and keeps a bug
+`tests/test_development_series.py` runs all five series in about 11 seconds and keeps a bug
 roster. It checks:
 
 - every probe right after the last session
@@ -97,3 +127,6 @@ roster. It checks:
 - replies under 500 ms on average
 - storage growth under 120 KB a session
 - the map never shrinking
+- at most a third of stock lines said word for word again
+- at least half of stock lines said its own way
+- the owner's own acknowledgements taken up as its words

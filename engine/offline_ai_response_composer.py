@@ -44,6 +44,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from .agora_dialogue import is_question, reflect, self_question
 from .agora_knowledge import answers_no, answers_yes, asked_meaning_of
 from .agora_voice import sounds_like
+from .agora_wording import OwnWording
 from .agora_sync.offline_ai_capabilities import (
     DEFAULT_GAIN_MULTIPLIERS,
     SpecializationProfile,
@@ -198,8 +199,7 @@ SELF_ANSWER_FRAMES = {
 # reasoned from it across every sense. {fact} is always the owner's own
 # words handed back ("Deeni loves the park").
 THOUGHT_FRAMES = {
-    "updated": ["Got it: {new}, not {old} anymore.",
-                "Okay, {new}. I've let go of {old}."],
+    "updated": ["Got it: {new}, not {old} anymore."],
     "no_longer": ["Okay. I'll keep that it's no longer so that {old}."],
     "contradiction": ["Wait, I thought {old}. Did that change?",
                       "Hold on, I had it that {old}. Is that different now?"],
@@ -374,7 +374,8 @@ _FAREWELL = re.compile(
     r"take care|gotta go|i have to go|i'm off|i'm heading out)(?:,? \w+)?\s*[!.]*\s*$",
     re.IGNORECASE)
 _NOD = re.compile(r"^\s*(?:ok|okay|alright|all right|cool|sure|right|mm+|hmm+|mhm|got it|"
-                  r"i see|fair enough)\s*[.!]*\s*$", re.IGNORECASE)
+                  r"i see|fair enough|gotcha|nice|neat|yep|yup|true|makes sense|for sure|"
+                  r"bet|same)\s*[.!]*\s*$", re.IGNORECASE)
 _BYES = ["Bye, {name}. Talk soon.", "See you, {name}.", "Take care, {name}."]
 
 
@@ -735,6 +736,8 @@ class LearnedResponseComposer:
             self.storage_dir, seed_source, ai_name=ai_name, mode=behavior_mode,
             birth_record=birth_record)
         self.memory = ConversationalMemory()
+        # Its own way of saying its stock lines (engine/agora_wording.py), born with it.
+        self.wording = OwnWording(seed=self.profile.seed, traits=self.profile.personality_offsets)
         self.wisdom = ExpressionWisdomStore()
         self.move_fitness: Dict[str, float] = {m: 0.5 for m in MOVE_BASE_WEIGHT}
         self.generation = 0
@@ -1116,8 +1119,8 @@ class LearnedResponseComposer:
         last_text = (getattr(self, "_last", None) or {}).get("text", "") or ""
         if _NOD.match(user_text or "") and not getattr(self, "_just_learned", None) \
                 and not last_text.rstrip().endswith("?"):
-            self._social_turn = getattr(self, "_social_turn", 0) + 1
-            return [Variant("knowledge_answer", ("Mm-hm.", "Okay.")[self._social_turn % 2], "",
+            # a nod back, in its own words (engine/agora_wording.py)
+            return [Variant("knowledge_answer", self.wording.nod(), "",
                             {"focus": True, "social": "yes"})]
         # Talk about things (what they are, what they are made of, what they can take,
         # what they are good for) is answered by reasoning on the concept map
@@ -1271,7 +1274,10 @@ class LearnedResponseComposer:
             if asking and seed_intent in ("INFORM", "NARRATE", "REFLECT", "EXPLORE"):
                 seed_intent = "QUESTION"
             for line in self.seed_lines(seed_intent, slots["name"]):
-                variants.append(Variant("seed_line", line, ""))
+                variants.append(Variant("seed_line", line, "", {"_base": line}))
+            # lines it has made its own, said its way and carried on from
+            for line in self.wording.own_lines(seed_intent):
+                variants.append(Variant("seed_line", line, "", {"_base": line, "_own": "yes"}))
 
         return variants
 
@@ -1322,14 +1328,18 @@ class LearnedResponseComposer:
                     if text is None or (v.move == "reflection" and text.endswith("?")):
                         continue
                     if text != v.text:
-                        v = Variant(v.move, text, v.topic, v.slots)
+                        slots_ = dict(v.slots or {})
+                        if "_base" in slots_:
+                            slots_["_base"] = text
+                        v = Variant(v.move, text, v.topic, slots_)
                 kept.append(v)
             variants = kept or variants
         focused = [v for v in variants if (v.slots or {}).get("focus")]
         if focused:
             variants = focused
         # No line from the last few replies while another is on hand.
-        just_said = set(list(self.memory.recent_outputs)[-NO_REPEAT_WINDOW:])
+        just_said = set(list(self.memory.recent_outputs)[-NO_REPEAT_WINDOW:]) \
+            | set(self.wording.recent[-NO_REPEAT_WINDOW:])
         fresh = [v for v in variants if v.text not in just_said]
         if fresh:
             variants = fresh
@@ -1372,6 +1382,11 @@ class LearnedResponseComposer:
                 weight *= 0.15          # novelty pressure
             if has_content and v.move == "seed_line":
                 weight *= 0.1           # a stock line only when it has nothing of its own
+            if v.move == "seed_line":
+                # a line said often gives way, across sessions too; its own lines lead
+                weight *= self.wording.wear((v.slots or {}).get("_base", v.text))
+                if (v.slots or {}).get("_own"):
+                    weight *= 1.5
             v.weight = max(1e-6, weight)
 
         chosen = self.rng.choices(variants, weights=[v.weight for v in variants], k=1)[0]
@@ -1390,6 +1405,17 @@ class LearnedResponseComposer:
                 chosen = Variant(chosen.move, f"{reaction}! {chosen.text}", chosen.topic, chosen.slots)
                 self._reaction_at = self.generation
         self._cull(intent, variants, chosen)
+        if chosen.move == "seed_line":
+            base = (chosen.slots or {}).get("_base", chosen.text)
+            text = chosen.text if (chosen.slots or {}).get("_own") \
+                else self.wording.say(chosen.text, user_name or "friend")
+            self.wording.said(_base_intents(intent)[0], base, text)
+            chosen = Variant(chosen.move, text, chosen.topic, chosen.slots)
+        else:
+            if chosen.move == "reflection":
+                chosen = Variant(chosen.move, self.wording.opener(chosen.text), chosen.topic,
+                                 chosen.slots)
+            self.wording.tick()
         self.generation += 1
         self.memory.recent_outputs.append(chosen.text)
         slots = {k: v for k, v in (chosen.slots or {}).items() if not k.startswith("_")}
@@ -1432,6 +1458,8 @@ class LearnedResponseComposer:
             self._last["implicit"] = self._implicit_satisfaction(intent, user_text)
             if self._last["implicit"] is not None:
                 self.record_feedback(self._last["implicit"], explicit=False)
+            self.wording.landed(self._last["implicit"])
+        self.wording.heard(user_text)
         self._learn_from_answer(user_text)
         gains = self.profile.gain_vector()
         self.memory.observe_surface(user_text)
@@ -1563,6 +1591,8 @@ class LearnedResponseComposer:
             "move_fitness": self.move_fitness,
             "generation": self.generation,
             "wisdom": self.wisdom.to_dict(),
+            "wording": self.wording.to_dict(),
+            "recent_outputs": list(self.memory.recent_outputs),
         }
         try:
             write_json(self.storage_dir / ConversationalMemory.FILE_NAME, state, indent=2)
@@ -1581,6 +1611,8 @@ class LearnedResponseComposer:
             self.generation = int(state.get("generation", 0))
             if state.get("wisdom"):
                 self.wisdom = ExpressionWisdomStore.from_dict(state["wisdom"])
+            self.wording.load(state.get("wording"))
+            self.memory.recent_outputs.extend(state.get("recent_outputs", []))
         except Exception as e:
             logger.error(f"[COMPOSER] Failed to load state: {e}")
 
