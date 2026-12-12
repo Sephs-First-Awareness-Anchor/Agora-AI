@@ -165,10 +165,16 @@ jobs:
           ls -la bin/ 2>/dev/null | tee -a build.log || echo "No bin directory found" | tee -a build.log
           find . -name "*.apk" -type f 2>/dev/null | head -10 | tee -a build.log
 
-      - name: Check the APK carries the project's debug key
+      - name: Sign the APK with the project's debug key, and check it
         run: |
           set -euxo pipefail
           APKSIGNER=$(find ~/.buildozer -name apksigner -type f | sort | tail -1)
+          # Gradle's own debug signing did not pick up the committed key on the
+          # runner (Dec 12), so sign the finished APK with it directly.
+          for apk in bin/*.apk; do
+            "$APKSIGNER" sign --ks ci/debug.keystore --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android "$apk"
+          done
           WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep -m1 "SHA256:" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
           GOT=$("$APKSIGNER" verify --print-certs bin/*.apk | grep -m1 "SHA-256 digest" | awk '{print $NF}')
           echo "want $WANT got $GOT"

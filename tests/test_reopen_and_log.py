@@ -145,8 +145,8 @@ class ReopenAndLogTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "build-apk.yml").read_text()
         check("L5 one signing key", (ROOT / "ci" / "debug.keystore").exists(),
               "no committed debug key")
-        check("L5 one signing key", "cp ci/debug.keystore ~/.android/debug.keystore" in workflow,
-              "the build does not install the committed key")
+        check("L5 one signing key", "sign --ks ci/debug.keystore" in workflow,
+              "the build does not sign the APK with the committed key")
         check("L5 one signing key", "apksigner" in workflow and "test \"$WANT\" = \"$GOT\"" in workflow,
               "the build does not check the APK's key")
         base = re.search(r"CODE=\$\(\((\d+) \+ GITHUB_RUN_NUMBER\)\)", workflow)
