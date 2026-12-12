@@ -145,7 +145,17 @@ jobs:
           set -euxo pipefail
           echo "Starting debug build..." | tee build.log
           # Let Buildozer manage SDK/NDK paths; hardcoding is fragile on CI
-          buildozer android debug 2>&1 | tee -a build.log
+          if ! buildozer android debug 2>&1 | tee -a build.log; then
+            # Gradle's package step can fail once with no reason given and then
+            # pass when run again on the same build (Dec 12, run 48966121382:
+            # IncrementalSplitterRunnable). Run that step once more and keep its
+            # APK; any other failure still fails here.
+            echo "Package step failed; running Gradle once more" | tee -a build.log
+            DIST=$(ls -d .buildozer/android/platform/build-*/dists/agoraai | head -1)
+            (cd "$DIST" && ./gradlew assembleDebug --stacktrace) 2>&1 | tee -a build.log
+            mkdir -p bin
+            cp "$DIST"/build/outputs/apk/debug/*-debug.apk bin/
+          fi
         env:
           BUILDOZER_WARN_ON_ROOT: 0
         timeout-minutes: 150
