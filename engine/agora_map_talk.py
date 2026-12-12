@@ -9,6 +9,10 @@ once, and what Agora learns in talk (new words, what broke, which sentence shape
 owner uses) kept in a journal in the companion's own data folder, so it is still there
 after the app restarts.
 
+Since the unified intelligence directive (Dec 12) it also answers questions about Agora
+itself (engine/agora_self.py: its own preferences, reasoned from what it knows) and
+imagines described scenes (engine/agora_imagine.py), ahead of the senses and the map.
+
 Since the senses stage it also holds what Agora sees and hears (engine/agora_sense_map.py):
 the app hands each turn's camera and ear readings to observe(), they become experience
 on the same map, and questions about them ("What do you hear?", "Was it loud?", "Have you
@@ -49,6 +53,10 @@ class MapTalk:
         self.last_turn = -99                   # the last turn the map answered
         self.last_was_sense = False
         self.senses = None
+        self.imagination = None
+        self.self_view = None
+        self.nature: dict = {}                 # birth traits, set by the core before talk
+        self.mind = None                       # the mind hub, for what the owner said
 
     # ------------------------------------------------------------------ setup
     def _language(self):
@@ -65,6 +73,10 @@ class MapTalk:
             from engine.agora_sense_map import SenseMap
             self.senses = SenseMap(self.L, keen=self.keen,
                                    **({"clock": self._clock} if self._clock else {}))
+            from engine.agora_imagine import Imagination
+            from engine.agora_self import SelfView
+            self.imagination = Imagination(self.L)
+            self.self_view = SelfView(self.L, self.senses, self.nature, self.mind)
         return self.L
 
     _clock = None                              # tests may set a clock before the first turn
@@ -136,6 +148,15 @@ class MapTalk:
         self.turn += 1
         try:
             self._language()
+            low = re.sub(r"\s+", " ", (text or "").strip().lower().replace("-", " "))
+            # about Agora itself (its favourite, what it thinks of red), then a scene to
+            # imagine or one being imagined, then what it perceives, then the map's reasoning
+            self.self_view.mind = self.mind
+            self.self_view.nature = self.nature
+            said = self.self_view.answer(text) or self.imagination.answer(low)
+            if said:
+                self.last_turn, self.last_was_sense = self.turn, True
+                return said
             recent = self.last_was_sense and self.turn - self.last_turn <= RECENT
             said = self.senses.answer(text, recent=recent)
             if said:

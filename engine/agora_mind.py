@@ -370,7 +370,12 @@ class Mind:
             self._mention_entities(text)
             self._save()
             return []
-        for clause in re.split(r"[.!?;]+|\s+(?:and then|but|because|so)\s+", text or ""):
+        # 'I love blue and my sister likes green' is two facts about two people: 'and'
+        # starts a new clause when a new subject follows it
+        for clause in re.split(r"[.!?;]+|\s+(?:and then|but|because|so)\s+|"
+                               r",?\s+and\s+(?=(?:my|his|her|their|our|i|he|she|they|we)\s)|"
+                               r",?\s+and\s+(?=[A-Z][a-z]+\s+(?:%s|is|has|was)\b)"
+                               % "|".join(LIKE_VERBS), text or ""):
             if clause.strip():
                 self._read_clause(clause.strip())
         self._mention_entities(text)

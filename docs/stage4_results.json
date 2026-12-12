@@ -736,7 +736,7 @@
   "rows": [
    {
     "said": "What does a table look like?",
-    "reply": "I haven't seen a table yet, so I can't picture one.",
+    "reply": "I haven't seen one yet, but from what I know I'd picture a table: 4 corners and straight sides, longer one way.",
     "right": true
    },
    {
@@ -844,7 +844,7 @@
    },
    {
     "said": "What does an alarm sound like?",
-    "reply": "I haven't heard an alarm yet, so I can't bring it to mind.",
+    "reply": "I haven't heard an alarm myself yet, but from what I know it would sound loud and high and fast, with clear notes, around 2400 vibrations a second, near the note D.",
     "right": true
    },
    {
@@ -920,31 +920,31 @@
   ]
  },
  "word_coverage": {
-  "map_words": 1911,
+  "map_words": 2125,
   "top_500": {
    "content_words": 464,
-   "map_knows": 256,
-   "share": 0.552
+   "map_knows": 261,
+   "share": 0.562
   },
   "top_1000": {
    "content_words": 954,
-   "map_knows": 412,
-   "share": 0.432
+   "map_knows": 427,
+   "share": 0.448
   },
   "top_2000": {
    "content_words": 1942,
-   "map_knows": 636,
-   "share": 0.327
+   "map_knows": 666,
+   "share": 0.343
   },
   "top_4000": {
    "content_words": 3928,
-   "map_knows": 887,
-   "share": 0.226
+   "map_knows": 935,
+   "share": 0.238
   },
   "top_8000": {
    "content_words": 7917,
-   "map_knows": 1156,
-   "share": 0.146
+   "map_knows": 1231,
+   "share": 0.155
   }
  }
 }

@@ -522,6 +522,11 @@ class OfflineAI:
                               for f in FOCUS.get(sp, ())]}
             self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"),
                                     keen=keen)
+            # its own nature (the birth temperament) and what the owner has said, for
+            # questions about Agora itself (engine/agora_self.py)
+            born = getattr(self.onboarding_profile, "birth_record", None) or {}
+            self.map_talk.nature = dict(born.get("normalized_traits") or {})
+            self.map_talk.mind = self.mind
             self.response_composer.map_talk = self.map_talk
         except Exception as e:
             logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")

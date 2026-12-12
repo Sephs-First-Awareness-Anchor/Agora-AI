@@ -472,6 +472,15 @@ class ConceptGraph:
             v = self.concepts[node].dims.get(d)
             if v is not None:
                 return v
+            # a quality it has, placed on that dimension: a ball takes its roundness from
+            # the sphere it is shaped as, grass its hue from the green it is
+            for e in sorted(self.edges(node, "has_property"), key=lambda e: -e.f):
+                if e.f < 0.5 or e.dst not in self.concepts:
+                    continue
+                for q in [e.dst] + self.ascend(e.dst):
+                    v = self.concepts[q].dims.get(d)
+                    if v is not None:
+                        return v
             for e in sorted(self.edges(node, "made_of"), key=lambda e: -e.f):
                 if e.f < 0.5:
                     continue

@@ -46,6 +46,8 @@ from typing import Dict, List, Optional, Tuple
 from engine.agora_gist import (FOCUS_MIN_FOR_SPLIT, FOCUS_SHARPEN, LAYOUT,
                                MIN_FOR_SPLIT, RECOGNISE, VIGIL, VIGIL_BOUNDS, Gist,
                                GistStore, gist_distance, sight_features, sound_features)
+from engine.agora_grounding import (colour_point, describe, plural, rebuild, refine,
+                                    wheel_neighbours)
 from engine.convergence import is_under
 
 ME = "agora_me"
@@ -138,6 +140,10 @@ class SenseMap:
                               if store else None)
         self.held: Dict[str, Tuple[str, Dict[str, float]]] = {}   # this moment, memory only
         self.seen_as: Dict[str, str] = self.gist.said              # concept -> owner's word
+        # the points the map was born with, so experience refines them rather than
+        # replacing them (engine/agora_grounding.py refine)
+        self.born: Dict[str, Dict[str, float]] = {
+            c: dict(con.dims) for c, con in self.g.concepts.items() if con.dims}
         for c, gs in self.gist.gists.items():
             self._to_map(c, gs)
 
@@ -286,10 +292,14 @@ class SenseMap:
     def _to_map(self, c: str, gs: Gist) -> None:
         """A gist's averages become the concept's quality dimensions, so a thought that
         lights the concept up, or compares it, has what it looks or sounds like with it."""
-        if c in self.g.concepts:
-            for k, d in DIM_OF.items():
-                if k in gs.mean:
-                    self.g.concepts[c].dims[d] = round(gs.mean[k], 3)
+        if c not in self.g.concepts:
+            return
+        seen = {d: gs.mean[k] for k, d in DIM_OF.items() if k in gs.mean}
+        if is_under(self.g, c, "colour") and all(k in gs.mean for k in ("red", "green", "blue")):
+            seen.update(colour_point((gs.mean["red"], gs.mean["green"], gs.mean["blue"])))
+        born = self.born.get(c, {})
+        for d, v in refine(self.g, c, seen, gs.n, born).items():
+            self.g.concepts[c].dims[d] = round(v, 3)
 
     def _fold(self, c: str, sense: str, x: Dict[str, float]) -> None:
         """Fold a reading into what it was, and into every more general kind above it on
@@ -849,6 +859,9 @@ class SenseMap:
             guess = self._infer(c, sound)
             if guess:
                 return guess
+            rebuilt = self._rebuilt(c, sound)
+            if rebuilt:
+                return rebuilt
             if sound:
                 return f"I haven't heard {said} yet, so I can't bring it to mind."
             what = said if not self._is_thing(c) else f"{_article(self.L.word(c))} {self.L.word(c)}"
@@ -856,6 +869,32 @@ class SenseMap:
         if gs.sense == "sound":
             return self._mind_sound(c, gs, said) + self._things_with(c)
         return self._mind_sight(c, gs, said) + self._sound_with(c)
+
+    def _rebuilt(self, c: str, sound: bool) -> Optional[str]:
+        """Never met it, but the map places it (a colour's hue, a shape's corners, a
+        sound's pitch): Agora works the instance out and pictures it, and says that is
+        what it is doing, not remembering."""
+        inst = rebuild(self.g, c)
+        if inst is None:
+            return None
+        said = describe(inst, self.g)
+        if not said:
+            return None
+        g = self.g
+        w = self.L.word(c)
+        if is_under(g, c, "colour"):
+            near = [COLOR_SAY.get(n, self.L.word(n)) for n in wheel_neighbours(g, c)]
+            tail = f", between {near[0]} and {near[1]}" if len(near) == 2 else ""
+            things = [e.src for e in g.incoming(c, "has_property") if e.f >= 0.5][:2]
+            like = (f", like {' and '.join(plural(g, x) for x in things)}" if things else "")
+            name = COLOR_SAY.get(c, w)
+            return (f"I haven't seen {name} with my own eyes yet, but I can picture it from "
+                    f"what I know: {_article(said)} {said}{tail}{like}.")
+        if sound:
+            return (f"I haven't heard {self._say_of(c)} myself yet, but from what I know it "
+                    f"would sound {said}.")
+        lead = "I haven't seen one yet, but" if self._is_thing(c) else "I can't remember one, but"
+        return f"{lead} from what I know I'd picture {_article(w)} {w}: {said}."
 
     def _infer(self, c: str, sound: bool) -> Optional[str]:
         """The nearest more general kind it has met members of stands in for c: a chair

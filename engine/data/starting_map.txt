@@ -86,6 +86,46 @@ inside_q | quality | | inside, in, within, into | opposite_of outside_q
 outside_q | quality | | outside, out, outdoors |
 direction | quality | | direction, toward, towards, left, right, forward, back |
 distance | quality | | distance, far away, length, how far |
+# Shape and geometry. corners is a count; dimension is 1 (a line), 2 (a flat figure)
+# or 3 (a solid); roundness and elongation run 0..1. A shape's outline, how compact it
+# is, its edges and faces, and how it would sit or move are worked out from these when
+# needed (engine/agora_grounding.py), never stored.
+def round_q: roundness >= 0.7
+def angular: corners >= 3
+def solid_shape: dimension >= 3
+def flat_shape: dimension < 2.5
+shape_c | quality | | shape, shapes, form, outline, geometry |
+round_q | quality | | round, rounded, curved, curvy | opposite_of angular
+angular | quality | | angular, pointy, cornered, boxy |
+solid_shape | quality | | solid shape, three dimensional, 3d |
+flat_shape | quality | | flat, flat shape, two dimensional, 2d, level |
+line_shape < shape_c | quality | corners=0 roundness=0 dimension=1 elongation=1 | line, lines, straight line, stripe |
+circle < shape_c | quality | corners=0 roundness=1 dimension=2 elongation=0 | circle, circles, circular, ring, disc, disk |
+oval < shape_c | quality | corners=0 roundness=0.85 dimension=2 elongation=0.4 | oval, ovals, ellipse, egg shaped |
+triangle < shape_c | quality | corners=3 roundness=0 dimension=2 elongation=0 | triangle, triangles, triangular |
+square < shape_c | quality | corners=4 roundness=0 dimension=2 elongation=0 | square, squares |
+rectangle < shape_c | quality | corners=4 roundness=0 dimension=2 elongation=0.5 | rectangle, rectangles, rectangular, oblong |
+hexagon < shape_c | quality | corners=6 roundness=0 dimension=2 elongation=0 | hexagon, hexagons, hexagonal |
+sphere < shape_c | quality | corners=0 roundness=1 dimension=3 elongation=0 | sphere, spheres, spherical, globe, ball shaped |
+cube < shape_c | quality | corners=8 roundness=0 dimension=3 elongation=0 | cube, cubes, cubic, block shaped, box shaped |
+cylinder < shape_c | quality | corners=0 roundness=0.5 dimension=3 elongation=0.5 | cylinder, cylinders, cylindrical, tube shaped |
+cone < shape_c | quality | corners=1 roundness=0.6 dimension=3 elongation=0.4 | cone, cones, cone shaped |
+pyramid < shape_c | quality | corners=5 roundness=0 dimension=3 elongation=0.2 | pyramid, pyramids |
+# Where things are from each other: each relation is a direction (dx left to right,
+# dy down to up, dz toward to away from the one looking), so a relation can be read
+# off where two things are, and a scene can be laid out from a relation.
+spatial_relation | quality | | position, where it is, placement |
+above_q < spatial_relation | quality | dy=1 | above, over the top of |
+below_q < spatial_relation | quality | dy=-1 | below, beneath, underneath |
+on_top < spatial_relation | quality | dy=1 touching=1 | on top of, on top, onto, resting on, sitting on |
+left_of < spatial_relation | quality | dx=-1 | to the left, left of, on the left |
+right_of < spatial_relation | quality | dx=1 | to the right, right of, on the right |
+in_front < spatial_relation | quality | dz=-1 | in front, in front of, ahead of |
+behind_q < spatial_relation | quality | dz=1 | behind, in back of |
+between_q < spatial_relation | quality | | between, in between, in the middle of |
+across_q < spatial_relation | quality | | across, from one side to the other |
+surface_c < place | place | | surface, surfaces, top surface, tabletop, countertop | enables on_top
+edge_c < place | place | | edge, edges, rim, brink, ledge | part_of surface_c; leads_to fall_down ~0.8
 
 ## Time
 moment | time | | moment, time, instant, when, while |
@@ -205,18 +245,35 @@ edible | quality | | edible, eat, food, tasty |
 slippery | quality | | slippery, slick, slide | leads_to slip ~0.6
 wet | quality | | wet, damp, soaked, soaking | opposite_of dry; causes slippery ~0.5
 dry | quality | | dry, dried |
+# A colour is a place in colour space: hue round the wheel (red at 0, then orange,
+# yellow, green, blue, purple and back to red), saturation (grey to vivid) and value
+# (dark to light). Warmth, how a colour looks, its neighbours and what it is like are
+# worked out from these when needed (engine/agora_grounding.py), never stored.
 colour | quality | | color, colour, colors, colours, shade |
-red_c < colour | quality | | red, reddish |
-orange_c < colour | quality | | orange, orangey |
-yellow_c < colour | quality | | yellow, yellowish |
-green_c < colour | quality | | green, greenish |
-blue_c < colour | quality | | blue, bluish |
-purple_c < colour | quality | | purple, violet |
-pink_c < colour | quality | | pink, pinkish |
-brown_c < colour | quality | | brown, brownish |
-black_c < colour | quality | | black |
-white_c < colour | quality | | white |
-gray_c < colour | quality | | gray, grey, greyish, grayish |
+# The scales themselves, so they can be talked about: which dimension each names is
+# kept with the dimensions (engine/agora_grounding.py MEASURES), and what sits low or
+# high on it is read off the map's members when asked, never listed here.
+quality_dimension < abstract_thing | abstract | | scale, dimension, measure |
+hue_d < quality_dimension | abstract | | hue, hues |
+saturation_d < quality_dimension | abstract | | saturation, colourfulness, colorfulness, vividness |
+brightness_d < quality_dimension | abstract | | brightness, how bright |
+contrast_d < quality_dimension | abstract | | contrast |
+roundness_d < quality_dimension | abstract | | roundness, curvature |
+def vivid: sat >= 0.6
+def pale: sat < 0.35
+vivid | quality | | vivid, bright colored, saturated, rich color |
+pale | quality | | pale, pastel, washed out, faded | opposite_of vivid
+red_c < colour | quality | hue=0.0 sat=0.85 value=0.85 | red, reddish |
+orange_c < colour | quality | hue=0.08 sat=0.9 value=0.95 | orange, orangey |
+yellow_c < colour | quality | hue=0.15 sat=0.85 value=0.97 | yellow, yellowish |
+green_c < colour | quality | hue=0.33 sat=0.75 value=0.7 | green, greenish |
+blue_c < colour | quality | hue=0.62 sat=0.8 value=0.8 | blue, bluish |
+purple_c < colour | quality | hue=0.78 sat=0.65 value=0.6 | purple, violet |
+pink_c < colour | quality | hue=0.93 sat=0.4 value=0.97 | pink, pinkish |
+brown_c < colour | quality | hue=0.07 sat=0.65 value=0.4 | brown, brownish |
+black_c < colour | quality | sat=0.0 value=0.05 | black |
+white_c < colour | quality | sat=0.0 value=0.98 | white |
+gray_c < colour | quality | sat=0.0 value=0.5 | gray, grey, greyish, grayish |
 sturdy | quality | | strong, sturdy, solid, durable, tough | opposite_of weak
 weak | quality | | weak, flimsy, feeble |
 heavy | quality | | heavy, weighty | opposite_of light_weight
@@ -226,8 +283,8 @@ cold | quality | | cold, cool, chilly, freezing, icy |
 soft | quality | | soft, squishy, fluffy, cushy | opposite_of hard
 hard | quality | | hard, rigid, stiff |
 fragile | quality | | fragile, delicate, frail, breakable | similar_to brittle
-loud | quality | | loud, noisy | opposite_of quiet
-quiet | quality | | quiet, silent, soft spoken |
+loud | quality | loudness=0.85 | loud, noisy | opposite_of quiet
+quiet | quality | loudness=0.1 | quiet, silent, soft spoken |
 
 ## State
 condition_s | state | | condition, state, shape it's in |
@@ -276,6 +333,11 @@ house < artifact | thing | size=0.95 weight=0.95 | house, houses, home, building
 phone < tool | thing | size=0.1 weight=0.1 | phone, phones, cellphone, mobile, smartphone | used_for talk_far; made_of glass ~0.5; made_of plastic ~0.5; has_property valuable
 screen < piece | thing | | screen, screens, display | made_of glass; part_of phone
 toy < artifact | thing | size=0.15 | toy, toys | used_for play
+ball < toy | thing | size=0.12 weight=0.1 | ball, balls | has_property sphere; made_of rubber ~0.7; capable_of roll; capable_of bounce ~0.8; good_for play
+block_toy < toy | thing | size=0.08 | block, blocks, building block | has_property cube; made_of wood ~0.7
+table < artifact | thing | size=0.6 weight=0.6 | table, tables | has_property surface_c; made_of wood ~0.7; used_for hold_things; has_property rectangle ~0.6
+box < container | thing | size=0.3 | box, boxes, crate, carton | has_property cube ~0.7; made_of paper ~0.5
+wheel < artifact | thing | size=0.3 | wheel, wheels, tire, tires | has_property circle; capable_of roll; part_of car
 sword < tool | thing | size=0.4 | sword, swords | used_for cut; made_of steel
 bag < container | thing | size=0.3 | bag, bags, sack | used_for carry_things; made_of cloth ~0.5
 boat < artifact | thing | size=0.8 | boat, boats, ship, canoe | used_for float_on_water
@@ -334,14 +396,32 @@ dark | quality | | dark, darkness, dim, shadow |
 # What Agora perceives. Sounds are things that happen to be heard; each kind gets the
 # experience Agora has of it as evidence on its links (engine/agora_sense_map.py).
 sound_c | thing | | sound, sounds, noise, noises |
-talking_s < sound_c | thing | | talking, talk, speech, speaking, voices, chatter, conversation | sounds_like voice
-music_s < sound_c | thing | | music, song, songs, tune, tunes, melody, singing | has_property rhythm_q ~0.8; good_for calm ~0.6
-noise_s < sound_c | thing | | noise, racket, din, clatter, banging |
-alarm_s < sound_c | thing | | alarm, alarms, siren, sirens, beeping, beep | has_property loud ~0.9; means dangerous ~0.6
-silence_s < sound_c | thing | | silence, quiet, stillness, hush | has_property quiet
-machine_s < sound_c | thing | | machine sound, machine, machines, hum, humming, buzzing, engine, motor |
-rhythm_q | quality | | rhythm, rhythmic, beat, beats, steady beat, tempo |
-pitch_q | quality | | pitch, high pitched, low pitched, note, notes |
+talking_s < sound_c | thing | loudness=0.45 pace=0.5 | talking, talk, speech, speaking, voices, chatter, conversation | sounds_like voice
+music_s < sound_c | thing | loudness=0.5 pitch=0.3 pace=0.45 tone=0.8 | music, song, songs, tune, tunes, melody, singing | has_property rhythm_q ~0.8; good_for calm ~0.6
+noise_s < sound_c | thing | loudness=0.65 pitch=0.35 pace=0.6 tone=0.1 | noise, racket, din, clatter, banging |
+alarm_s < sound_c | thing | loudness=0.9 pitch=0.6 pace=0.7 tone=0.85 | alarm, alarms, siren, sirens, beeping, beep | has_property loud ~0.9; means dangerous ~0.6
+silence_s < sound_c | thing | loudness=0.0 pace=0.0 | silence, quiet, stillness, hush | has_property quiet
+machine_s < sound_c | thing | loudness=0.4 pitch=0.15 pace=0.05 tone=0.35 | machine sound, machine, machines, hum, humming, buzzing, engine, motor |
+rhythm_q | quality | | rhythm, rhythmic, beat, beats, steady beat, tempo, pace |
+# pitch is how high a sound sits (the ear's scale: 0 to 4000 vibrations a second);
+# notes, octaves and intervals are worked out from it, never listed one by one
+def high_pitched: pitch >= 0.45
+def low_pitched: pitch < 0.15
+def fast_paced: pace >= 0.55
+def slow_paced: pace < 0.25
+def tonal: tone >= 0.6
+high_pitched | quality | pitch=0.6 | high, high note, shrill, squeaky, treble | opposite_of low_pitched
+low_pitched | quality | pitch=0.08 | low note, deep, booming, bass, rumbling |
+fast_paced | quality | pace=0.75 | fast beat, quick beat, upbeat, rapid |
+slow_paced | quality | pace=0.15 | slow beat, slow tempo, unhurried |
+tonal | quality | tone=0.8 | tuneful, melodic, musical, in tune |
+note_c < sound_c | thing | tone=0.9 pace=0.1 | musical note, tone, pure tone |
+chord < music_s | thing | tone=0.85 | chord, chords, harmony, harmonies |
+drum_beat < music_s | thing | tone=0.2 pace=0.6 pitch=0.15 | drum, drums, drumbeat, drumming |
+birdsong < sound_c | thing | pitch=0.7 tone=0.75 pace=0.55 loudness=0.35 | birdsong, chirping, tweeting, chirp |
+thunder_s < sound_c | thing | pitch=0.03 tone=0.05 loudness=0.95 pace=0.1 | thunder, rumble of thunder |
+pitch_q | quality | | pitch, frequency, high pitched, low pitched, note, notes |
+loudness_q | quality | | loudness, volume, how loud |
 moving_v | quality | | moving, movement, motion, moved |
 seen_thing < thing | thing | | sight, sights |
 # Agora itself, as the one who sees and hears: its experiences are links from here.
@@ -452,9 +532,14 @@ work_place < place | place | | work, office, at work, workplace |
 outdoors < place | place | | outdoors, outside, out there |
 weather {Nature} | event | | weather, forecast |
 rain {Nature} < weather | event | | rain, rains, rained, raining, rainy, shower, drizzle | causes wet
-snow {Nature} < weather | event | temperature=0.05 | snow, snows, snowed, snowing, snowy | causes wet ~0.6; causes slippery ~0.6
+snow {Nature} < weather | event | temperature=0.05 | snow, snows, snowed, snowing, snowy | causes wet ~0.6; causes slippery ~0.6; has_property white_c ~0.95
 storm {Nature} < weather | event | | storm, storms, stormy, thunderstorm | causes rain; causes damage ~0.3
-sunshine {Nature} < weather | event | temperature=0.75 | sun, sunny, sunshine | causes dry ~0.6
+sunshine {Nature} < weather | event | temperature=0.75 | sun, sunny, sunshine | causes dry ~0.6; has_property yellow_c ~0.8; good_for plant ~0.8
+sky {Nature} < place | place | | sky, skies | has_property blue_c ~0.75; above ground
+sea {Nature} < place | place | | sea, ocean, oceans, the sea | has_property blue_c ~0.8; made_of water_m
+fire_c {Nature} < event | event | temperature=0.95 | fire, flames, campfire, blaze | has_property orange_c ~0.6; has_property red_c ~0.5; causes burn; means dangerous ~0.7
+night_sky {Nature} < sky | place | | night sky, starry sky | has_property black_c ~0.7
+cloud {Nature} < weather | event | | cloud, clouds, cloudy | has_property white_c ~0.6; has_property gray_c ~0.4
 wind {Nature} < weather | event | | wind, windy, breeze, gust |
 
 ## Adaptation
@@ -490,8 +575,12 @@ penguin < bird | thing | size=0.3 | penguin, penguins | !capable_of fly; capable
 fish < animal | thing | | fish, fishes | capable_of swim; !capable_of walk; needs water_m
 plant < living_thing | thing | | plant, plants | !capable_of move; !capable_of walk; needs sunshine
 tree < plant | thing | size=0.9 | tree, trees, oak, pine | made_of wood
-flower < plant | thing | size=0.05 resistance=0.2 | flower, flowers, rose, roses, blossom |
-grass < plant | thing | | grass, lawn |
+flower < plant | thing | size=0.05 resistance=0.2 | flower, flowers, rose, roses, blossom | has_property red_c ~0.3; has_property pink_c ~0.3; has_property yellow_c ~0.3; good_for calm ~0.4
+grass < plant | thing | | grass, lawn | has_property green_c ~0.9; good_for play ~0.5
+leaf < plant | thing | size=0.03 | leaf, leaves | has_property green_c ~0.85; part_of tree
+fruit < food | thing | size=0.08 | fruit, fruits, apple, apples, berry, berries | good_for eat; has_property red_c ~0.4
+banana < fruit | thing | | banana, bananas | has_property yellow_c ~0.9
+orange_fruit < fruit | thing | | an orange, oranges, tangerine | has_property orange_c ~0.9; has_property sphere ~0.8
 young < living_thing | thing | | young, baby, babies, infant, little one | needs care_act
 child < person | agent | size=0.3 | child, children, kid, kids, boy, girl, toddler | needs care_act; forbidden drive; permitted play
 adult < person | agent | | adult, adults, grown-up, grownup | permitted drive ~0.9; capable_of drive ~0.8
@@ -568,5 +657,8 @@ person | | | | forbidden harm_act; forbidden steal; forbidden lie_c; permitted h
 
 ## Motion
 fall_motion < move | event | | falling motion |
-roll {Motion} < move | event | | roll, rolls, rolled, rolling |
-slide_m < move | event | | slide, slides, slid, sliding |
+roll {Motion} < move | event | | roll, rolls, rolled, rolling | requires round_q; requires surface_c ~0.9; leads_to slow_down ~0.6
+slide_m < move | event | | slide, slides, slid, sliding | requires surface_c ~0.9; leads_to slow_down ~0.8
+bounce {Motion} < move | event | | bounce, bounces, bounced, bouncing | requires flexible ~0.8
+slow_down < change | event | | slow down, slows down, slowed down, comes to a stop |
+tip_over {Motion} < move | event | | tip over, tips over, topple, topples, toppled | leads_to fall_down ~0.6

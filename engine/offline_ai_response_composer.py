@@ -248,6 +248,36 @@ REFLECTION_FRAMES = ["Oh, {heard}? How's that going?",
                      "Got it, {heard}. Tell me how it goes."]
 
 
+# Words that carry nothing of what was said. A closing question or "tell me"
+# made only of these asks for more without using what it was given (directive
+# section 11), so it is taken off a stock line and an echo; a line left with
+# nothing of its own drops out rather than being sent bare.
+EMPTY_PROMPT_WORDS = frozenset("""
+    a about all and answer any anything are be did do does else feel feeling
+    feelings for go goes going happen happened happens how how's hows is it
+    it's know let me more next now oh okay ok on really s so tell that that's
+    the then there think this to up was what what's whats with yeah you your
+    could can would will today tonight""".split())
+PROMPT_MOVES = ("seed_line", "reflection", "topic_reflection")
+
+
+def _strip_empty_prompts(text: str) -> Optional[str]:
+    """Take content-free closing prompts off a line; None when nothing is left."""
+    parts = re.findall(r"[^.!?]+[.!?]*", text or "")
+    while parts:
+        last = parts[-1].strip()
+        words = [w.lower() for w in re.findall(r"[A-Za-z']+", last)]
+        prompt = last.endswith("?") or (words[:2] in (["tell", "me"], ["let", "me"]))
+        if words and prompt and all(w in EMPTY_PROMPT_WORDS for w in words):
+            parts.pop()
+            continue
+        break
+    kept = "".join(parts).strip()
+    if len(re.findall(r"[A-Za-z']+", kept)) < 3:
+        return None
+    return kept
+
+
 # Directed frames. Agora is a directed public product: the frames are authored,
 # the slots ({topic}, {assoc}, {percept}, {word}, {name}) are filled only from
 # what this companion has learned from its own user.
@@ -1217,6 +1247,18 @@ class LearnedResponseComposer:
             return None
         # A direct answer to the owner (what a word means, what it just
         # learned) is the reply; the other moves don't compete with it.
+        if not any(f == "social" for f in _families(intent)):
+            # Stock lines and echoes lose their empty "what's next?" (11).
+            kept = []
+            for v in variants:
+                if v.move in PROMPT_MOVES:
+                    text = _strip_empty_prompts(v.text)
+                    if text is None or (v.move == "reflection" and text.endswith("?")):
+                        continue
+                    if text != v.text:
+                        v = Variant(v.move, text, v.topic, v.slots)
+                kept.append(v)
+            variants = kept or variants
         focused = [v for v in variants if (v.slots or {}).get("focus")]
         if focused:
             variants = focused
@@ -1242,7 +1284,8 @@ class LearnedResponseComposer:
         curiosity = (style or {}).get("curiosity", 0.5)
         recent = set(self.memory.recent_outputs)
         # Once it has something real to say, the stock lines step back.
-        has_content = any(v.move in ("reasoned", "reflection", "memory_answer", "self_answer",
+        # An echo of their words is not something of its own (11).
+        has_content = any(v.move in ("reasoned", "memory_answer", "self_answer",
                                      "knowledge_answer") for v in variants)
 
         for v in variants:
