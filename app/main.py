@@ -25,6 +25,7 @@ from app.ui.components.theme import ThemeManager, COLOR_THEMES
 from app.ui.screens.onboarding import OnboardingScreen
 from app.ui.screens.name_enrollment import NameEnrollmentScreen
 from app.ui.screens.companion import CompanionScreen
+from app.ui.screens.classroom import ClassroomScreen
 from app.ui.screens.platform_home import PlatformHomeScreen
 from app.ui.screens.purchase import PurchaseScreen
 from app.ui.screens.login import LoginScreen
@@ -230,6 +231,7 @@ class KOCompanionApp(App):
         self.onboarding_screen = OnboardingScreen(name='onboarding')
         self.name_enrollment_screen = NameEnrollmentScreen(name='name_enrollment')
         self.companion_screen = CompanionScreen(name='companion')
+        self.classroom_screen = ClassroomScreen(name='classroom')
 
         self.screen_manager.add_widget(self.login_screen)
         self.screen_manager.add_widget(self.platform_home_screen)
@@ -237,6 +239,7 @@ class KOCompanionApp(App):
         self.screen_manager.add_widget(self.onboarding_screen)
         self.screen_manager.add_widget(self.name_enrollment_screen)
         self.screen_manager.add_widget(self.companion_screen)
+        self.screen_manager.add_widget(self.classroom_screen)
 
         # Start at Platform Home if has license, otherwise Login
         # OFFLINE-FIRST: License check works without internet

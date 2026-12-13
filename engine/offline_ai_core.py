@@ -531,6 +531,21 @@ class OfflineAI:
         except Exception as e:
             logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")
             self.map_talk = None
+        # The classroom (engine/agora_classroom.py): datasets the owner feeds it, read on
+        # a scratch copy and weighed by its own abilities and the data, so two companions
+        # learn differently from the same file. Keeps conclusions and reasoning patterns.
+        self.classroom = None
+        if self.map_talk is not None:
+            try:
+                from .agora_classroom import Classroom
+                self.classroom = Classroom(
+                    self.map_talk, str(self.storage_dir / self.account_id / "classroom"),
+                    gains=gains,
+                    specialization=(self.specialization.primary.value,
+                                    self.specialization.secondary.value),
+                    competency=self.competency)
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Classroom unavailable: {e}")
         # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,
         # reminders and drafts on request, and how the phone is doing, kept on the map.
         try:

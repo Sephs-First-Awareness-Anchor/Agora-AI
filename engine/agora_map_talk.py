@@ -13,6 +13,9 @@ Since the unified intelligence directive (Dec 12) it also answers questions abou
 itself (engine/agora_self.py: its own preferences, reasoned from what it knows) and
 imagines described scenes (engine/agora_imagine.py), ahead of the senses and the map.
 
+Since Dec 13 the classroom (engine/agora_classroom.py) feeds datasets onto the same map;
+what its lessons taught about choosing methods is added to the methods' record here.
+
 Since the senses stage it also holds what Agora sees and hears (engine/agora_sense_map.py):
 the app hands each turn's camera and ear readings to observe(), they become experience
 on the same map, and questions about them ("What do you hear?", "Was it loud?", "Have you
@@ -69,6 +72,14 @@ class MapTalk:
                 from engine.map_exams import trained_applicator
                 app = trained_applicator()
             os.makedirs(self.data_dir, exist_ok=True)
+            # what its lessons taught it about which methods suit which questions
+            # (engine/agora_classroom.py), added to the methods' record it starts with
+            from engine.agora_classroom import REASONING_FILE, load_reasoning
+            if os.path.exists(os.path.join(self.data_dir, REASONING_FILE)):
+                if app is self._app:           # never change an applicator shared with others
+                    import copy
+                    app = copy.deepcopy(app)
+                load_reasoning(app, self.data_dir)
             self.L = Language(load_map(), app, store=os.path.join(self.data_dir, "journal.json"))
             from engine.agora_sense_map import SenseMap
             self.senses = SenseMap(self.L, keen=self.keen,
