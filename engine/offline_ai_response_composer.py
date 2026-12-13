@@ -758,6 +758,8 @@ class LearnedResponseComposer:
         # The phone: requests to open apps, search, set alarms and the like, and how the
         # phone is doing (engine/agora_phone.py), set by the core.
         self.phone = None
+        # Which add-ons this companion has (engine/agora_addons.py), set by the core.
+        self.addons = None
         self._last_self_kind: Optional[str] = None
         self._valence = 0.0
         self._load_state()
@@ -1127,7 +1129,16 @@ class LearnedResponseComposer:
         # (engine/agora_map_talk.py). That answer is the reply; nothing else competes.
         # A request about the phone (open an app, search, an alarm, the battery) is done
         # or answered first (engine/agora_phone.py); its reply is the whole answer.
+        # The phone's assistant is an add-on (engine/agora_addons.py, Sir, Dec 13): without
+        # it, a phone request gets one line saying so, and nothing on the phone is touched.
         phone = getattr(self, "phone", None)
+        addons = getattr(self, "addons", None)
+        if phone is not None and addons is not None and not addons.has("assistant"):
+            from .agora_addons import NOT_ADDED, asks_assistant
+            if asks_assistant(user_text):
+                return [Variant("knowledge_answer", NOT_ADDED["assistant"], "",
+                                {"focus": True, "from_phone": "no_addon"})]
+            phone = None
         if phone is not None:
             try:
                 said = phone.answer(user_text)

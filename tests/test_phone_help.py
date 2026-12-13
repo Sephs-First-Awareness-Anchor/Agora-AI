@@ -29,6 +29,12 @@ Bug roster:
   P9 in the app       the companion answers phone requests in conversation; the
                       build declares the assistant filter, the launcher query and
                       the permissions; the app opens listening on the assist button
+  P10 add-on          (Sir, Dec 13) the phone assistant is the Digital Assistant
+                      add-on: a companion without it says so and touches nothing on
+                      the phone, ordinary talk is unchanged, the assist button opens
+                      the app as usual; the admin account has it, as the build had;
+                      added, it is kept after a restart; the companion still answers
+                      when its name is called
 """
 
 import sys
@@ -221,6 +227,25 @@ class PhoneHelpTest(unittest.TestCase):
             ai, committed = _companion(root)
             try:
                 check("P9 in the app", getattr(ai, "phone", None) is not None, "no phone talk")
+                addons = getattr(ai, "addons", None)
+                check("P10 add-on", addons is not None and not addons.has("assistant"),
+                      "a new companion has the assistant without the add-on")
+                if ai.phone is not None and addons is not None:
+                    ai.phone.device = phone
+                    before = len(phone.started)
+                    r = ai.compose_reply(ai.process_input("open YouTube"))
+                    check("P10 add-on", "Digital Assistant add-on" in r
+                          and len(phone.started) == before, f"no add-on, open -> {r!r}")
+                    r = ai.compose_reply(ai.process_input("set a timer for ten minutes"))
+                    check("P10 add-on", "add-on" in r and len(phone.started) == before,
+                          f"no add-on, timer -> {r!r}")
+                    r = ai.compose_reply(ai.process_input("My dog Deeni loves the park"))
+                    check("P10 add-on", "add-on" not in r, f"ordinary talk -> {r!r}")
+                    addons.admin = True
+                    check("P10 add-on", addons.has("assistant"),
+                          "the admin account lacks the assistant")
+                    addons.admin = False
+                    addons.add("assistant", "test")
                 if ai.phone is not None:
                     ai.phone.device = phone
                     ai.phone._clock = lambda: NOON
@@ -242,6 +267,8 @@ class PhoneHelpTest(unittest.TestCase):
             from tests.test_map_in_app import _companion as again
             ai, _ = again(root, committed)
             try:
+                check("P10 add-on", ai.addons is not None and ai.addons.has("assistant"),
+                      "the added assistant was lost on restart")
                 ai.phone.device = phone
                 ai.phone._clock = lambda: NOON + 3600
                 before, at = ai.phone.remembered("battery")
@@ -268,6 +295,34 @@ class PhoneHelpTest(unittest.TestCase):
         main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
         check("P9 in the app", "def on_assist" in main and "on_new_intent" in main,
               "assist button not handled")
+
+        # P10: the assist button and answering to its name
+        import types
+        from engine.offline_ai_runtime import OfflineAIRuntime, AIRuntimeState
+        called = []
+        rt = types.SimpleNamespace(wake_phrases=["come on", "ko", "hey", "okay"],
+                                   dismiss_phrases=[], ai_name="Nova",
+                                   state=AIRuntimeState.IDLE,
+                                   summon=lambda text, **_: called.append(text) or True)
+        OfflineAIRuntime._check_control_phrases(rt, "hey nova")
+        check("P10 add-on", called == ["hey nova"], f"name summons {called}")
+        try:
+            from app.main import KOCompanionApp as _App
+        except Exception:
+            _App = None
+        if _App is not None:
+            fake = types.SimpleNamespace(serial_code="x", is_logged_in=True, is_onboarded=True,
+                                         ai_instance=None, current_user={"is_admin": False},
+                                         auth=None, screen_manager=types.SimpleNamespace(
+                                             current="platform_home"))
+            fake.is_admin_account = lambda: _App.is_admin_account(fake)
+            fake.has_addon = lambda a: _App.has_addon(fake, a)
+            check("P10 add-on", _App.on_assist(fake) is False
+                  and fake.screen_manager.current == "platform_home",
+                  "the assist button opened the assistant without the add-on")
+            fake.current_user = {"is_admin": True}
+            check("P10 add-on", fake.has_addon("assistant"),
+                  "the admin account lacks the assistant before the companion wakes")
 
         self.assertEqual(failed, [], "\n" + "\n".join(failed))
 

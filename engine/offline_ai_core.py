@@ -568,6 +568,15 @@ class OfflineAI:
                     ledger=self.agora_ledger, achievements=self.achievements)
             except Exception as e:
                 logger.error(f"[OFFLINE AI] Classes unavailable: {e}")
+        # Add-ons (engine/agora_addons.py): the Digital Assistant is one, not shipped by
+        # default; the app marks the admin account, which has them all.
+        try:
+            from .agora_addons import AddOns
+            self.addons = AddOns(str(self.storage_dir / self.account_id / "addons"))
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Add-ons unavailable: {e}")
+            self.addons = None
+        self.response_composer.addons = self.addons
         # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,
         # reminders and drafts on request, and how the phone is doing, kept on the map.
         try:

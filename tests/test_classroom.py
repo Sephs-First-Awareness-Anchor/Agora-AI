@@ -24,8 +24,9 @@ The roster covers, in one pass on throwaway companions:
               reopen without a second set of starter credits; a new owner starts with
               the starter credits and the first finished class pays its achievement's
               credits (Sir, Dec 13: "Credits, with starter credits"); no pack text on disk
-  screen      the Classes tab unlocks and learns a class, adds a dataset path and runs a
-              lesson, and Platform Home's Classes card opens it
+  screen      the Classes tab unlocks and learns a class; the admin account (only) adds
+              a dataset path and runs a lesson (Sir, Dec 13); Platform Home's Classes
+              card opens it
 Each roster line says exactly what went wrong.
 """
 import json
@@ -334,6 +335,14 @@ class TestClassroom(unittest.TestCase):
             _, room_s, _ = self.companion("screen", DEFAULT, ["companion"])
             screen = ClassroomScreen(name="classroom")
             screen.classroom = lambda: room_s
+            screen.is_admin = lambda: False
+            screen.refresh()
+            check(not screen.add_path(kitchen) and screen.own_box.parent is None,
+                  "screen: an owner who isn't the admin can add their own datasets")
+            screen.is_admin = lambda: True
+            screen.refresh()
+            check(screen.own_box.parent is not None,
+                  "screen: the admin account doesn't see its own datasets")
             check(screen.add_path(kitchen), "screen: adding a typed dataset path failed")
             check(not screen.add_path(os.path.join(self.root, "missing.txt")),
                   "screen: a missing file was added")

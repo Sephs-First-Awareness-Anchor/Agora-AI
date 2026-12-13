@@ -511,6 +511,23 @@ class KOCompanionApp(App):
             enrollment_file.unlink()
         self.enrollment_session=None
 
+    def is_admin_account(self) -> bool:
+        """The signed-in account is the admin account (app/auth.py)."""
+        if (self.current_user or {}).get('is_admin'):
+            return True
+        try:
+            return bool(self.auth is not None and self.auth.is_admin())
+        except Exception:
+            return False
+
+    def has_addon(self, addon_id: str) -> bool:
+        """Whether this companion has an add-on; before it is awake, only the admin
+        account counts as having them."""
+        addons = getattr(self.ai_instance, 'addons', None)
+        if addons is not None:
+            return addons.has(addon_id)
+        return self.is_admin_account()
+
     ASSIST = "android.intent.action.ASSIST"
 
     def _watch_assist(self):
@@ -538,8 +555,12 @@ class KOCompanionApp(App):
 
     def on_assist(self) -> bool:
         """The owner asked for Agora from anywhere on the phone: open the companion,
-        listening. Before Agora is set up, the app simply opens as usual."""
+        listening. Before Agora is set up, or without the Digital Assistant add-on, the
+        app simply opens as usual."""
         if not (self.serial_code and self.is_logged_in and self.is_onboarded):
+            return False
+        if not self.has_addon('assistant'):        # the Digital Assistant add-on
+            logger.info("[APP] Assist button: the Digital Assistant add-on isn't added")
             return False
         try:
             self.screen_manager.current = 'companion'
@@ -710,6 +731,10 @@ class KOCompanionApp(App):
                     self.ai_instance.user_name = self.user_name or "User"
                     self.ai_instance.favorite_color = self.favorite_color or "blue"
                     self.ai_instance.set_mode(extrovert=(self.mode == 'extrovert'))
+                    # The admin account has every add-on, the full build (Sir, Dec 13);
+                    # other owners add the Digital Assistant (engine/agora_addons.py).
+                    if getattr(self.ai_instance, 'addons', None) is not None:
+                        self.ai_instance.addons.admin = self.is_admin_account()
 
                     # Create Runtime Authority - this is the SINGLE AUTHORITY
                     # Runtime owns: audio, vision, state machine, expression routing

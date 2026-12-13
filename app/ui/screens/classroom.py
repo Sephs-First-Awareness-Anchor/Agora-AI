@@ -6,8 +6,8 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 
 The platform's Classes tab (Platform Home, Classes card; Sir, Dec 13): the owner unlocks
 class packs with credits and connects the companion to the classroom to learn them
-(engine/agora_classes.py). Below the classes, the owner can also feed it datasets of their
-own (Dec 13). Each dataset is a path: a file picked with the phone's document picker (kept readable across restarts), or
+(engine/agora_classes.py). Below the classes, the admin account can also feed it datasets
+of its own (Dec 13; other owners learn from class packs). Each dataset is a path: a file picked with the phone's document picker (kept readable across restarts), or
 on a computer a file chosen or typed. "Learn" reads the next lesson of it: the companion
 reads it on a still copy of its map in the background, weighs every fact by its own
 abilities and by the data's quality, and only then writes what it took in onto its map.
@@ -87,7 +87,12 @@ class ClassroomScreen(Screen):
         self.class_box.bind(minimum_height=self.class_box.setter("height"))
         self.body.add_widget(self.class_box)
 
-        self.body.add_widget(Label(
+        # The admin account's own datasets (Sir, Dec 13: "for my admin account allow custom
+        # datasets I can put mine through"); other owners learn from class packs.
+        self.own_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
+        self.own_box.bind(minimum_height=self.own_box.setter("height"))
+        self.body.add_widget(self.own_box)
+        self.own_box.add_widget(Label(
             text="Your own datasets: text, CSV or JSON files.", font_size=dp(13),
             color=MUTED, size_hint_y=None, height=dp(32)))
         add_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44),
@@ -101,11 +106,12 @@ class ClassroomScreen(Screen):
         add_row.add_widget(self.path_input)
         add_row.add_widget(add_typed)
         add_row.add_widget(pick)
-        self.body.add_widget(add_row)
+        self.own_box.add_widget(add_row)
 
         self.list_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
         self.list_box.bind(minimum_height=self.list_box.setter("height"))
-        self.body.add_widget(self.list_box)
+        self.own_box.add_widget(self.list_box)
+        self._own_shown = True
 
         self.result_label = Label(text="", font_size=dp(13), color=(1, 1, 1, 0.9),
                                   size_hint_y=0.32, halign="left", valign="top")
@@ -164,10 +170,26 @@ class ClassroomScreen(Screen):
         else:
             self.result_label.text = "Your companion didn't wake. Try again from its screen."
 
+    def is_admin(self) -> bool:
+        app = App.get_running_app()
+        check = getattr(app, "is_admin_account", None)
+        return bool(check()) if callable(check) else False
+
+    def _show_own(self, show: bool):
+        """The own-datasets section is there for the admin account only."""
+        if show == self._own_shown:
+            return
+        self._own_shown = show
+        if show:
+            self.body.add_widget(self.own_box)
+        else:
+            self.body.remove_widget(self.own_box)
+
     def refresh(self):
         self.connect_btn.opacity = 0 if self.classroom() is not None else 1
         self.connect_btn.disabled = self.classroom() is not None
         self.connect_btn.height = 0 if self.classroom() is not None else dp(44)
+        self._show_own(self.is_admin())
         self._refresh_classes()
         self._refresh_datasets()
 
@@ -264,7 +286,7 @@ class ClassroomScreen(Screen):
     # ------------------------------------------------------------------ adding
     def add_path(self, path: str, name: str = "") -> bool:
         room = self.classroom()
-        if room is None or not path:
+        if room is None or not path or not self.is_admin():
             return False
         if not path.startswith("content://") and not os.path.isfile(path):
             self.result_label.text = "I couldn't find a file at that path."
@@ -396,7 +418,7 @@ class ClassroomScreen(Screen):
     # ------------------------------------------------------------------ learning
     def learn(self, d, background: bool = True):
         room = self.classroom()
-        if room is None or self._busy:
+        if room is None or self._busy or not self.is_admin():
             return
         base = room.snapshot()                      # taken here, where the talk runs
         self._run(d.get("name", ""),
