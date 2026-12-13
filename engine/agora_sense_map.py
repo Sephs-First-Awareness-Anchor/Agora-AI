@@ -493,6 +493,10 @@ class SenseMap:
                              "sensed")
             if beat is not None:
                 self.L._link(k, "has_property", "rhythm_q", 1.0 if beat else 0.0, 1.0, "sensed")
+        # only the latest scene per sense is kept (it is what a restart needs); earlier
+        # scenes have already left their conclusions as links, so they are let go
+        self.L.journal[:] = [op for op in self.L.journal
+                             if not (op and op[0] == "sensed" and op[1] == sense)]
         self.L._do(["sensed", sense, scene])
         return list(concepts)
 

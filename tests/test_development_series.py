@@ -3,7 +3,8 @@
 Authored by Sunni (Sir) Morningstar and Cael Devo.
 
 Sir asked (Dec 12) to run series of conversations across several sessions on a throwaway
-copy and watch the development. tools/run_development.py does that: four series (everyday
+copy and watch the development. Sir asked (Dec 13) that the transient reasoning rule hold
+through it all: what a restart keeps is checked too. tools/run_development.py does that: four series (everyday
 talk, teaching new words, sights and sounds, imagining and cause and effect), each over
 three or four sessions with a real shutdown and reopen between them, plus a fifth of
 plain small talk where stock lines come up most, probed after every
@@ -62,6 +63,16 @@ class TestDevelopmentSeries(unittest.TestCase):
                 check(s["stock_own_way"] * 2 >= s["stock_lines"],
                       f"{name}: only {s['stock_own_way']} of {s['stock_lines']} stock lines "
                       f"said its own way")
+            # Sir (Dec 13): keep the transient reasoning rule. A restart keeps patterns
+            # and conclusions (the probes above are answered from them, after a reopen),
+            # and lets go of the working-out: no owner sentences word for word, no steps
+            # or lately-said lines, only the latest scene per sense
+            k = s["kept"]
+            check(not k["owner_sentences_kept"],
+                  f"{name}: owner sentences saved word for word {k['owner_sentences_kept'][:2]}")
+            check(not k["working_kept"], f"{name}: working-out saved to disk {k['working_kept']}")
+            check(k["extra_scenes_kept"] == 0,
+                  f"{name}: {k['extra_scenes_kept']} old scenes kept beyond the latest per sense")
             if name == "smalltalk":
                 later = " ".join(out["lines"][7:]).lower()
                 check("gotcha" in later or "cool" in later,

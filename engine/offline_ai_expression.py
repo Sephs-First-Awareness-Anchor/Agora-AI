@@ -1477,7 +1477,9 @@ class LanguageBootstrap:
         if updates: self.harmony.update_voice_genome(updates)
     def get_state(self) -> Dict[str, Any]: return {"voice_genome": self.harmony.voice_genome, "current_intent": self.current_intent, "current_style": self.current_style, "conversation_length": len(self.conversation_context), "available_intents": list(self.transcendence.intents.keys()), "available_pattern_categories": list(self.order.patterns.keys())}
     def save_state(self, session_id: str = ""):
-        state = {"session_id": session_id, "voice_genome": self.harmony.voice_genome, "conversation_context": self.conversation_context[-10:]}
+        # The owner's recent sentences are this session's working context, never kept:
+        # Sir's transient reasoning rule (Dec 11) keeps patterns and conclusions only.
+        state = {"session_id": session_id, "voice_genome": self.harmony.voice_genome}
         add_version_metadata(state, "language")
         write_json(self.persistence_dir / "language_bootstrap_state.json", state, indent=2)
         if self.intent_evolution and self.intent_evolution.evo: self.intent_evolution.evo._save_state()

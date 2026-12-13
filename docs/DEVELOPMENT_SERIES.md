@@ -107,6 +107,35 @@ Before, the most common line was "I see! Thanks for telling me, Tester.", said 5
 After, the same stock line comes out as, for example, "Oh, okay. Thanks for telling me.",
 "Noted. Thanks for telling me." or "Gotcha, Tester!".
 
+## Keeping the transient reasoning rule (Dec 13)
+
+Sir asked that everything added here keep his rule from Dec 11: let go of the working-out,
+keep the reasoning pattern and the conclusion. Each series now also looks at what a
+restart keeps on disk. Three things broke the rule, and all three are fixed:
+
+- **The owner's last ten sentences**, saved word for word by the language bootstrap (old
+  code, and never read back). No longer saved.
+- **The lines said lately**, saved by the reply composer (added on Dec 12 for stock
+  lines). No longer saved. What is kept is a fact about each line in its repertoire: how
+  often it was used and on which turn. That is enough to keep a line it just used from
+  coming straight back after a reopen.
+- **Every scene seen or heard**, logged in the map journal. Only the latest scene per sense
+  is kept, which is all a restart reads. The earlier scenes have already left their
+  conclusions on the map as links.
+
+The one place a short line is kept as heard is its phrasebook: short questions the owner
+asks it and short reactions like "cool", kept with a count so it can take them up as its
+own talk (Sir, Dec 10). These are phrasings, not working-out.
+
+The transient reasoning check (`tools/run_transient.py`) gives the same results as before:
+it reasons as well as keeping everything, with 63% fewer bytes kept.
+
+First run after the change: every series still answers every probe after each reopen. No
+owner sentence, steps or lately-said lines are on disk, and no old scenes. In small talk,
+two short acknowledgements came back a day apart ("Ah.", "Oh, okay. Thanks for telling
+me."), since what it said the day before is no longer kept. Within a session nothing is
+said twice.
+
 ## Still open
 
 - Short nods ("Right.", "Ah.") still come up a few times in a long run of small talk.
@@ -130,3 +159,5 @@ roster. It checks:
 - at most a third of stock lines said word for word again
 - at least half of stock lines said its own way
 - the owner's own acknowledgements taken up as its words
+- after a restart, no owner sentence saved word for word, no reasoning steps or
+  lately-said lines on disk, and only the latest scene per sense

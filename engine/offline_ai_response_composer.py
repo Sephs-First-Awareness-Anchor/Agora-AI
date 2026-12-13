@@ -1592,7 +1592,8 @@ class LearnedResponseComposer:
             "generation": self.generation,
             "wisdom": self.wisdom.to_dict(),
             "wording": self.wording.to_dict(),
-            "recent_outputs": list(self.memory.recent_outputs),
+            # the lines said lately are not kept: wear is carried by the counts in
+            # "wording", so a restart lets go of the working-out (transient reasoning)
         }
         try:
             write_json(self.storage_dir / ConversationalMemory.FILE_NAME, state, indent=2)
@@ -1612,7 +1613,6 @@ class LearnedResponseComposer:
             if state.get("wisdom"):
                 self.wisdom = ExpressionWisdomStore.from_dict(state["wisdom"])
             self.wording.load(state.get("wording"))
-            self.memory.recent_outputs.extend(state.get("recent_outputs", []))
         except Exception as e:
             logger.error(f"[COMPOSER] Failed to load state: {e}")
 

@@ -88,10 +88,17 @@ class OwnWording:
         self._recent_acks: List[str] = []
         self._last_named = -10
         self._pending: Optional[Tuple[str, str, str, str]] = None  # intent, base, said, ack
-        self.recent: List[str] = []                  # the last stock lines used, as written
+        self.last_used: Dict[str, int] = {}          # stock line (as written) -> turn last said
         self._rng = rng
 
     # ---------------------------------------------------------------- saying
+    @property
+    def recent(self) -> List[str]:
+        """The stock lines used in the last few turns, oldest first, read off when each
+        was last used (a fact about its repertoire, not a record of what was said)."""
+        near = [(t, b) for b, t in self.last_used.items() if t > self.turn - 8]
+        return [b for _, b in sorted(near)]
+
     def wear(self, line: str) -> float:
         """How fresh a stock line still is (1 unused, falling toward 0 with use)."""
         return 1.0 / (1.0 + self.uses.get(line, 0) / WORN)
@@ -170,7 +177,7 @@ class OwnWording:
         """A stock line went out, said as text."""
         self.turn += 1
         self.uses[base] = self.uses.get(base, 0) + 1
-        self.recent = (self.recent + [base])[-8:]
+        self.last_used[base] = self.turn
         ack = next((a for a in self.acks if text.startswith(a.rstrip(".!?"))), "")
         self._pending = (intent, base, text, ack)
 
@@ -211,8 +218,11 @@ class OwnWording:
 
     # ---------------------------------------------------------------- keeping
     def to_dict(self) -> Dict:
+        # what is kept is the pattern: how often and when each line of its repertoire was
+        # used, and which acks and own phrasings landed. Nothing said to it or by it is
+        # kept as said (Sir's transient reasoning rule, Dec 11)
         return {"acks": self.acks, "uses": self.uses, "own": self.own, "turn": self.turn,
-                "recent": self.recent}
+                "last_used": self.last_used}
 
     def load(self, data: Optional[Dict]):
         if not data:
@@ -221,4 +231,4 @@ class OwnWording:
         self.uses = {k: int(v) for k, v in (data.get("uses") or {}).items()}
         self.own = {k: dict(v) for k, v in (data.get("own") or {}).items()}
         self.turn = int(data.get("turn", 0))
-        self.recent = list(data.get("recent") or [])[-8:]
+        self.last_used = {k: int(v) for k, v in (data.get("last_used") or {}).items()}

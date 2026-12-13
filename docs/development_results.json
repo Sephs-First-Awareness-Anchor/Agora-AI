@@ -14,15 +14,15 @@
      },
      {
       "said": "I work at a bakery on weekends.",
-      "reply": "Got it, you work at a bakery on weekends."
+      "reply": "Bakery? Tell me what that is."
      },
      {
       "said": "It's raining outside.",
-      "reply": "Right."
+      "reply": "Oh, okay."
      },
      {
       "said": "Okay",
-      "reply": "Yeah."
+      "reply": "Sure."
      },
      {
       "said": "My sister likes purple and I like orange.",
@@ -38,7 +38,7 @@
      "links": 711,
      "words": 2267,
      "facts": 6,
-     "disk_bytes": 102397
+     "disk_bytes": 76290
     }
    },
    {
@@ -53,7 +53,7 @@
      },
      {
       "said": "I baked bread this morning.",
-      "reply": "Oh, okay. Thanks for telling me."
+      "reply": "Got it, you baked bread this morning."
      },
      {
       "said": "What's your favourite colour?",
@@ -65,7 +65,7 @@
      },
      {
       "said": "Okay",
-      "reply": "Sure."
+      "reply": "Right."
      }
     ],
     "size": {
@@ -73,7 +73,7 @@
      "links": 711,
      "words": 2267,
      "facts": 8,
-     "disk_bytes": 120359
+     "disk_bytes": 119101
     }
    },
    {
@@ -88,7 +88,7 @@
      },
      {
       "said": "It's windy today.",
-      "reply": "Oh, okay."
+      "reply": "Oh, okay. Thanks for telling me."
      },
      {
       "said": "My friend Jo is visiting tomorrow.",
@@ -104,7 +104,7 @@
      "links": 711,
      "words": 2267,
      "facts": 11,
-     "disk_bytes": 180045
+     "disk_bytes": 188131
     }
    },
    {
@@ -123,7 +123,7 @@
      },
      {
       "said": "Okay",
-      "reply": "Noted."
+      "reply": "Oh, okay."
      },
      {
       "said": "See you",
@@ -135,7 +135,7 @@
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 225524
+     "disk_bytes": 202389
     }
    }
   ],
@@ -270,50 +270,56 @@
   "lines": [
    "Hey, Tester.",
    "Pepper, got it. Now I know your dog's name.",
-   "Got it, you work at a bakery on weekends.",
-   "Right.",
-   "Yeah.",
+   "Bakery? Tell me what that is.",
+   "Oh, okay.",
+   "Sure.",
    "Purple and orange are a fair way apart. I lean toward yellow myself.",
    "You're welcome. See you, Tester.",
    "Good morning, Tester.",
    "That reminds me, you told me Pepper loves chasing squirrels.",
-   "Oh, okay. Thanks for telling me.",
+   "Got it, you baked bread this morning.",
    "Yellow, because it's the colour of bananas and sun, and those are good for eating and plants; it feels steady, which suits me. You like orange; I'm going by my own reasons.",
    "Circle, because I like that it's smooth and round, with no sharp corners.",
-   "Sure.",
+   "Right.",
    "Hi again, Tester.",
    "Got it: you work at a library now, not at a bakery on weekends anymore.",
-   "Oh, okay.",
+   "Oh, okay. Thanks for telling me.",
    "Jo! I'll remember that's your friend.",
    "See you, Tester.",
    "Hello, Tester.",
    "What does Jo love?",
    "Pepper is your dog. Pepper loves chasing squirrels. Pepper is sleeping on the couch.",
-   "Noted.",
+   "Oh, okay.",
    "See you, Tester."
   ],
   "stock": [
    {
     "base": "I hear you, Tester. That makes sense.",
-    "said": "Right."
+    "said": "Oh, okay."
    },
    {
     "base": "I see! Thanks for telling me, Tester.",
     "said": "Oh, okay. Thanks for telling me."
-   },
-   {
-    "base": "Mm-hm. I'm listening, Tester.",
-    "said": "Oh, okay."
    }
   ],
+  "kept": {
+   "owner_sentences_kept": [],
+   "working_kept": [],
+   "extra_scenes_kept": 0
+  },
   "reply_ms": {
-   "average": 48.7,
-   "slowest": 275.9
+   "average": 57.4,
+   "slowest": 345.1
   },
   "score": {
-   "stock_lines": 3,
+   "stock_lines": 2,
    "stock_repeats": 0,
-   "stock_own_way": 3,
+   "stock_own_way": 2,
+   "kept": {
+    "owner_sentences_kept": [],
+    "working_kept": [],
+    "extra_scenes_kept": 0
+   },
    "curve": [
     1.0,
     1.0,
@@ -323,7 +329,7 @@
    "forgotten": [],
    "never_right": [],
    "unsteady": [],
-   "repeated_lines": 1,
+   "repeated_lines": 2,
    "lines": 23,
    "empty_prompts": [],
    "growth": [
@@ -332,28 +338,28 @@
      "links": 711,
      "words": 2267,
      "facts": 6,
-     "disk_bytes": 102397
+     "disk_bytes": 76290
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 8,
-     "disk_bytes": 120359
+     "disk_bytes": 119101
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 11,
-     "disk_bytes": 180045
+     "disk_bytes": 188131
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 225524
+     "disk_bytes": 202389
     }
    ]
   }
@@ -385,7 +391,7 @@
      "links": 714,
      "words": 2269,
      "facts": 0,
-     "disk_bytes": 69733
+     "disk_bytes": 69159
     }
    },
    {
@@ -408,7 +414,7 @@
      "links": 716,
      "words": 2270,
      "facts": 0,
-     "disk_bytes": 105948
+     "disk_bytes": 114005
     }
    },
    {
@@ -423,7 +429,7 @@
      },
      {
       "said": "My zibber cracked when I bent it.",
-      "reply": "Good question about your zibber."
+      "reply": "I'm not sure yet."
      }
     ],
     "size": {
@@ -431,7 +437,7 @@
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 124185
+     "disk_bytes": 171968
     }
    },
    {
@@ -450,7 +456,7 @@
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 173818
+     "disk_bytes": 181272
     }
    }
   ],
@@ -574,18 +580,34 @@
    "A crindle is made of glass.",
    "Yes, a crindle would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
    "A zibber is a kind of tool.",
-   "Good question about your zibber.",
+   "I'm not sure yet.",
    "No, a zibber wouldn't break if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it.",
    "No, a plonk is not hard, because hard is the opposite of soft."
   ],
+  "stock": [
+   {
+    "base": "I'm not sure yet, Tester.",
+    "said": "I'm not sure yet."
+   }
+  ],
+  "kept": {
+   "owner_sentences_kept": [],
+   "working_kept": [],
+   "extra_scenes_kept": 0
+  },
   "reply_ms": {
-   "average": 97.6,
-   "slowest": 340.2
+   "average": 118.8,
+   "slowest": 409.7
   },
   "score": {
-   "stock_lines": 0,
+   "stock_lines": 1,
    "stock_repeats": 0,
-   "stock_own_way": 0,
+   "stock_own_way": 1,
+   "kept": {
+    "owner_sentences_kept": [],
+    "working_kept": [],
+    "extra_scenes_kept": 0
+   },
    "curve": [
     1.0,
     1.0,
@@ -604,28 +626,28 @@
      "links": 714,
      "words": 2269,
      "facts": 0,
-     "disk_bytes": 69733
+     "disk_bytes": 69159
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2270,
      "facts": 0,
-     "disk_bytes": 105948
+     "disk_bytes": 114005
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 124185
+     "disk_bytes": 171968
     },
     {
      "concepts": 543,
      "links": 716,
      "words": 2272,
      "facts": 1,
-     "disk_bytes": 173818
+     "disk_bytes": 181272
     }
    ]
   }
@@ -645,7 +667,7 @@
      "links": 713,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 70376
+     "disk_bytes": 69948
     }
    },
    {
@@ -664,7 +686,7 @@
      "links": 716,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 86250
+     "disk_bytes": 124271
     }
    },
    {
@@ -679,7 +701,7 @@
      "links": 717,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 127057
+     "disk_bytes": 168338
     }
    }
   ],
@@ -775,14 +797,24 @@
    "Got it: jazz, a kind of music.",
    "I hear talking."
   ],
+  "kept": {
+   "owner_sentences_kept": [],
+   "working_kept": [],
+   "extra_scenes_kept": 0
+  },
   "reply_ms": {
-   "average": 17.2,
-   "slowest": 28.3
+   "average": 13.2,
+   "slowest": 16.3
   },
   "score": {
    "stock_lines": 0,
    "stock_repeats": 0,
    "stock_own_way": 0,
+   "kept": {
+    "owner_sentences_kept": [],
+    "working_kept": [],
+    "extra_scenes_kept": 0
+   },
    "curve": [
     1.0,
     1.0,
@@ -800,21 +832,21 @@
      "links": 713,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 70376
+     "disk_bytes": 69948
     },
     {
      "concepts": 541,
      "links": 716,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 86250
+     "disk_bytes": 124271
     },
     {
      "concepts": 541,
      "links": 717,
      "words": 2268,
      "facts": 0,
-     "disk_bytes": 127057
+     "disk_bytes": 168338
     }
    ]
   }
@@ -846,7 +878,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 66185
+     "disk_bytes": 90009
     }
    },
    {
@@ -873,7 +905,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 81964
+     "disk_bytes": 104644
     }
    },
    {
@@ -896,7 +928,7 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 119734
+     "disk_bytes": 142299
     }
    }
   ],
@@ -985,14 +1017,24 @@
    "A triangle is a shape with 3 corners and straight sides.",
    "If it rains, things would get wet and slippery. That's from what I know, not something I've seen."
   ],
+  "kept": {
+   "owner_sentences_kept": [],
+   "working_kept": [],
+   "extra_scenes_kept": 0
+  },
   "reply_ms": {
-   "average": 71.5,
-   "slowest": 259.0
+   "average": 86.8,
+   "slowest": 324.6
   },
   "score": {
    "stock_lines": 0,
    "stock_repeats": 0,
    "stock_own_way": 0,
+   "kept": {
+    "owner_sentences_kept": [],
+    "working_kept": [],
+    "extra_scenes_kept": 0
+   },
    "curve": [
     1.0,
     1.0,
@@ -1010,21 +1052,21 @@
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 66185
+     "disk_bytes": 90009
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 81964
+     "disk_bytes": 104644
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 0,
-     "disk_bytes": 119734
+     "disk_bytes": 142299
     }
    ]
   }
@@ -1068,7 +1110,7 @@
      "links": 711,
      "words": 2267,
      "facts": 4,
-     "disk_bytes": 97924
+     "disk_bytes": 97410
     }
    },
    {
@@ -1103,7 +1145,7 @@
      "links": 711,
      "words": 2267,
      "facts": 7,
-     "disk_bytes": 119514
+     "disk_bytes": 156036
     }
    },
    {
@@ -1118,7 +1160,7 @@
      },
      {
       "said": "The game is on tonight.",
-      "reply": "Yeah, Tester. Thanks for telling me."
+      "reply": "Yeah, Tester."
      },
      {
       "said": "Gotcha",
@@ -1130,7 +1172,7 @@
      },
      {
       "said": "The weather was nice.",
-      "reply": "Ah. Thanks for telling me."
+      "reply": "Ah."
      }
     ],
     "size": {
@@ -1138,7 +1180,7 @@
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 170239
+     "disk_bytes": 170586
     }
    },
    {
@@ -1157,15 +1199,15 @@
      },
      {
       "said": "I made pasta for dinner.",
-      "reply": "Right, Tester."
+      "reply": "Gotcha, you made pasta for dinner."
      },
      {
       "said": "My shoes got wet.",
-      "reply": "Gotcha, your shoes got wet."
+      "reply": "Right, your shoes got wet."
      },
      {
       "said": "The movie was good.",
-      "reply": "Sure."
+      "reply": "Oh, okay. Thanks for telling me."
      }
     ],
     "size": {
@@ -1173,7 +1215,7 @@
      "links": 711,
      "words": 2267,
      "facts": 17,
-     "disk_bytes": 186513
+     "disk_bytes": 209251
     }
    }
   ],
@@ -1231,16 +1273,16 @@
    "Sure.",
    "Noted. Thanks for telling me.",
    "Right, you fixed the sink.",
-   "Yeah, Tester. Thanks for telling me.",
+   "Yeah, Tester.",
    "Sure.",
    "Gotcha, you're tired.",
-   "Ah. Thanks for telling me.",
+   "Ah.",
    "Ah, you went shopping.",
    "Yeah.",
    "Cool.",
-   "Right, Tester.",
-   "Gotcha, your shoes got wet.",
-   "Sure."
+   "Gotcha, you made pasta for dinner.",
+   "Right, your shoes got wet.",
+   "Oh, okay. Thanks for telling me."
   ],
   "stock": [
    {
@@ -1248,11 +1290,11 @@
     "said": "Oh, okay. Thanks for telling me."
    },
    {
-    "base": "I hear you, Tester. That makes sense.",
+    "base": "Mm-hm. I'm listening, Tester.",
     "said": "Noted, Tester."
    },
    {
-    "base": "Mm-hm. I'm listening, Tester.",
+    "base": "I hear you, Tester. That makes sense.",
     "said": "Ah."
    },
    {
@@ -1264,34 +1306,40 @@
     "said": "Noted. Thanks for telling me."
    },
    {
-    "base": "I see! Thanks for telling me, Tester.",
-    "said": "Yeah, Tester. Thanks for telling me."
-   },
-   {
-    "base": "I see! Thanks for telling me, Tester.",
-    "said": "Ah. Thanks for telling me."
+    "base": "Mm-hm. I'm listening, Tester.",
+    "said": "Yeah, Tester."
    },
    {
     "base": "I hear you, Tester. That makes sense.",
-    "said": "Yeah."
+    "said": "Ah."
    },
    {
     "base": "Mm-hm. I'm listening, Tester.",
-    "said": "Right, Tester."
+    "said": "Yeah."
    },
    {
-    "base": "I hear you, Tester. That makes sense.",
-    "said": "Sure."
+    "base": "I see! Thanks for telling me, Tester.",
+    "said": "Oh, okay. Thanks for telling me."
    }
   ],
+  "kept": {
+   "owner_sentences_kept": [],
+   "working_kept": [],
+   "extra_scenes_kept": 0
+  },
   "reply_ms": {
-   "average": 41.5,
-   "slowest": 257.8
+   "average": 52.6,
+   "slowest": 330.7
   },
   "score": {
-   "stock_lines": 10,
-   "stock_repeats": 0,
-   "stock_own_way": 10,
+   "stock_lines": 9,
+   "stock_repeats": 2,
+   "stock_own_way": 9,
+   "kept": {
+    "owner_sentences_kept": [],
+    "working_kept": [],
+    "extra_scenes_kept": 0
+   },
    "curve": [
     1.0,
     1.0,
@@ -1301,7 +1349,7 @@
    "forgotten": [],
    "never_right": [],
    "unsteady": [],
-   "repeated_lines": 4,
+   "repeated_lines": 5,
    "lines": 25,
    "empty_prompts": [],
    "growth": [
@@ -1310,28 +1358,28 @@
      "links": 711,
      "words": 2267,
      "facts": 4,
-     "disk_bytes": 97924
+     "disk_bytes": 97410
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 7,
-     "disk_bytes": 119514
+     "disk_bytes": 156036
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 12,
-     "disk_bytes": 170239
+     "disk_bytes": 170586
     },
     {
      "concepts": 540,
      "links": 711,
      "words": 2267,
      "facts": 17,
-     "disk_bytes": 186513
+     "disk_bytes": 209251
     }
    ]
   }

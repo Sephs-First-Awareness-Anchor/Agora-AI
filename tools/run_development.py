@@ -236,6 +236,46 @@ def _size(ai, root):
     return {"concepts": concepts, "links": links, "words": words, "facts": facts, "disk_bytes": disk}
 
 
+
+PHRASEBOOK = ("owner_questions", "reactions", "phrasebook")
+
+
+def _kept_audit(root, owner_lines):
+    """What a restart keeps, checked against Sir's transient reasoning rule (Dec 11):
+    patterns and conclusions are kept, the working-out is let go. Counts any owner
+    sentence of five words or more saved word for word (a transcript), any reasoning
+    steps or lately-said lines saved, and scenes kept beyond the latest per sense."""
+    long_lines = {l.strip().lower() for l in owner_lines if len(l.split()) >= 5}
+    found, working, scenes = set(), set(), 0
+    for p in Path(root).rglob("*.json"):
+        try:
+            txt = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        try:
+            data = json.loads(txt)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            # its phrasebook keeps short ways of talking it heard and may say back (Sir,
+            # Dec 10: what's said feeds what can be said); those are kept phrasings, and
+            # are the one place a short line is kept as heard
+            data = {k: v for k, v in data.items() if k not in PHRASEBOOK}
+            low = json.dumps(data).lower()
+        else:
+            low = txt.lower()
+        found |= {l for l in long_lines if l in low}
+        working |= set(re.findall(r'"(steps|workspace|recent_outputs|recent|conversation_context)"\s*:', txt))
+        if p.name == "journal.json" and "snapshots" not in p.parts:
+            try:
+                ops = json.loads(txt).get("ops", [])
+            except ValueError:
+                ops = []
+            per = Counter(op[1] for op in ops if op and op[0] == "sensed")
+            scenes += sum(c - 1 for c in per.values())
+    return {"owner_sentences_kept": sorted(found), "working_kept": sorted(working),
+            "extra_scenes_kept": scenes}
+
 def run_series(name, spec, keep_log=True):
     clock = {"t": 1000.0}
     out = {"name": name, "sessions": [], "matrix": {}, "lines": []}
@@ -286,6 +326,8 @@ def run_series(name, spec, keep_log=True):
                 out["matrix"].setdefault(pname, []).append(a)
             out["sessions"].append({"talk": talk if keep_log else len(talk), "size": size})
         out["lines"] = lines
+        out["kept"] = _kept_audit(root, [st[1] for sess in spec["sessions"] for st in sess
+                                         if st[0] != "feel"])
         out["reply_ms"] = {"average": round(statistics.mean(times), 1) if times else 0,
                            "slowest": round(max(times), 1) if times else 0}
     return out
@@ -323,6 +365,7 @@ def score(out, spec):
     return {"stock_lines": len(stock),
             "stock_repeats": sum(c - 1 for c in stock_said.values() if c > 1),
             "stock_own_way": sum(1 for x in stock if x["said"] != x["base"]),
+            "kept": out.get("kept", {}),
             "curve": curve, "forgotten": forgot, "never_right": never, "unsteady": steady_bad,
             "repeated_lines": repeats, "lines": len(said), "empty_prompts": empty,
             "growth": [s["size"] for s in out["sessions"]]}
@@ -345,6 +388,9 @@ def main():
               f"never right {s['never_right'] or 'none'}  unsteady {s['unsteady'] or 'none'}  "
               f"repeats {s['repeated_lines']}/{s['lines']}  empty prompts {len(s['empty_prompts'])}  "
               f"reply {out['reply_ms']['average']} ms  ({time.time() - t:.1f}s)")
+        k = s["kept"]
+        print(f"   kept after restart: owner sentences word for word {len(k.get('owner_sentences_kept', []))}, "
+              f"working-out {k.get('working_kept') or 'none'}, extra scenes {k.get('extra_scenes_kept', 0)}")
         print(f"   stock lines {s['stock_lines']} of {s['lines']}, said again {s['stock_repeats']}, "
               f"in its own way {s['stock_own_way']}")
         g0, g1 = s["growth"][0], s["growth"][-1]
