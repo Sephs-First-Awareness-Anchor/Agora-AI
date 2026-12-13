@@ -73,7 +73,7 @@ WAITING_MAX = 3000                         # facts kept waiting for more evidenc
 PRACTICE = 40                              # questions it practises on per lesson
 REASONERS = ("analyst", "logician", "philosopher")   # practise twice as much
 PRIOR_AGREE, PRIOR_SEEN = 3.0, 4.0         # trust's benefit of the doubt: 0.75 untested
-KEPT = ("told", "authored", "given", "pack")          # sources a lesson never overrides
+KEPT = ("told", "authored", "given", "pack", "class")  # sources a lesson never overrides
 # kinds too broad to draw a rule about from a lesson
 BROAD = {"thing", "entity", "artifact", "abstract_thing", "object", "living_thing", "tool",
          "substance", "material", "event", "agent", "person", "place", "piece", "part"}
@@ -96,6 +96,7 @@ SHAPES = [
     (re.compile(r"^(?P<x>.+?) (?:is|are) (?:not )?part of (?P<y>.+)$"), "part_of"),
     (re.compile(r"^(?P<x>.+?) (?:is|are) (?:not )?(?:the )?opposite of (?P<y>.+)$"), "opposite_of"),
     (re.compile(r"^(?P<x>.+?) (?:is|are) (?:not )?(?:similar to|like) (?P<y>.+)$"), "similar_to"),
+    (re.compile(r"^(?P<x>.+?) (?:has|have|has no|have no) (?P<y>.+)$"), "has_part"),
     (re.compile(r"^(?P<x>.+?) (?:can|cannot|can't|can not) be (?P<y>.+)$"), "can_be"),
     (re.compile(r"^(?P<x>.+?) (?:can|cannot|can't|can not) (?P<y>.+)$"), "capable_of"),
     (re.compile(r"^(?P<x>.+?) (?:needs?|need|requires?|doesn't need|don't need) (?P<y>.+)$"), "needs"),
@@ -248,8 +249,9 @@ def view(g, s: str, r: str, o: str) -> Optional[Tuple[bool, str]]:
     """What the map already holds on a fact, if anything: (holds, where it comes from).
     Read directly, from a quality's definition, from its kinds or from what it is made of."""
     e = g.edge(s, r, o)
-    if e is not None and e.total >= 1.0:
-        return e.f >= 0.5, e.source
+    if e is not None and (e.total >= 1.0 or e.source in KEPT):   # a class fact counts
+        return e.f >= 0.5, e.source                                # however light
+
     if r == "has_property":
         d = g.defined(s, o)
         if d is not None:
@@ -372,7 +374,7 @@ class Classroom:
         return self._scratch(self.mt._language())
 
     def study(self, path: str, name: str = "", text: Optional[str] = None,
-              base=None) -> Dict:
+              base=None, origin: str = "classroom") -> Dict:
         """Read a dataset onto a scratch copy of the map and weigh every candidate. The live
         map is not touched until apply(). With a snapshot() as base it is safe to run on a
         background thread while the companion keeps talking."""
@@ -387,7 +389,7 @@ class Classroom:
         chunk = said[part * LESSON_SIZE:(part + 1) * LESSON_SIZE]
         if not chunk and said:                          # read it all: start again
             part, chunk = 0, said[:LESSON_SIZE]
-        plan = {"name": name, "path": path, "finger": finger, "part": part,
+        plan = {"name": name, "path": path, "finger": finger, "part": part, "origin": origin,
                 "parts": max(1, -(-len(said) // LESSON_SIZE)), "statements": len(chunk)}
         plan.update(self._read(L, chunk))
         return plan
@@ -498,8 +500,16 @@ class Classroom:
             if rel in ("can_be", "capable_of", "needs"):
                 neg = bool(re.search(r"cannot|can't|can not|doesn't|don't", low[: m.end("x") + 12]))
                 x = NOT.sub("", x).strip()
+            if rel in ("opposite_of", "similar_to"):   # 'hot is the opposite of cold'
+                qa, qb = self._quality(S, x), self._quality(S, y)
+                if qa and qb and qa != qb:
+                    return [(qa, rel, qb, not neg)]
             subjects = self._things(S, x)
             subj = subjects[0] if subjects else None
+            if rel == "has_part" and subj is not None:  # 'a bike has wheels': wheel part_of bike
+                neg = neg or bool(re.search(r"\bhave no\b|\bhas no\b", low))
+                parts = [self._thing(S, p) for p in re.split(r",| and ", y)]
+                return [(pt, "part_of", subj, not neg) for pt in parts if pt and pt != subj]
             if subj is None:                           # a new word: let talk's reading coin it
                 n = len(S.journal)
                 try:
@@ -644,7 +654,7 @@ class Classroom:
                 continue
             total = round(LESSON_WEIGHT * f["sure"], 3)
             L._do(["link", f["s"], f["r"], f["o"], total if f["yes"] else 0.0, total,
-                   "classroom"])
+                   plan.get("origin", "classroom")])
             written[f["domain"]] += 1
         for op in plan["ops"]:
             if op[0] == "name" and op[3] and self.competency is not None:
@@ -674,8 +684,9 @@ class Classroom:
         self.save()
         return report
 
-    def learn(self, path: str, name: str = "", text: Optional[str] = None) -> Dict:
-        return self.apply(self.study(path, name, text))
+    def learn(self, path: str, name: str = "", text: Optional[str] = None,
+              origin: str = "classroom") -> Dict:
+        return self.apply(self.study(path, name, text, origin=origin))
 
     def _practise(self, L, take: List[Dict]) -> Dict:
         """Hide each learned fact, work it out from the rest of the map, check it against

@@ -6,7 +6,7 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 
 The live chat screen: Agora's expressive face on a clipped stage (it
 listens, thinks, talks and reacts as the conversation moves), a status line, chat bubbles that size to their text and wrap, typed
-input, a microphone toggle, a way into the Classroom, and the snapshots Agora shares when it asks
+input, a microphone toggle, and the snapshots Agora shares when it asks
 what something is (the part it means is marked). Everything the AI says comes from the
 one Runtime Authority; this screen only shows it.
 """
@@ -316,20 +316,12 @@ class CompanionScreen(Screen):
                              font_size=dp(12), background_color=(0,0,0,0),
                              color=(0.7,0.7,0.8,1))
         erase_voice.bind(on_release=self._confirm_voice_erase)
-        classroom = Button(text="Classroom", font_size=dp(12), background_color=(0,0,0,0),
-                           color=(0.6,0.8,1,1), size_hint_x=0.5)
-        classroom.bind(on_release=self._open_classroom)
-        tools_row.add_widget(classroom)
         tools_row.add_widget(export_log)
         tools_row.add_widget(erase_voice)
         content.add_widget(tools_row)
 
         root.add_widget(content)
         self.add_widget(root)
-
-    def _open_classroom(self, *args):
-        """Datasets the owner feeds the companion to learn from (screens/classroom.py)."""
-        App.get_running_app().screen_manager.current = 'classroom'
 
     def _export_log(self, *args):
         """Save the whole conversation, journal and any crash records to a file."""

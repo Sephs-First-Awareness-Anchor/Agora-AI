@@ -15,7 +15,15 @@ The roster covers, in one pass on throwaway companions:
   evidence    a fact not yet sure enough is taken in on a second reading
   patterns    the methods' record from practice is kept and comes back after a reopen
   transient   no dataset text on disk, only paths and figures
-  screen      the Classroom tab adds a dataset path and runs a lesson
+  classes     (Sir, Dec 13: "a tab for classrooms where users would buy little training
+              packs then connect ur Ai to the classroom to learn") every bundled pack is
+              signed and unaltered; a tampered or shareable pack is refused; unlocking
+              spends credits once and is refused when short or before its achievement;
+              a class is learned as class knowledge a later dataset can't override; a
+              finished class goes into the ledger's Self Growth library; unlocks survive a
+              reopen without a second set of starter credits; no pack text on disk
+  screen      the Classes tab unlocks and learns a class, adds a dataset path and runs a
+              lesson, and Platform Home's Classes card opens it
 Each roster line says exactly what went wrong.
 """
 import json
@@ -24,6 +32,7 @@ import shutil
 import tempfile
 import unittest
 
+from engine.agora_classes import ClassDesk, load_packs, pack_hash, verify
 from engine.agora_classroom import (Classroom, REASONING_FILE, describe, statements)
 from engine.agora_map_talk import MapTalk
 
@@ -54,6 +63,9 @@ A dog is warm.
 A cat needs water.
 A dog needs water.
 A horse needs water.
+"""
+AGAINST_CLASS = """A puppy is not a kind of dog.
+A kitten is not small.
 """
 DEFAULT = {}                                            # every gain 1.0
 NARROW = {"lexical": 0.7, "memory": 0.6, "audio": 1.6, "visual": 0.8}
@@ -195,7 +207,106 @@ class TestClassroom(unittest.TestCase):
               "transient: a dataset entry keeps more than its path and name")
         check("Read" in describe(ra), "screen: describe() gives no plain-words summary")
 
-        # screen: the Classroom tab -----------------------------------------------
+        # classes: packs, credits, learning a class -------------------------------
+        from engine.agora_sync.offline_ai_agora_ledger import AgoraLedger
+        packs = load_packs()
+        check(len(packs) >= 5, f"classes: only {len(packs)} class packs bundled")
+        for cid, p in packs.items():
+            ok, why = verify(p)
+            check(ok, f"classes: bundled pack {cid} refused ({why})")
+        _, room_c, home_c = self.companion("classes", DEFAULT, ["companion"])
+        ledger = AgoraLedger("classes", os.path.join(home_c, "agora"))
+
+        class Achieved:
+            def __init__(self):
+                self.done = set()
+
+            def has_achievement(self, kind):
+                return kind.value in self.done
+
+        got = Achieved()
+        desk = ClassDesk(room_c, os.path.join(home_c, "classroom"), ledger=ledger,
+                         achievements=got, starter_credits=120)
+        check(desk.balance() == 120, f"classes: starter credits gave {desk.balance()}, not 120")
+        lang, social = "class_language_001", "class_balance_001"
+        ok, _ = desk.unlock(lang)
+        check(ok and desk.balance() == 70,
+              f"classes: unlocking a 50-credit class left {desk.balance()} of 120")
+        ok, _ = desk.unlock(lang)
+        check(ok and desk.balance() == 70, "classes: unlocking twice charged twice")
+        ok, msg = desk.unlock("class_visual_001")
+        check(not ok and desk.balance() == 70,
+              f"classes: an 80-credit class unlocked with 70 credits ({msg})")
+        card = {c["class_id"]: c for c in desk.catalog()}
+        check(card[social]["needs"] == "your first meet",
+              f"classes: the social class doesn't wait for a first meet ({card[social]})")
+        check(all("statements" not in c for c in card.values()),
+              "classes: the catalog hands out a pack's statements")
+        ok, _ = desk.unlock(social)
+        check(not ok, "classes: the social class unlocked before the first meet")
+        got.done.add("first_meet")
+        check(desk.missing(social) == "", "classes: the first meet didn't open the social class")
+        try:
+            desk.connect("class_phonetic_001")
+            check(False, "classes: a class was learned without unlocking it")
+        except ValueError:
+            pass
+        tampered = json.loads(json.dumps(packs[lang]))
+        tampered["statements"][0] = "velvet: a rough fabric"
+        check(not verify(tampered)[0], "classes: a pack with altered content was accepted")
+        shared = json.loads(json.dumps(packs[lang]))
+        shared["policy"]["transferable"] = True
+        check(not verify(shared)[0], "classes: a pack that would travel in meets was accepted")
+        desk.packs = dict(desk.packs, class_tampered=dict(tampered, class_id="class_tampered"))
+        desk.unlocked["class_tampered"] = 0
+        try:
+            desk.connect("class_tampered")
+            check(False, "classes: a tampered pack was learned")
+        except ValueError:
+            pass
+        del desk.packs["class_tampered"], desk.unlocked["class_tampered"]
+
+        growth_before = len(ledger.get_self_growth_library())
+        rc = desk.learn(lang)
+        check(rc["taken_in"] >= 15,
+              f"classes: the language class taught only {rc['taken_in']} facts")
+        check(rc.get("class_finished") and lang in desk.finished,
+              "classes: reading the whole pack didn't finish the class")
+        check(len(ledger.get_self_growth_library()) > growth_before,
+              "classes: the finished class isn't in the Self Growth library")
+        Lc = room_c.mt._language()
+        from_class = [e for c in list(Lc.g.concepts) for e in Lc.g.edges(c)
+                      if e.source == "class"]
+        check(len(from_class) >= 10,
+              f"classes: only {len(from_class)} links on the map are marked as class-learned")
+        asked = {"what is a puppy?": "dog", "is a kitten small?": "yes",
+                 "what is a cottage?": "house"}
+        before_against = {q: (room_c.mt.answer(q) or "") for q in asked}
+        check("dog" in before_against["what is a puppy?"],
+              f"classes: after the class 'what is a puppy?' -> {before_against}")
+        against = self.write("against.txt", AGAINST_CLASS)
+        taken = [room_c.learn(against)["taken_in"] for _ in range(3)]
+        after_against = {q: (room_c.mt.answer(q) or "") for q in asked}
+        check(sum(taken) == 0 and after_against == before_against,
+              f"classes: a dataset read three times overrode what a class taught "
+              f"(took in {taken}; {before_against} -> {after_against})")
+        again_desk = ClassDesk(room_c, os.path.join(home_c, "classroom"), ledger=ledger,
+                               achievements=got, starter_credits=120)
+        check(lang in again_desk.unlocked and lang in again_desk.finished,
+              "classes: unlocks and finished classes were lost on reopen")
+        check(again_desk.balance() == 70,
+              f"classes: reopening granted starter credits again ({again_desk.balance()})")
+        pack_lines = [l for p in packs.values() for l in p["statements"]
+                      if len(l.split()) >= 4]
+        for dirpath, _, files in os.walk(home_c):
+            for fn in files:
+                with open(os.path.join(dirpath, fn), encoding="utf-8", errors="replace") as f:
+                    body = f.read().lower()
+                for line in pack_lines:
+                    check(line.lower() not in body,
+                          f"classes: {fn} keeps the pack line {line!r}")
+
+        # screen: the Classes tab -------------------------------------------------
         try:
             os.environ.setdefault("KIVY_NO_ARGS", "1")
             from kivy.clock import Clock
@@ -213,6 +324,54 @@ class TestClassroom(unittest.TestCase):
                   f"screen: no result after Learn ({screen.result_label.text!r})")
             screen.remove(room_s.datasets[0])
             check(not room_s.datasets, "screen: Remove left the dataset listed")
+
+            ledger_s = AgoraLedger("screen", os.path.join(self.root, "screen", "agora"))
+            desk_s = ClassDesk(room_s, os.path.join(self.root, "screen", "classroom"),
+                               ledger=ledger_s, starter_credits=60)
+            screen.desk = lambda: desk_s
+            screen.refresh()
+            check(screen.credits_label.text == "60 credits",
+                  f"screen: the balance shows {screen.credits_label.text!r}")
+            check(len(screen.class_box.children) == len(desk_s.packs),
+                  f"screen: {len(screen.class_box.children)} class cards shown")
+            check(not screen.unlock("class_visual_001"),
+                  "screen: an 80-credit class unlocked with 60 credits")
+            check("costs 80" in screen.result_label.text,
+                  f"screen: no word on the cost ({screen.result_label.text!r})")
+            check(screen.unlock("class_conversation_001") and desk_s.balance() == 0,
+                  f"screen: unlocking the 60-credit class left {desk_s.balance()}")
+            screen.learn_class("class_conversation_001", background=False)
+            Clock.tick()
+            check("took in" in screen.result_label.text and
+                  "class_conversation_001" in desk_s.finished,
+                  f"screen: learning a class gave {screen.result_label.text!r}")
+
+            from kivy.app import App
+            from kivy.uix.label import Label
+            from kivy.uix.button import Button
+            from app.ui.screens.platform_home import PlatformHomeScreen
+
+            class Manager:
+                current = "platform_home"
+
+            class FakeApp:
+                screen_manager = Manager()
+
+            real = App.get_running_app
+            App.get_running_app = staticmethod(lambda: FakeApp)
+            try:
+                home = PlatformHomeScreen(name="platform_home")
+                home._build_ui()
+                cards = [w.parent for w in home.walk() if isinstance(w, Label)
+                         and w.text == "Classes"]
+                btns = [b for c in cards for b in c.children if isinstance(b, Button)]
+                check(len(btns) == 1, f"screen: {len(btns)} buttons on the Classes card")
+                for b in btns:
+                    b.dispatch("on_release")
+                check(FakeApp.screen_manager.current == "classroom",
+                      f"screen: the Classes card opened {FakeApp.screen_manager.current!r}")
+            finally:
+                App.get_running_app = real
         except ImportError as exc:                          # no Kivy on this machine
             bugs.append(f"screen: could not build the Classroom tab ({exc})")
 

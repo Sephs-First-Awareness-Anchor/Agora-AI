@@ -1,0 +1,45 @@
+{
+ "schema": "agora.class_pack.v1",
+ "schema_version": "1.0",
+ "class_id": "class_visual_001",
+ "name": "Visual Competency Practice",
+ "description": "How things look: colours, shapes, and what is shiny or see-through.",
+ "domain": "visual",
+ "cost": 80,
+ "duration_minutes": 40,
+ "requirements": {
+  "credits": 80
+ },
+ "policy": {
+  "origin": "CLASS",
+  "transferable": false
+ },
+ "statements": [
+  "grass is green",
+  "a leaf is green",
+  "the sky is blue",
+  "the sea is blue",
+  "snow is white",
+  "coal is black",
+  "a banana is yellow",
+  "a lemon is yellow",
+  "the sun is yellow",
+  "a tomato is red",
+  "blood is red",
+  "a strawberry is red",
+  "a ball is round",
+  "a plate is round",
+  "a wheel is round",
+  "a box is square",
+  "glass is transparent",
+  "water is transparent",
+  "a mirror is shiny",
+  "a crow is black",
+  "a swan is white",
+  "a frog is green",
+  "a ruby is red",
+  "a plum is purple"
+ ],
+ "pack_hash": "d6d863454c6f393ccd74078d6656d5410c9637cd4163672ba34c1505190a3a44",
+ "signature": "platform_sign_class_visual_001"
+}

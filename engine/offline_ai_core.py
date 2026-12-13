@@ -546,6 +546,20 @@ class OfflineAI:
                     competency=self.competency)
             except Exception as e:
                 logger.error(f"[OFFLINE AI] Classroom unavailable: {e}")
+        # The Classes tab (engine/agora_classes.py): class packs the owner unlocks with
+        # credits from the Agora ledger, learned through the classroom as class knowledge.
+        self.class_desk = None
+        if self.classroom is not None:
+            try:
+                from .agora_classes import ClassDesk
+                from .agora_sync.offline_ai_agora_ledger import AgoraLedger
+                self.agora_ledger = AgoraLedger(
+                    self.account_id, str(self.storage_dir / self.account_id / "agora"))
+                self.class_desk = ClassDesk(
+                    self.classroom, str(self.storage_dir / self.account_id / "classroom"),
+                    ledger=self.agora_ledger)
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Classes unavailable: {e}")
         # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,
         # reminders and drafts on request, and how the phone is doing, kept on the map.
         try:

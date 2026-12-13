@@ -1,4 +1,4 @@
-# The Classroom: datasets Agora learns from
+# The Classroom: classes and datasets Agora learns from
 
 Authored by Sunni (Sir) Morningstar and Cael Devo.
 
@@ -11,8 +11,51 @@ Authored by Sunni (Sir) Morningstar and Cael Devo.
 > the development of new reasoning and map growth and navigation. Whilst maintaining the
 > transient rules.
 
-The Agora app had no classroom tab yet ("classroom" was an Aurora idea), so this adds one:
-a **Classroom** button on the companion screen opens it.
+Sir, the same day:
+
+> No in the agora AI platform there was a tab for classrooms where users would buy little
+> training packs then connect ur Ai to the classroom to learn.
+
+The platform design already had it: Platform Home's **Classes / Training** card (AGORA_README
+"F. Classes", PLATFORM_BACKEND_SPEC "Class Service", the Offline Engine Spec section 11).
+The card only printed until now. It now opens the Classes tab, where the owner unlocks
+class packs with credits and connects the companion to learn them, and below them feeds it
+datasets of their own. Both go through the same learning engine.
+
+## Classes (engine/agora_classes.py)
+
+- **The packs.** Five bundled class packs (`engine/data/classes/*.json`, the spec's option A,
+  "bundled accelerators gated by entitlement", until the platform service runs):
+
+  | Class | Domain | Credits | Opens |
+  |---|---|---|---|
+  | Language Nuance Drills | words | 50 | now |
+  | Conversational Flow | everyday knowledge | 60 | now |
+  | Phonetic Sharpening | sound and music | 75 | now |
+  | Visual Competency Practice | colours and looks | 80 | now |
+  | Social Balance Training | everyday knowledge | 100 | after the first meet |
+
+  Each pack is a list of plain statements, a hash over its content and the platform's
+  signature, with policy origin CLASS and transferable false. A pack whose content doesn't
+  match its hash, that isn't of CLASS origin, or that would be shareable is refused.
+- **Credits.** Unlocking spends credits from the companion's Agora ledger, once; a class
+  costs nothing to learn again. A class with a requirement (Social Balance needs the first
+  meet) stays locked until the achievement exists. How owners get credits (starter credits,
+  credits only, or real money through the store) is Sir's call; starter credits are 0 until
+  then.
+- **Connecting.** If the companion isn't awake when the tab opens, **Connect your
+  companion** wakes it. **Learn** reads the pack in the background on a still copy of the
+  map, weighed by the companion's own abilities exactly as a dataset is, and writes it on
+  the live map with source `class`.
+- **Class knowledge stays put.** A class's facts count as kept knowledge: a later dataset
+  can't override them, however often it says otherwise. Meets don't carry the map at all
+  (a meet's capability pack holds lexicon and sense parameters), and the pack itself is
+  never transferable.
+- **Finishing.** Reading the whole pack finishes the class and files it in the ledger's
+  Self Growth library. A companion that took in little the first time can learn it again;
+  the facts it was waiting on carry over.
+- **Transient.** The pack's text is never copied into the companion's folders. `classes.json`
+  holds only which classes are unlocked and finished, and whether starter credits were given.
 
 ## How others do it
 
@@ -61,7 +104,9 @@ has been read, and the waiting counts.
 
 ## The tab
 
-- Type a path and **Add**, or **Pick a file**: the phone's document picker (read access is
+- At the top: the credits balance, then a card per class with **Unlock** (its price),
+  **Learn** once unlocked, **Learn again** once finished, or **Locked** with what it needs.
+- Under the classes, your own datasets. Type a path and **Add**, or **Pick a file**: the phone's document picker (read access is
   kept across restarts), or a file chooser on a computer. Text, CSV/TSV and JSON.
 - **Learn** reads the next lesson (400 statements) of that dataset in the background and
   shows what it came to in plain words. **Remove** forgets the path; what was learned stays.
@@ -80,5 +125,23 @@ After the lessons the broad companion answers "Yes, a trumpet is loud, because i
 of metal", "A violin is made of wood" and "No, a tuba wouldn't break...". A logician fed
 "a cat is warm, a dog is warm" concludes mammals are warm; a plain companion needs a third.
 
+### Classes, first run (Dec 13)
+
+All five classes, two companions (facts taken in, statements read; one statement can give
+two facts):
+
+| Class | Broad companion | Musician + logician, first reading | Second reading |
+|---|---|---|---|
+| Language Nuance Drills | 27 of 24 | 1 | 27 |
+| Conversational Flow | 24 of 24 | 1 | 24 |
+| Phonetic Sharpening | 25 of 24 | 11 | 25 |
+| Visual Competency Practice | 24 of 24 | 23, and drew a rule | 24 |
+| Social Balance Training | 24 of 23 | 5 | 21 |
+
+The musician took in sound and looks first and needed a second reading for words, as its
+abilities say it should. After the classes both answer "A puppy is a kind of dog", "A
+candle is made of wax", "A harp is made of wood", "Yes, a frog is green" and "Yes, a
+boulder is heavy, because it is made of stone and stone is heavy."
+
 `tests/test_classroom.py` is the combined check, with a bug roster for reading, abilities,
-quality, growth, evidence, patterns, transient and the screen.
+quality, growth, evidence, patterns, transient, classes and the screen.

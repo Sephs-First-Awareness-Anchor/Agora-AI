@@ -1,0 +1,45 @@
+{
+ "schema": "agora.class_pack.v1",
+ "schema_version": "1.0",
+ "class_id": "class_balance_001",
+ "name": "Social Balance Training",
+ "description": "People and social life: friends, family, events and agreements.",
+ "domain": "knowledge",
+ "cost": 100,
+ "duration_minutes": 45,
+ "requirements": {
+  "credits": 100,
+  "achievement": "first_meet"
+ },
+ "policy": {
+  "origin": "CLASS",
+  "transferable": false
+ },
+ "statements": [
+  "a friend is kind",
+  "a friend is trusted",
+  "a baby needs care",
+  "a child needs care",
+  "a teacher is used for teaching",
+  "a greeting is used for starting a talk",
+  "a goodbye is used for ending a talk",
+  "a thank you is polite",
+  "shouting is rude",
+  "a hug is warm",
+  "a frown is unhappy",
+  "a promise needs trust",
+  "a team needs trust",
+  "a family is close",
+  "a party is loud",
+  "a library is quiet",
+  "a friend is a person",
+  "a teacher is a person",
+  "a doctor is a person",
+  "a baby is small",
+  "a party is a kind of event",
+  "a promise is a kind of agreement",
+  "a hug is soft"
+ ],
+ "pack_hash": "ce7631c25685d1486251c59072f212ef2cba8a627ed7311f04c4c5cfffaa4f51",
+ "signature": "platform_sign_class_balance_001"
+}

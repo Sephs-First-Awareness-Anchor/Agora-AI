@@ -296,7 +296,10 @@ class PlatformHomeScreen(Screen):
             background_color=(0, 0, 0, 0),
             size_hint=(1, 1)
         )
-        btn.bind(on_release=lambda x: print(f'[HOME] {title}'))
+        if title == 'Classes':
+            btn.bind(on_release=self._open_classes)
+        else:
+            btn.bind(on_release=lambda x: print(f'[HOME] {title}'))
         card.add_widget(btn)
         
         return card
@@ -341,6 +344,10 @@ class PlatformHomeScreen(Screen):
         else:
             app.screen_manager.current = "onboarding"
     
+    def _open_classes(self, *args):
+        """Class packs the owner unlocks and connects the companion to (screens/classroom.py)."""
+        App.get_running_app().screen_manager.current = 'classroom'
+
     def _go_purchase(self, *args):
         app = App.get_running_app()
         app.screen_manager.current = 'purchase'

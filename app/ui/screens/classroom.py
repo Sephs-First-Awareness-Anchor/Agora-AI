@@ -4,8 +4,10 @@ Agora AI Platform - Classroom Screen
 ====================================
 Authored by Sunni (Sir) Morningstar and Cael Devo.
 
-Where the owner feeds the companion datasets to learn from (Dec 13). Each dataset is a
-path: a file picked with the phone's document picker (kept readable across restarts), or
+The platform's Classes tab (Platform Home, Classes card; Sir, Dec 13): the owner unlocks
+class packs with credits and connects the companion to the classroom to learn them
+(engine/agora_classes.py). Below the classes, the owner can also feed it datasets of their
+own (Dec 13). Each dataset is a path: a file picked with the phone's document picker (kept readable across restarts), or
 on a computer a file chosen or typed. "Learn" reads the next lesson of it: the companion
 reads it on a still copy of its map in the background, weighs every fact by its own
 abilities and by the data's quality, and only then writes what it took in onto its map.
@@ -40,7 +42,8 @@ MUTED = (0.7, 0.7, 0.8, 1)
 
 
 class ClassroomScreen(Screen):
-    """Dataset paths, a Learn and Remove for each, Add dataset, and the last results."""
+    """The platform's Classes tab: class packs to unlock with credits and learn, connecting
+    the companion when it isn't awake, the owner's own datasets, and the last results."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -62,17 +65,31 @@ class ClassroomScreen(Screen):
                       color=LINK, size_hint_x=None, width=dp(60))
         back.bind(on_release=self._go_back)
         header.add_widget(back)
-        header.add_widget(Label(text="Classroom", font_size=dp(20), bold=True,
+        header.add_widget(Label(text="Classes", font_size=dp(20), bold=True,
                                 color=(1, 1, 1, 1)))
-        header.add_widget(Label(size_hint_x=None, width=dp(60)))
+        self.credits_label = Label(text="", font_size=dp(13), color=LINK,
+                                   size_hint_x=None, width=dp(96))
+        header.add_widget(self.credits_label)
         root.add_widget(header)
 
-        root.add_widget(Label(
-            text="Give your companion datasets to learn from: text, CSV or JSON files. "
-                 "What it takes in depends on its own strengths and on the data.",
-            font_size=dp(13), color=MUTED, size_hint_y=None, height=dp(44),
-            text_size=(None, None), halign="center", valign="middle"))
+        self.connect_btn = Button(text="Connect your companion", size_hint_y=None,
+                                  height=dp(44), background_color=(0.3, 0.5, 0.9, 1))
+        self.connect_btn.bind(on_release=lambda *_: self.connect_companion())
+        root.add_widget(self.connect_btn)
 
+        scroll = ScrollView(do_scroll_x=False, size_hint_y=0.68)
+        self.body = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
+        self.body.bind(minimum_height=self.body.setter("height"))
+        scroll.add_widget(self.body)
+        root.add_widget(scroll)
+
+        self.class_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
+        self.class_box.bind(minimum_height=self.class_box.setter("height"))
+        self.body.add_widget(self.class_box)
+
+        self.body.add_widget(Label(
+            text="Your own datasets: text, CSV or JSON files.", font_size=dp(13),
+            color=MUTED, size_hint_y=None, height=dp(32)))
         add_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44),
                             spacing=dp(6))
         self.path_input = TextInput(hint_text="Path to a dataset file", multiline=False,
@@ -84,16 +101,14 @@ class ClassroomScreen(Screen):
         add_row.add_widget(self.path_input)
         add_row.add_widget(add_typed)
         add_row.add_widget(pick)
-        root.add_widget(add_row)
+        self.body.add_widget(add_row)
 
-        scroll = ScrollView(do_scroll_x=False, size_hint_y=0.55)
         self.list_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
         self.list_box.bind(minimum_height=self.list_box.setter("height"))
-        scroll.add_widget(self.list_box)
-        root.add_widget(scroll)
+        self.body.add_widget(self.list_box)
 
         self.result_label = Label(text="", font_size=dp(13), color=(1, 1, 1, 0.9),
-                                  size_hint_y=0.45, halign="left", valign="top")
+                                  size_hint_y=0.32, halign="left", valign="top")
         self.result_label.bind(size=lambda w, s: setattr(w, "text_size", (s[0], None)))
         root.add_widget(self.result_label)
 
@@ -103,21 +118,108 @@ class ClassroomScreen(Screen):
         self._head_bg.pos, self._head_bg.size = w.pos, w.size
 
     # ------------------------------------------------------------------ the companion
+    def companion(self):
+        return getattr(App.get_running_app(), "ai_instance", None)
+
     def classroom(self):
-        ai = getattr(App.get_running_app(), "ai_instance", None)
-        return getattr(ai, "classroom", None)
+        return getattr(self.companion(), "classroom", None)
+
+    def desk(self):
+        return getattr(self.companion(), "class_desk", None)
 
     def on_enter(self, *args):
         self.refresh()
         room = self.classroom()
         if room is None:
-            self.result_label.text = "The classroom opens once your companion is awake."
+            self.result_label.text = ("Connect your companion to the classroom to unlock "
+                                      "and learn classes.")
         elif room.lessons and not self.result_label.text:
             from engine.agora_classroom import describe
             last = room.lessons[-1]
             self.result_label.text = f"Last lesson ({last.get('name', '')}): {describe(last)}"
 
+    def connect_companion(self):
+        """Wake the companion (the same activation the companion screen does) and come back
+        to the classroom once it is awake."""
+        app = App.get_running_app()
+        if self.classroom() is not None:
+            self.refresh()
+            return
+        if not getattr(app, "serial_code", "") or not getattr(app, "is_onboarded", False):
+            self.result_label.text = "Meet your companion first, then bring it to class."
+            return
+        self.result_label.text = "Connecting your companion..."
+        if not getattr(app, "_ai_activated", False):
+            first = getattr(app, "_first_boot_pending", False)
+            app._first_boot_pending = False
+            app._activate_ai(first_boot=first)
+        self._wait_for_companion(0)
+
+    def _wait_for_companion(self, tries):
+        if self.classroom() is not None:
+            self.result_label.text = "Your companion is in class."
+            self.refresh()
+        elif tries < 60:
+            Clock.schedule_once(lambda *_: self._wait_for_companion(tries + 1), 0.5)
+        else:
+            self.result_label.text = "Your companion didn't wake. Try again from its screen."
+
     def refresh(self):
+        self.connect_btn.opacity = 0 if self.classroom() is not None else 1
+        self.connect_btn.disabled = self.classroom() is not None
+        self.connect_btn.height = 0 if self.classroom() is not None else dp(44)
+        self._refresh_classes()
+        self._refresh_datasets()
+
+    def _refresh_classes(self):
+        self.class_box.clear_widgets()
+        desk = self.desk()
+        if desk is None:
+            from engine.agora_classes import load_packs
+            items = [{"class_id": k, "name": p.get("name", k), "cost": p.get("cost", 0),
+                      "description": p.get("description", ""), "unlocked": False,
+                      "finished": False, "needs": ""} for k, p in load_packs().items()]
+            self.credits_label.text = ""
+        else:
+            items = desk.catalog()
+            self.credits_label.text = f"{desk.balance()} credits"
+        for c in items:
+            card = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(96),
+                             padding=[dp(10), dp(6)], spacing=dp(2))
+            with card.canvas.before:
+                Color(1, 1, 1, 0.05)
+                bg = RoundedRectangle(pos=card.pos, size=card.size, radius=[dp(14)])
+            card.bind(pos=lambda w, v, bg=bg: setattr(bg, "pos", v),
+                      size=lambda w, v, bg=bg: setattr(bg, "size", v))
+            top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34))
+            title = Label(text=c["name"], bold=True, color=(1, 1, 1, 1), halign="left",
+                          valign="middle", shorten=True)
+            title.bind(size=lambda w, v: setattr(w, "text_size", v))
+            top.add_widget(title)
+            if c["needs"]:
+                btn = Button(text="Locked", size_hint_x=None, width=dp(110), disabled=True)
+            elif c["unlocked"]:
+                btn = Button(text="Learn again" if c["finished"] else "Learn",
+                             size_hint_x=None, width=dp(110))
+                btn.bind(on_release=lambda _b, cid=c["class_id"]: self.learn_class(cid))
+            else:
+                btn = Button(text=f"Unlock {c['cost']}", size_hint_x=None, width=dp(110),
+                             disabled=desk is None)
+                btn.bind(on_release=lambda _b, cid=c["class_id"]: self.unlock(cid))
+            top.add_widget(btn)
+            card.add_widget(top)
+            note = c["description"]
+            if c["needs"]:
+                note = f"Opens after {c['needs']}. " + note
+            elif c["finished"]:
+                note = "Finished. " + note
+            text = Label(text=note, font_size=dp(12), color=MUTED, halign="left",
+                         valign="top")
+            text.bind(size=lambda w, v: setattr(w, "text_size", v))
+            card.add_widget(text)
+            self.class_box.add_widget(card)
+
+    def _refresh_datasets(self):
         self.list_box.clear_widgets()
         room = self.classroom()
         sets = list(room.datasets) if room is not None else []
@@ -141,6 +243,24 @@ class ClassroomScreen(Screen):
             row.add_widget(drop)
             self.list_box.add_widget(row)
 
+    # ------------------------------------------------------------------ classes
+    def unlock(self, class_id: str) -> bool:
+        desk = self.desk()
+        if desk is None:
+            return False
+        ok, msg = desk.unlock(class_id)
+        self.result_label.text = msg
+        self.refresh()
+        return ok
+
+    def learn_class(self, class_id: str, background: bool = True):
+        desk, room = self.desk(), self.classroom()
+        if desk is None or self._busy:
+            return
+        name = desk.packs.get(class_id, {}).get("name", class_id)
+        base = room.snapshot()                      # taken here, where the talk runs
+        self._run(name, lambda: desk.connect(class_id, base=base), desk.finish, background)
+
     # ------------------------------------------------------------------ adding
     def add_path(self, path: str, name: str = "") -> bool:
         room = self.classroom()
@@ -150,7 +270,7 @@ class ClassroomScreen(Screen):
             self.result_label.text = "I couldn't find a file at that path."
             return False
         room.add_dataset(path, name)
-        self.refresh()
+        self._refresh_datasets()
         self.result_label.text = f"Added {name or os.path.basename(path)}. Tap Learn to start."
         return True
 
@@ -164,7 +284,7 @@ class ClassroomScreen(Screen):
         if room is not None:
             room.remove_dataset(d.get("path", ""))
             self._release_android(d.get("path", ""))
-            self.refresh()
+            self._refresh_datasets()
             self.result_label.text = (f"Removed {d.get('name', '')}. What it learned from "
                                       "it stays on its map.")
 
@@ -278,36 +398,44 @@ class ClassroomScreen(Screen):
         room = self.classroom()
         if room is None or self._busy:
             return
-        self._busy = True
-        self.result_label.text = f"Reading {d.get('name', '')}..."
         base = room.snapshot()                      # taken here, where the talk runs
+        self._run(d.get("name", ""),
+                  lambda: room.study(d.get("path", ""), d.get("name", ""), base=base),
+                  room.apply, background)
+
+    def _run(self, name, read, keep, background):
+        """Read in the background, then keep the lesson where the conversation runs."""
+        self._busy = True
+        self.result_label.text = f"Reading {name}..."
 
         def work():
             try:
-                plan = room.study(d.get("path", ""), d.get("name", ""), base=base)
-                Clock.schedule_once(lambda *_: self._finish(room, plan, None), 0)
+                plan = read()
+                Clock.schedule_once(lambda *_: self._finish(name, keep, plan, None), 0)
             except Exception as exc:
                 logger.error(f"[CLASSROOM] Lesson failed: {exc}", exc_info=True)
-                Clock.schedule_once(lambda *_, e=exc: self._finish(room, None, e), 0)
+                Clock.schedule_once(lambda *_, e=exc: self._finish(name, keep, None, e), 0)
 
         if background:
             threading.Thread(target=work, daemon=True).start()
         else:
             work()
 
-    def _finish(self, room, plan, error):
+    def _finish(self, name, keep, plan, error):
         self._busy = False
         if error is not None:
-            self.result_label.text = f"I couldn't read that dataset: {error}"
+            self.result_label.text = f"I couldn't read {name}: {error}"
             return
         from engine.agora_classroom import describe
         try:
-            report = room.apply(plan)                # the live map changes only here
+            report = keep(plan)                      # the live map changes only here
         except Exception as exc:
             logger.error(f"[CLASSROOM] Lesson not kept: {exc}", exc_info=True)
             self.result_label.text = f"The lesson couldn't be kept: {exc}"
             return
-        self.result_label.text = f"{plan.get('name', '')}: {describe(report)}"
+        done = " Class finished." if report.get("class_finished") else ""
+        self.result_label.text = f"{name}: {describe(report)}{done}"
+        self.refresh()
 
     def _go_back(self, *args):
-        App.get_running_app().screen_manager.current = "companion"
+        App.get_running_app().screen_manager.current = "platform_home"
