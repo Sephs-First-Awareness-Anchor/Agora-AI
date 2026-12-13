@@ -434,6 +434,8 @@ class ClassroomScreen(Screen):
             self.result_label.text = f"The lesson couldn't be kept: {exc}"
             return
         done = " Class finished." if report.get("class_finished") else ""
+        for a in report.get("achievements", []):
+            done += f" Achievement: {a['name']} (+{a['credits']} credits)."
         self.result_label.text = f"{name}: {describe(report)}{done}"
         self.refresh()
 

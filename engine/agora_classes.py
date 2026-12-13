@@ -22,7 +22,10 @@ what it learns grows its map and its reasoning, and the transient rule holds (th
 text is never copied into the companion's folders; only which classes are unlocked and
 finished is kept here). Credits come from the companion's Agora ledger
 (engine/agora_sync/offline_ai_agora_ledger.py), where a finished class goes into the Self
-Growth library.
+Growth library. Sir chose (Dec 13) "Credits, with starter credits": a new owner starts with
+STARTER_CREDITS, and achievements earn more; a finished class checks the class
+achievements (engine/offline_ai_achievements.py) and pays each new one's reward_credits
+into the ledger.
 """
 from __future__ import annotations
 
@@ -38,7 +41,8 @@ logger = logging.getLogger(__name__)
 
 PACK_DIR = Path(__file__).resolve().parent / "data" / "classes"
 FILE_NAME = "classes.json"
-STARTER_CREDITS = 0            # credits a new owner starts with (Sir's call, Dec 13)
+STARTER_CREDITS = 150          # a new owner's credits, enough for a pack or two (Sir, Dec 13:
+                               # "Credits, with starter credits"); achievements earn more
 ORIGIN = "class"               # the map's source for what a class taught
 DOMAIN_CATEGORY = {            # what the ledger's Self Growth library files it under
     "words": "lexical_pattern", "audio": "audio_competency",
@@ -209,7 +213,26 @@ class ClassDesk:
                         [ExchangeCategory(c) for c in cats], credits_cost=0)
                 except Exception as exc:
                     logger.warning(f"[CLASSES] Completion not logged: {exc}")
+            report["achievements"] = self._reward(cid)
         return report
+
+    def _reward(self, class_id: str) -> List[Dict]:
+        """Check the class achievements and pay each new one's reward into the ledger."""
+        check = getattr(self.achievements, "check_class_achievements", None)
+        if check is None:
+            return []
+        out = []
+        try:
+            from engine.offline_ai_achievements import ACHIEVEMENT_DEFINITIONS
+            for ach in check(class_id) or []:
+                reward = int(ACHIEVEMENT_DEFINITIONS.get(ach.achievement_type, {})
+                             .get("reward_credits", 0))
+                if reward and self.ledger is not None:
+                    self.ledger.grant_credits(reward, f"achievement: {ach.name}")
+                out.append({"name": ach.name, "credits": reward})
+        except Exception as exc:
+            logger.warning(f"[CLASSES] Achievements not checked: {exc}")
+        return out
 
     def learn(self, class_id: str) -> Dict:
         return self.finish(self.connect(class_id))

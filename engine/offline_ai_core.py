@@ -549,15 +549,23 @@ class OfflineAI:
         # The Classes tab (engine/agora_classes.py): class packs the owner unlocks with
         # credits from the Agora ledger, learned through the classroom as class knowledge.
         self.class_desk = None
+        self.achievements = None
         if self.classroom is not None:
             try:
                 from .agora_classes import ClassDesk
                 from .agora_sync.offline_ai_agora_ledger import AgoraLedger
                 self.agora_ledger = AgoraLedger(
                     self.account_id, str(self.storage_dir / self.account_id / "agora"))
+                self.achievements = None
+                try:
+                    from .offline_ai_achievements import AchievementManager
+                    self.achievements = AchievementManager(
+                        self, str(self.storage_dir / self.account_id / "achievements"))
+                except Exception as e:
+                    logger.error(f"[OFFLINE AI] Achievements unavailable: {e}")
                 self.class_desk = ClassDesk(
                     self.classroom, str(self.storage_dir / self.account_id / "classroom"),
-                    ledger=self.agora_ledger)
+                    ledger=self.agora_ledger, achievements=self.achievements)
             except Exception as e:
                 logger.error(f"[OFFLINE AI] Classes unavailable: {e}")
         # The phone (engine/agora_phone.py): opening apps, searches, alarms, timers,

@@ -21,7 +21,9 @@ The roster covers, in one pass on throwaway companions:
               spends credits once and is refused when short or before its achievement;
               a class is learned as class knowledge a later dataset can't override; a
               finished class goes into the ledger's Self Growth library; unlocks survive a
-              reopen without a second set of starter credits; no pack text on disk
+              reopen without a second set of starter credits; a new owner starts with
+              the starter credits and the first finished class pays its achievement's
+              credits (Sir, Dec 13: "Credits, with starter credits"); no pack text on disk
   screen      the Classes tab unlocks and learns a class, adds a dataset path and runs a
               lesson, and Platform Home's Classes card opens it
 Each roster line says exactly what went wrong.
@@ -296,6 +298,24 @@ class TestClassroom(unittest.TestCase):
               "classes: unlocks and finished classes were lost on reopen")
         check(again_desk.balance() == 70,
               f"classes: reopening granted starter credits again ({again_desk.balance()})")
+        from engine.agora_classes import STARTER_CREDITS
+        from engine.offline_ai_achievements import AchievementManager
+        _, room_n, home_n = self.companion("new_owner", DEFAULT, ["companion"])
+        ledger_n = AgoraLedger("new_owner", os.path.join(home_n, "agora"))
+        desk_n = ClassDesk(room_n, os.path.join(home_n, "classroom"), ledger=ledger_n,
+                           achievements=AchievementManager(None,
+                                                           os.path.join(home_n, "ach")))
+        check(STARTER_CREDITS >= 100 and desk_n.balance() == STARTER_CREDITS,
+              f"classes: a new owner starts with {desk_n.balance()} credits")
+        desk_n.unlock(lang)
+        rn = desk_n.learn(lang)
+        paid = sum(a["credits"] for a in rn.get("achievements", []))
+        check(paid > 0 and desk_n.balance() == STARTER_CREDITS - 50 + paid,
+              f"classes: the first finished class paid {rn.get('achievements')} "
+              f"(balance {desk_n.balance()})")
+        rn2 = desk_n.finish(desk_n.connect(lang))
+        check(not rn2.get("achievements"), "classes: learning a class again paid again")
+
         pack_lines = [l for p in packs.values() for l in p["statements"]
                       if len(l.split()) >= 4]
         for dirpath, _, files in os.walk(home_c):

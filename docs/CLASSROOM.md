@@ -40,9 +40,13 @@ datasets of their own. Both go through the same learning engine.
   match its hash, that isn't of CLASS origin, or that would be shareable is refused.
 - **Credits.** Unlocking spends credits from the companion's Agora ledger, once; a class
   costs nothing to learn again. A class with a requirement (Social Balance needs the first
-  meet) stays locked until the achievement exists. How owners get credits (starter credits,
-  credits only, or real money through the store) is Sir's call; starter credits are 0 until
-  then.
+  meet) stays locked until the achievement exists. How owners get credits, Sir's pick
+  (Dec 13): "Credits, with starter credits". A new owner starts with 150, enough for a
+  pack or two, and achievements earn more: finishing a class checks the class achievements
+  and pays each new one's reward into the ledger (the first class, "Student", pays 15;
+  ten classes, "Class Collector", pays 50). Meets between companions will earn credits and
+  open Social Balance Training once companion-to-companion meets run in the app; that
+  part of the platform isn't live yet.
 - **Connecting.** If the companion isn't awake when the tab opens, **Connect your
   companion** wakes it. **Learn** reads the pack in the background on a still copy of the
   map, weighed by the companion's own abilities exactly as a dataset is, and writes it on
