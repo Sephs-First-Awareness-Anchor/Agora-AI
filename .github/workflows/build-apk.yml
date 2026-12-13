@@ -131,6 +131,17 @@ jobs:
             "$CODE" "${GITHUB_SHA::7}" "$GITHUB_RUN_NUMBER" > app/build_info.json
           cat app/build_info.json
 
+      - name: Give Gradle enough memory to package the APK
+        run: |
+          set -euxo pipefail
+          # The package step's "IncrementalSplitterRunnable" failures were Gradle
+          # running out of heap (Dec 13, run 49049216816: java.lang.OutOfMemoryError:
+          # Java heap space), on the daemon's 512 MB default. The user-level
+          # gradle.properties outranks the one p4a writes into the project.
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          cat ~/.gradle/gradle.properties
+
       - name: Drop the packaged app from the restored cache
         run: |
           set -euxo pipefail
