@@ -60,12 +60,13 @@ What an owner can earn today, offline:
 | Student | finish a first class | common (1) | 15 |
 | Good Company | talk with the companion on 3 different days | common (1) | 10 |
 | Steady Company | talk with it on 7 different days | uncommon (2) | 25 |
+| Old Friends | talk with it on 30 different days | rare (3) | 50 |
 
-So everything an owner can earn offline today comes to level 4: a week of days talking
-(1 + 2) and a first class (1). Level 5 waits for meet achievements (a first meet is 1
-more; streaks and partners count too) once companions meet in the app, or for the class
-collector once more classes exist. The two companionship achievements (Dec 14) keep only
-the dates the owner talked, never what was said.
+So a month of days talking reaches level 6 (1 + 2 + 3) and earns the add-on; Sir said
+"Add it" to Old Friends (Dec 14) so level 5 is reachable offline. A week of talk and a
+first class come to level 4; once companions meet in the app, a first meet (1) on top
+reaches 5 sooner, and streaks, partners and the class collector count too. The
+companionship achievements keep only the dates the owner talked, never what was said.
 
 Without the add-on, a phone request is answered with the level it comes at and the level
 the companion is at. The level and the achievements are set in LEVELS

@@ -35,12 +35,14 @@ Bug roster:
                       the app as usual; the admin account has it, as the build had;
                       (Sir, Dec 14) an owner earns it at an achievement level, made
                       later to level 5: a week of talk and a first class (level 4)
-                      do not reach it, a first meet on top does; the talk pays the
+                      do not reach it, a first meet on top does, and so does a
+                      month of talk alone (Old Friends, Sir's "Add it"); the talk pays the
                       achievements' credits; earned, it is kept after a restart; the
                       companion still answers when its name is called
 """
 
 import sys
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -264,6 +266,21 @@ class PhoneHelpTest(unittest.TestCase):
                     check("P10 add-on", ach.level() == 4 and not addons.has("assistant"),
                           f"a week and a class: level {ach.level()}, assistant "
                           f"{addons.has('assistant')}")
+                    with tempfile.TemporaryDirectory() as alone:    # a month of talk alone
+                        from engine.offline_ai_achievements import AchievementManager
+                        from engine.agora_addons import AddOns
+                        month = AchievementManager("month", alone)
+                        solo = AddOns(os.path.join(alone, "addons"), achievements=month)
+                        for d in range(29):
+                            month.check_talk_achievements(f"2026-10-{d + 1:02d}")
+                        check("P10 add-on", month.level() == 3 and not solo.has("assistant"),
+                              f"29 days: level {month.level()}, assistant "
+                              f"{solo.has('assistant')}")
+                        new = month.check_talk_achievements("2026-10-30")
+                        check("P10 add-on", month.level() == 6 and solo.has("assistant")
+                              and [a.name for a in new] == ["Old Friends"],
+                              f"30 days: level {month.level()}, new {[a.name for a in new]}, "
+                              f"assistant {solo.has('assistant')}")
                     ach.check_meet_achievements("partner_one")           # a first meet
                     check("P10 add-on", ach.level() == 5 and addons.has("assistant"),
                           f"and a first meet: level {ach.level()}, assistant "

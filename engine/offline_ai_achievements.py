@@ -51,6 +51,7 @@ class AchievementType(Enum):
     # Companionship achievements (Dec 14): days the owner talked with it
     GOOD_COMPANY = "good_company"          # talked on 3 different days
     STEADY_COMPANY = "steady_company"      # talked on 7 different days
+    OLD_FRIENDS = "old_friends"            # talked on 30 different days
 
     # Growth achievements
     TEMPLATE_PIONEER = "template_pioneer"
@@ -175,6 +176,16 @@ ACHIEVEMENT_DEFINITIONS: Dict[AchievementType, Dict[str, Any]] = {
         "icon": "🤝",
         "condition": "talk_days_7",
         "reward_credits": 25
+    },
+    # Sir (Dec 14) moved the Digital Assistant to level 5 and said "Add it" to a month of
+    # talk, so an owner can reach that level offline before meets work in the app.
+    AchievementType.OLD_FRIENDS: {
+        "name": "Old Friends",
+        "description": "Talked with your companion on 30 different days",
+        "rarity": AchievementRarity.RARE,
+        "icon": "🌳",
+        "condition": "talk_days_30",
+        "reward_credits": 50
     },
     AchievementType.TEMPLATE_PIONEER: {
         "name": "Template Pioneer",
@@ -527,7 +538,8 @@ class AchievementManager:
         self.talk_days_total += 1
         new_achievements = []
         for need, kind in ((3, AchievementType.GOOD_COMPANY),
-                           (7, AchievementType.STEADY_COMPANY)):
+                           (7, AchievementType.STEADY_COMPANY),
+                           (30, AchievementType.OLD_FRIENDS)):
             if self.talk_days_total >= need:
                 ach = self.award_achievement(kind, {"talk_days": self.talk_days_total})
                 if ach:
@@ -696,6 +708,11 @@ class AchievementManager:
         
         if ach_type == AchievementType.HYBRID_CREATOR:
             return {"current": self.hybrids_discovered, "target": 10}
+
+        talk = {AchievementType.GOOD_COMPANY: 3, AchievementType.STEADY_COMPANY: 7,
+                AchievementType.OLD_FRIENDS: 30}
+        if ach_type in talk:
+            return {"current": self.talk_days_total, "target": talk[ach_type]}
         
         return {"current": 0, "target": 1}
     
