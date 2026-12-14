@@ -7,6 +7,13 @@ add on not shipped with the Ai by default maintaining the voice recognition and 
 to name summons." And: "Maintain the current build and all that access to my
 administration account tho."
 
+Sir (Dec 14): "it should be like A Earned thing maybe through Achievements, once you hit a
+certain achievement level, I don't know, let's try that out". So an owner earns the
+Digital Assistant at achievement level 3 (engine/offline_ai_achievements.py: each earned
+achievement counts by rarity, common 1, uncommon 2, rare 3, epic 5, legendary 8). Today
+that is, for instance, a week of days talking with the companion (Good Company 1 and
+Steady Company 2), or the first class and a week. The level is a trial, set in LEVELS.
+
 So the companion every owner gets keeps its voice recognition and answers when its name
 is called (engine/offline_ai_runtime.py), and the Digital Assistant add-on carries what
 makes it the phone's assistant (engine/agora_phone.py): opening apps, web searches,
@@ -28,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 FILE_NAME = "addons.json"
 ASSISTANT = "assistant"
+LEVELS = {ASSISTANT: 3}        # the achievement level that earns each add-on (a trial)
 CATALOG: Dict[str, Dict[str, str]] = {
     ASSISTANT: {
         "name": "Digital Assistant",
@@ -38,18 +46,20 @@ CATALOG: Dict[str, Dict[str, str]] = {
     },
 }
 NOT_ADDED = {
-    ASSISTANT: ("That's part of the Digital Assistant add-on, which isn't on this companion "
-                "yet. I can still hear you and come when you call my name."),
+    ASSISTANT: ("That's part of the Digital Assistant add-on, which comes with achievement "
+                "level {need}; we're at level {level}. I can still hear you and come when "
+                "you call my name."),
 }
 
 
 class AddOns:
     """Which add-ons this companion has. The admin account has them all."""
 
-    def __init__(self, data_dir: str, admin: bool = False,
+    def __init__(self, data_dir: str, admin: bool = False, achievements=None,
                  clock: Callable[[], float] = time.time):
         self.data_dir = data_dir
         self.admin = bool(admin)
+        self.achievements = achievements
         self._clock = clock
         self.added: Dict[str, Dict] = {}
         self._load()
@@ -73,8 +83,27 @@ class AddOns:
             json.dump({"added": self.added}, f, indent=1)
         os.replace(tmp, self._path())
 
+    def level(self) -> int:
+        try:
+            return int(self.achievements.level()) if self.achievements is not None else 0
+        except Exception:
+            return 0
+
     def has(self, addon_id: str) -> bool:
-        return addon_id in CATALOG and (self.admin or addon_id in self.added)
+        if addon_id not in CATALOG:
+            return False
+        if self.admin or addon_id in self.added:
+            return True
+        need = LEVELS.get(addon_id)
+        level = self.level()
+        if need is not None and level >= need:        # earned; kept from now on
+            self.add(addon_id, f"achievement level {level}")
+            return True
+        return False
+
+    def not_added(self, addon_id: str) -> str:
+        """The companion's line when asked for an add-on it doesn't have."""
+        return NOT_ADDED[addon_id].format(need=LEVELS.get(addon_id, 0), level=self.level())
 
     def add(self, addon_id: str, how: str) -> bool:
         """Add an add-on to this companion; how records the way it was obtained."""
@@ -93,7 +122,7 @@ class AddOns:
 
     def catalog(self) -> List[Dict]:
         return [{"addon_id": k, "name": v["name"], "description": v["description"],
-                 "added": self.has(k)} for k, v in CATALOG.items()]
+                 "added": self.has(k), "level": LEVELS.get(k)} for k, v in CATALOG.items()]
 
 
 class _DryDevice:

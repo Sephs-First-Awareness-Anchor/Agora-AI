@@ -48,6 +48,10 @@ class AchievementType(Enum):
     CLASS_COLLECTOR = "class_collector"    # 10 classes completed
     SPECIALIZATION_MASTER = "specialization_master"
     
+    # Companionship achievements (Dec 14): days the owner talked with it
+    GOOD_COMPANY = "good_company"          # talked on 3 different days
+    STEADY_COMPANY = "steady_company"      # talked on 7 different days
+
     # Growth achievements
     TEMPLATE_PIONEER = "template_pioneer"
     HYBRID_CREATOR = "hybrid_creator"
@@ -156,6 +160,22 @@ ACHIEVEMENT_DEFINITIONS: Dict[AchievementType, Dict[str, Any]] = {
         "condition": "specialization_maxed",
         "reward_credits": 150
     },
+    AchievementType.GOOD_COMPANY: {
+        "name": "Good Company",
+        "description": "Talked with your companion on 3 different days",
+        "rarity": AchievementRarity.COMMON,
+        "icon": "☕",
+        "condition": "talk_days_3",
+        "reward_credits": 10
+    },
+    AchievementType.STEADY_COMPANY: {
+        "name": "Steady Company",
+        "description": "Talked with your companion on 7 different days",
+        "rarity": AchievementRarity.UNCOMMON,
+        "icon": "🤝",
+        "condition": "talk_days_7",
+        "reward_credits": 25
+    },
     AchievementType.TEMPLATE_PIONEER: {
         "name": "Template Pioneer",
         "description": "Created 50 unique templates",
@@ -181,6 +201,19 @@ ACHIEVEMENT_DEFINITIONS: Dict[AchievementType, Dict[str, Any]] = {
         "reward_credits": 25
     },
 }
+
+
+# The achievement level (Dec 14): each earned achievement adds points by its rarity.
+# Sir (Dec 14) on the Digital Assistant add-on: "it should be like A Earned thing maybe
+# through Achievements, once you hit a certain achievement level" (engine/agora_addons.py).
+RARITY_POINTS: Dict[AchievementRarity, int] = {
+    AchievementRarity.COMMON: 1,
+    AchievementRarity.UNCOMMON: 2,
+    AchievementRarity.RARE: 3,
+    AchievementRarity.EPIC: 5,
+    AchievementRarity.LEGENDARY: 8,
+}
+TALK_DAYS_KEPT = 31        # only the most recent days are kept, enough for the checks
 
 
 # ============================================================================
@@ -299,6 +332,10 @@ class AchievementManager:
         
         # Class tracking
         self.classes_completed: int = 0
+
+        # Days the owner talked with it (dates only, nothing that was said)
+        self.talk_days: List[str] = []
+        self.talk_days_total: int = 0
         
         # Growth tracking
         self.templates_created: int = 0
@@ -476,6 +513,28 @@ class AchievementManager:
         
         return new_achievements
     
+    def level(self) -> int:
+        """The achievement level: the points of every earned achievement, by rarity."""
+        return sum(RARITY_POINTS.get(a.rarity, 1) for a in self.achievements)
+
+    def check_talk_achievements(self, day: Optional[str] = None) -> List[Achievement]:
+        """Note a day the owner talked with it; award the companionship achievements.
+        Called on each turn of conversation; does nothing more on a day already noted."""
+        day = day or time.strftime("%Y-%m-%d")
+        if day in self.talk_days:
+            return []
+        self.talk_days = (self.talk_days + [day])[-TALK_DAYS_KEPT:]
+        self.talk_days_total += 1
+        new_achievements = []
+        for need, kind in ((3, AchievementType.GOOD_COMPANY),
+                           (7, AchievementType.STEADY_COMPANY)):
+            if self.talk_days_total >= need:
+                ach = self.award_achievement(kind, {"talk_days": self.talk_days_total})
+                if ach:
+                    new_achievements.append(ach)
+        self._save_state()
+        return new_achievements
+
     def check_growth_achievements(self) -> List[Achievement]:
         """Check for growth-related achievements."""
         new_achievements = []
@@ -582,6 +641,8 @@ class AchievementManager:
             "classes_completed": self.classes_completed,
             "templates_created": self.templates_created,
             "hybrids_discovered": self.hybrids_discovered,
+            "talk_days": self.talk_days_total,
+            "level": self.level(),
             "introvert_score": self._get_introvert_score(),
             "extrovert_score": self._get_extrovert_score()
         }
@@ -651,6 +712,8 @@ class AchievementManager:
             "classes_completed": self.classes_completed,
             "templates_created": self.templates_created,
             "hybrids_discovered": self.hybrids_discovered,
+            "talk_days": self.talk_days,
+            "talk_days_total": self.talk_days_total,
             "saved_at": time.time()
         }
         
@@ -677,6 +740,8 @@ class AchievementManager:
             self.classes_completed = state.get("classes_completed", 0)
             self.templates_created = state.get("templates_created", 0)
             self.hybrids_discovered = state.get("hybrids_discovered", 0)
+            self.talk_days = list(state.get("talk_days", []))
+            self.talk_days_total = int(state.get("talk_days_total", len(self.talk_days)))
             
             logger.info(f"[ACHIEVEMENTS] Loaded {len(self.achievements)} achievements")
         except Exception as e:

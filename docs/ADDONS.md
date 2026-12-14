@@ -41,8 +41,34 @@ admin account after the companion wakes, the response composer checks it before 
 is touched, and the app checks it on the assist button. A sentence is recognized as a
 phone request by running it past the phone talk with a phone that reads and does nothing.
 
-How other owners obtain the add-on is still Sir's call; until then only the admin account
-has it.
+## Earned through achievements (Dec 14, a trial)
+
+Sir:
+
+> it should be like A Earned thing maybe through Achievements, once you hit a certain
+> achievement level, I don't know, let's try that out
+
+An owner earns the Digital Assistant at **achievement level 3**. The level is the points of
+every earned achievement by rarity: common 1, uncommon 2, rare 3, epic 5, legendary 8
+(engine/offline_ai_achievements.py). Once earned it is kept.
+
+What an owner can earn today, offline:
+
+| Achievement | How | Rarity (points) | Credits |
+|---|---|---|---|
+| Student | finish a first class | common (1) | 15 |
+| Good Company | talk with the companion on 3 different days | common (1) | 10 |
+| Steady Company | talk with it on 7 different days | uncommon (2) | 25 |
+
+So a week of days talking with the companion reaches level 3 (1 + 2), and a first class
+with three days of talk is level 2. Meet achievements (first meet, streaks, partners) and
+the class collector count too once companions meet in the app and more classes exist.
+The two companionship achievements are new (Dec 14) so the level can be reached today;
+they keep only the dates the owner talked, never what was said.
+
+Without the add-on, a phone request is answered with the level it comes at and the level
+the companion is at. The level and the achievements are set in LEVELS
+(engine/agora_addons.py) and ACHIEVEMENT_DEFINITIONS, to tune after the trial.
 
 `tests/test_phone_help.py` roster line P10 checks the add-on; `tests/test_classroom.py`
 checks that only the admin account sees and adds its own datasets.

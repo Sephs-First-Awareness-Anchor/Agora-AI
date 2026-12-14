@@ -33,7 +33,9 @@ Bug roster:
                       add-on: a companion without it says so and touches nothing on
                       the phone, ordinary talk is unchanged, the assist button opens
                       the app as usual; the admin account has it, as the build had;
-                      added, it is kept after a restart; the companion still answers
+                      (Sir, Dec 14) an owner earns it at achievement level 3: a week
+                      of days talking reaches it and pays the achievements' credits;
+                      earned, it is kept after a restart; the companion still answers
                       when its name is called
 """
 
@@ -234,7 +236,7 @@ class PhoneHelpTest(unittest.TestCase):
                     ai.phone.device = phone
                     before = len(phone.started)
                     r = ai.compose_reply(ai.process_input("open YouTube"))
-                    check("P10 add-on", "Digital Assistant add-on" in r
+                    check("P10 add-on", "Digital Assistant add-on" in r and "level 3" in r
                           and len(phone.started) == before, f"no add-on, open -> {r!r}")
                     r = ai.compose_reply(ai.process_input("set a timer for ten minutes"))
                     check("P10 add-on", "add-on" in r and len(phone.started) == before,
@@ -245,7 +247,21 @@ class PhoneHelpTest(unittest.TestCase):
                     check("P10 add-on", addons.has("assistant"),
                           "the admin account lacks the assistant")
                     addons.admin = False
-                    addons.add("assistant", "test")
+                    ach = ai.achievements
+                    for d in range(1, 6):        # today's talk and five earlier days
+                        ach.check_talk_achievements(f"2026-11-0{d}")
+                    check("P10 add-on", ach.level() == 1 and not addons.has("assistant"),
+                          f"after six days: level {ach.level()}, assistant "
+                          f"{addons.has('assistant')}")
+                    credits = ai.agora_ledger.get_credit_balance() \
+                        if ai.agora_ledger is not None else None
+                    ai._note_talk_day("2026-11-06")              # a seventh day
+                    check("P10 add-on", ach.level() == 3 and addons.has("assistant"),
+                          f"after a week: level {ach.level()}, assistant "
+                          f"{addons.has('assistant')}")
+                    check("P10 add-on", credits is not None and
+                          ai.agora_ledger.get_credit_balance() == credits + 25,
+                          "Steady Company paid no credits into the ledger")
                 if ai.phone is not None:
                     ai.phone.device = phone
                     ai.phone._clock = lambda: NOON
@@ -267,8 +283,9 @@ class PhoneHelpTest(unittest.TestCase):
             from tests.test_map_in_app import _companion as again
             ai, _ = again(root, committed)
             try:
-                check("P10 add-on", ai.addons is not None and ai.addons.has("assistant"),
-                      "the added assistant was lost on restart")
+                check("P10 add-on", ai.addons is not None and ai.addons.has("assistant")
+                      and "assistant" in ai.addons.added,
+                      "the earned assistant was lost on restart")
                 ai.phone.device = phone
                 ai.phone._clock = lambda: NOON + 3600
                 before, at = ai.phone.remembered("battery")

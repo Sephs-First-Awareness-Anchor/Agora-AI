@@ -550,6 +550,7 @@ class OfflineAI:
         # credits from the Agora ledger, learned through the classroom as class knowledge.
         self.class_desk = None
         self.achievements = None
+        self.agora_ledger = None
         if self.classroom is not None:
             try:
                 from .agora_classes import ClassDesk
@@ -570,9 +571,17 @@ class OfflineAI:
                 logger.error(f"[OFFLINE AI] Classes unavailable: {e}")
         # Add-ons (engine/agora_addons.py): the Digital Assistant is one, not shipped by
         # default; the app marks the admin account, which has them all.
+        if self.achievements is None:
+            try:
+                from .offline_ai_achievements import AchievementManager
+                self.achievements = AchievementManager(
+                    self, str(self.storage_dir / self.account_id / "achievements"))
+            except Exception as e:
+                logger.error(f"[OFFLINE AI] Achievements unavailable: {e}")
         try:
             from .agora_addons import AddOns
-            self.addons = AddOns(str(self.storage_dir / self.account_id / "addons"))
+            self.addons = AddOns(str(self.storage_dir / self.account_id / "addons"),
+                                 achievements=self.achievements)
         except Exception as e:
             logger.error(f"[OFFLINE AI] Add-ons unavailable: {e}")
             self.addons = None
@@ -1306,6 +1315,23 @@ class OfflineAI:
                 if self.competency is not None:
                     self.competency.observe("grounding", f"{lexeme}~{percept}")
     
+    def _note_talk_day(self, day: Optional[str] = None) -> None:
+        """A day the owner talked with it counts toward the companionship achievements;
+        each new one pays its credits into the Agora ledger (engine/offline_ai_achievements.py)."""
+        ach = getattr(self, "achievements", None)
+        if ach is None:
+            return
+        try:
+            from .offline_ai_achievements import ACHIEVEMENT_DEFINITIONS
+            for a in ach.check_talk_achievements(day):
+                reward = int(ACHIEVEMENT_DEFINITIONS.get(a.achievement_type, {})
+                             .get("reward_credits", 0))
+                ledger = getattr(self, "agora_ledger", None)
+                if reward and ledger is not None:
+                    ledger.grant_credits(reward, f"achievement: {a.name}")
+        except Exception as e:
+            logger.error(f"[OFFLINE AI] Talk achievements not checked: {e}")
+
     def process_input(self, user_input: str, image_path: Optional[str] = None, voice_fingerprint: Optional[str] = None,
                       audio_metadata: Optional[Dict[str, Any]] = None,
                       visual_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -1343,6 +1369,7 @@ class OfflineAI:
         if len(user_input.split()) > 2: # Simple validity check
             self.valid_turn_count += 1
         self.last_user_input = user_input
+        self._note_talk_day()
 
         # Section 12: UI never injects intents directly.
         # Check source and apply intent inference.

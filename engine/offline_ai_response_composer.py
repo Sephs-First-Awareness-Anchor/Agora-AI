@@ -1134,9 +1134,9 @@ class LearnedResponseComposer:
         phone = getattr(self, "phone", None)
         addons = getattr(self, "addons", None)
         if phone is not None and addons is not None and not addons.has("assistant"):
-            from .agora_addons import NOT_ADDED, asks_assistant
+            from .agora_addons import asks_assistant
             if asks_assistant(user_text):
-                return [Variant("knowledge_answer", NOT_ADDED["assistant"], "",
+                return [Variant("knowledge_answer", addons.not_added("assistant"), "",
                                 {"focus": True, "from_phone": "no_addon"})]
             phone = None
         if phone is not None:
