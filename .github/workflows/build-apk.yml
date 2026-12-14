@@ -151,28 +151,31 @@ jobs:
           # gradle clean; recreating it costs only a few seconds.
           rm -rf .buildozer/android/platform/build-*/dists .buildozer/android/app bin
 
-      - name: Forget the SDK install when the SDK cache did not come back
+      - name: Install the SDK pieces when the SDK cache did not come back
         run: |
           set -euxo pipefail
-          # Buildozer remembers "SDK packages installed" in the local cache's
-          # state.db, but the SDK itself lives in the global cache. When GitHub
-          # evicts the global cache and keeps the local one, Buildozer downloads
-          # a bare SDK and skips installing the platform, so the build fails with
-          # "Requested API target 36 is not available" (Dec 14, run 49348362415).
-          # Dropping that one marker makes Buildozer install the platform again.
-          PLATFORM=~/.buildozer/android/platform/android-sdk/platforms/android-${ANDROID_API}
-          if [ ! -d "$PLATFORM" ] && [ -f .buildozer/state.db ]; then
-            python - <<'EOF'
-          import json
-          path = ".buildozer/state.db"
-          with open(path, encoding="utf-8") as fd:
-              state = json.load(fd)
-          state.pop("android:sdk_installation", None)
-          with open(path, "w", encoding="utf-8") as fd:
-              json.dump(state, fd)
-          print("Cleared android:sdk_installation; Buildozer will install the SDK platform.")
-          EOF
+          # The SDK lives in the global cache. When GitHub evicts it, Buildozer
+          # downloads a bare SDK and then (a) skips the platform install because
+          # the local cache's state.db says it is done (Dec 14, run 49348362415:
+          # "Requested API target 36 is not available"), and (b) picks the newest
+          # listed build tools, now a preview ("build-tools;38.0.0rc1"), which its
+          # sdkmanager can't install, so aidl is missing (run 49349378243).
+          # Install the same command-line tools Buildozer would, then the stable
+          # build tools and the API platform, so Buildozer finds them in place.
+          SDK=~/.buildozer/android/platform/android-sdk
+          BUILD_TOOLS="${ANDROID_API}.0.0"
+          if [ ! -d "$SDK/platforms/android-${ANDROID_API}" ] || [ ! -x "$SDK/build-tools/${BUILD_TOOLS}/aidl" ]; then
+            if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
+              mkdir -p "$SDK"
+              curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
+              unzip -q -o /tmp/cmdtools.zip -d "$SDK"
+            fi
+            yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null || true
+            "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" \
+              "platform-tools" "build-tools;${BUILD_TOOLS}" "platforms;android-${ANDROID_API}"
           fi
+          ls "$SDK/platforms" "$SDK/build-tools"
+          test -x "$SDK/build-tools/${BUILD_TOOLS}/aidl"
 
       - name: Build Debug APK (always logs)
         run: |
