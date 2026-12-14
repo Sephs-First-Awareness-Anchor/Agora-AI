@@ -9,10 +9,12 @@ administration account tho."
 
 Sir (Dec 14): "it should be like A Earned thing maybe through Achievements, once you hit a
 certain achievement level, I don't know, let's try that out". So an owner earns the
-Digital Assistant at achievement level 3 (engine/offline_ai_achievements.py: each earned
-achievement counts by rarity, common 1, uncommon 2, rare 3, epic 5, legendary 8). Today
-that is, for instance, a week of days talking with the companion (Good Company 1 and
-Steady Company 2), or the first class and a week. The level is a trial, set in LEVELS.
+Digital Assistant at an achievement level (engine/offline_ai_achievements.py: each earned
+achievement counts by rarity, common 1, uncommon 2, rare 3, epic 5, legendary 8).
+The trial began at level 3; Sir (Dec 14) chose "Make it later", so it is level 5. What
+an owner earns offline today (a week of talk, Good Company 1 and Steady Company 2, and a
+first class, Student 1) comes to level 4, so the add-on waits for meets in the app (a
+first meet is 1 more) or more classes. The level is set in LEVELS.
 
 So the companion every owner gets keeps its voice recognition and answers when its name
 is called (engine/offline_ai_runtime.py), and the Digital Assistant add-on carries what
@@ -35,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 FILE_NAME = "addons.json"
 ASSISTANT = "assistant"
-LEVELS = {ASSISTANT: 3}        # the achievement level that earns each add-on (a trial)
+LEVELS = {ASSISTANT: 5}        # the achievement level that earns each add-on (Sir: later)
 CATALOG: Dict[str, Dict[str, str]] = {
     ASSISTANT: {
         "name": "Digital Assistant",

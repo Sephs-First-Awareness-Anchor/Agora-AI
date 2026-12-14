@@ -48,7 +48,8 @@ Sir:
 > it should be like A Earned thing maybe through Achievements, once you hit a certain
 > achievement level, I don't know, let's try that out
 
-An owner earns the Digital Assistant at **achievement level 3**. The level is the points of
+An owner earns the Digital Assistant at **achievement level 5**. The trial began at level 3;
+Sir (Dec 14) chose "Make it later". The level is the points of
 every earned achievement by rarity: common 1, uncommon 2, rare 3, epic 5, legendary 8
 (engine/offline_ai_achievements.py). Once earned it is kept.
 
@@ -60,11 +61,11 @@ What an owner can earn today, offline:
 | Good Company | talk with the companion on 3 different days | common (1) | 10 |
 | Steady Company | talk with it on 7 different days | uncommon (2) | 25 |
 
-So a week of days talking with the companion reaches level 3 (1 + 2), and a first class
-with three days of talk is level 2. Meet achievements (first meet, streaks, partners) and
-the class collector count too once companions meet in the app and more classes exist.
-The two companionship achievements are new (Dec 14) so the level can be reached today;
-they keep only the dates the owner talked, never what was said.
+So everything an owner can earn offline today comes to level 4: a week of days talking
+(1 + 2) and a first class (1). Level 5 waits for meet achievements (a first meet is 1
+more; streaks and partners count too) once companions meet in the app, or for the class
+collector once more classes exist. The two companionship achievements (Dec 14) keep only
+the dates the owner talked, never what was said.
 
 Without the add-on, a phone request is answered with the level it comes at and the level
 the companion is at. The level and the achievements are set in LEVELS

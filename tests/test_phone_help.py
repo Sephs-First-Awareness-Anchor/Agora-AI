@@ -33,10 +33,11 @@ Bug roster:
                       add-on: a companion without it says so and touches nothing on
                       the phone, ordinary talk is unchanged, the assist button opens
                       the app as usual; the admin account has it, as the build had;
-                      (Sir, Dec 14) an owner earns it at achievement level 3: a week
-                      of days talking reaches it and pays the achievements' credits;
-                      earned, it is kept after a restart; the companion still answers
-                      when its name is called
+                      (Sir, Dec 14) an owner earns it at an achievement level, made
+                      later to level 5: a week of talk and a first class (level 4)
+                      do not reach it, a first meet on top does; the talk pays the
+                      achievements' credits; earned, it is kept after a restart; the
+                      companion still answers when its name is called
 """
 
 import sys
@@ -236,7 +237,7 @@ class PhoneHelpTest(unittest.TestCase):
                     ai.phone.device = phone
                     before = len(phone.started)
                     r = ai.compose_reply(ai.process_input("open YouTube"))
-                    check("P10 add-on", "Digital Assistant add-on" in r and "level 3" in r
+                    check("P10 add-on", "Digital Assistant add-on" in r and "level 5" in r
                           and len(phone.started) == before, f"no add-on, open -> {r!r}")
                     r = ai.compose_reply(ai.process_input("set a timer for ten minutes"))
                     check("P10 add-on", "add-on" in r and len(phone.started) == before,
@@ -256,8 +257,16 @@ class PhoneHelpTest(unittest.TestCase):
                     credits = ai.agora_ledger.get_credit_balance() \
                         if ai.agora_ledger is not None else None
                     ai._note_talk_day("2026-11-06")              # a seventh day
-                    check("P10 add-on", ach.level() == 3 and addons.has("assistant"),
+                    check("P10 add-on", ach.level() == 3 and not addons.has("assistant"),
                           f"after a week: level {ach.level()}, assistant "
+                          f"{addons.has('assistant')}")
+                    ach.check_class_achievements("class_language_001")   # a first class
+                    check("P10 add-on", ach.level() == 4 and not addons.has("assistant"),
+                          f"a week and a class: level {ach.level()}, assistant "
+                          f"{addons.has('assistant')}")
+                    ach.check_meet_achievements("partner_one")           # a first meet
+                    check("P10 add-on", ach.level() == 5 and addons.has("assistant"),
+                          f"and a first meet: level {ach.level()}, assistant "
                           f"{addons.has('assistant')}")
                     check("P10 add-on", credits is not None and
                           ai.agora_ledger.get_credit_balance() == credits + 25,
