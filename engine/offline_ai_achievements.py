@@ -431,31 +431,34 @@ class AchievementManager:
     
     def check_meet_achievements(self, 
                                 partner_id: str,
-                                ledger: Any = None) -> List[Achievement]:
+                                ledger: Any = None,
+                                day: Optional[str] = None) -> List[Achievement]:
         """
         Check for meet-related achievements.
         
-        Called after each successful exchange.
+        Called after each successful exchange. `day` (YYYY-MM-DD) defaults to today.
         """
         new_achievements = []
         
         # Track partner
         self.unique_partners.add(partner_id)
         
-        # Update streak
-        from datetime import datetime
-        today = datetime.now().strftime("%Y-%m-%d")
+        # Update streak. Sir (Dec 14) "Fix it": "yesterday" was taken as one microsecond
+        # ago (datetime.resolution), so a streak never grew past one day.
+        from datetime import datetime, timedelta
+        today = day or datetime.now().strftime("%Y-%m-%d")
+        yesterday = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
         
         if self.streak.last_meet_date == today:
             # Already met today - no streak change
             pass
-        elif self.streak.last_meet_date == (datetime.now() - datetime.resolution).strftime("%Y-%m-%d"):
+        elif self.streak.last_meet_date == yesterday:
             # Consecutive day
             self.streak.current_streak += 1
-            self.streak.longest_streak = max(self.streak.longest_streak, self.streak.current_streak)
         else:
-            # Streak broken
+            # First meet, or the streak was broken
             self.streak.current_streak = 1
+        self.streak.longest_streak = max(self.streak.longest_streak, self.streak.current_streak)
         
         self.streak.last_meet_date = today
         

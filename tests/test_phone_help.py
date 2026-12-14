@@ -36,7 +36,9 @@ Bug roster:
                       (Sir, Dec 14) an owner earns it at an achievement level, made
                       later to level 5: a week of talk and a first class (level 4)
                       do not reach it, a first meet on top does, and so does a
-                      month of talk alone (Old Friends, Sir's "Add it"); the talk pays the
+                      month of talk alone (Old Friends, Sir's "Add it"); meet streaks
+                      grow on consecutive days and reset after a gap (Sir's "Fix it");
+                      the talk pays the
                       achievements' credits; earned, it is kept after a restart; the
                       companion still answers when its name is called
 """
@@ -267,7 +269,8 @@ class PhoneHelpTest(unittest.TestCase):
                           f"a week and a class: level {ach.level()}, assistant "
                           f"{addons.has('assistant')}")
                     with tempfile.TemporaryDirectory() as alone:    # a month of talk alone
-                        from engine.offline_ai_achievements import AchievementManager
+                        from engine.offline_ai_achievements import (AchievementManager,
+                                                                    AchievementType)
                         from engine.agora_addons import AddOns
                         month = AchievementManager("month", alone)
                         solo = AddOns(os.path.join(alone, "addons"), achievements=month)
@@ -281,6 +284,20 @@ class PhoneHelpTest(unittest.TestCase):
                               and [a.name for a in new] == ["Old Friends"],
                               f"30 days: level {month.level()}, new {[a.name for a in new]}, "
                               f"assistant {solo.has('assistant')}")
+                        days = [f"2026-10-{d:02d}" for d in range(28, 32)] + \
+                               ["2026-11-01", "2026-11-02", "2026-11-03"]
+                        for d in days:                              # seven days running
+                            month.check_meet_achievements("partner_one", day=d)
+                        month.check_meet_achievements("partner_two", day=days[-1])
+                        s = month.streak
+                        check("P10 meet streak", s.current_streak == 7 and s.longest_streak == 7
+                              and month.has_achievement(AchievementType.MEET_STREAK_7),
+                              f"seven days running: streak {s.current_streak}, longest "
+                              f"{s.longest_streak}")
+                        month.check_meet_achievements("partner_one", day="2026-11-05")
+                        check("P10 meet streak", s.current_streak == 1 and s.longest_streak == 7,
+                              f"after a gap: streak {s.current_streak}, longest "
+                              f"{s.longest_streak}")
                     ach.check_meet_achievements("partner_one")           # a first meet
                     check("P10 add-on", ach.level() == 5 and addons.has("assistant"),
                           f"and a first meet: level {ach.level()}, assistant "
