@@ -130,6 +130,10 @@ class SenseMap:
         self._clock = clock
         # the latest scene per sense, restored from the journal after a restart
         self.last: Dict[str, dict] = {}
+        # The camera's steady view right now (who is in front of it, the light, the main
+        # colour), kept apart from what stood out: a steady scene is still seen (Sir's log,
+        # Dec 14: "the AI doesn't interact as if it can see"). Plain numbers, never a picture.
+        self.view: Optional[dict] = None
         for op in language.journal:
             if op and op[0] == "sensed":
                 self.last[op[1]] = dict(op[2])
@@ -188,6 +192,10 @@ class SenseMap:
         perceived. Nothing is written when nothing changed; the features fold into the
         gist and are let go."""
         now = self._clock()
+        if frame:
+            self.view = {"faces": int(frame.get("faces", 0) or 0),
+                         "brightness": frame.get("brightness"),
+                         "color": str(frame.get("color", "") or ""), "t": now}
         got: List[str] = []
         sights: List[Tuple[str, str]] = []
         for label in (seen or [])[:3]:
@@ -751,11 +759,38 @@ class SenseMap:
 
         return f"{lead} {more}".strip()
 
+    def live_view(self) -> str:
+        """The camera's view right now in plain words, or "" when it has shown nothing
+        lately: "I see you. It's dim, and mostly brown around you." """
+        v = self.view
+        if not v or self._clock() - v.get("t", 0) > FRESH["see"]:
+            return ""
+        faces = v.get("faces", 0)
+        lead = ("I see you." if faces == 1 else f"I see {faces} faces." if faces > 1
+                else "I don't see anyone in front of me.")
+        b = v.get("brightness")
+        light = ""
+        if isinstance(b, (int, float)):
+            light = ("It's dark" if b < 0.15 else "It's dim" if b < 0.35
+                     else "It's bright" if b > 0.75 else "")
+        col = v.get("color", "")
+        where = "around you" if faces else "here"
+        shade = f"mostly {col} {where}" if col and col not in ("gray", "grey") else ""
+        if light and shade:
+            return f"{lead} {light}, and {shade}."
+        if light or shade:
+            return f"{lead} {light or shade[:1].upper() + shade[1:]}."
+        return lead
+
     def _see(self, q: dict) -> str:
         fresh = self._fresh("see")
         s = fresh if (fresh and not q["past"]) else self.last.get("see")
+        live = "" if q["past"] else self.live_view()
         if s is None:
-            return "I haven't seen anything stand out yet."
+            if live:
+                return live
+            return ("I haven't seen anything yet. My camera hasn't shown me anything."
+                    if self.view is None else "I haven't seen anything stand out yet.")
         now = s is fresh and not q["past"]
         when = "" if now else f" {_ago(self._clock() - s['t'])}"
         cols = [c for c in s["what"] if is_under(self.g, c, "colour") and c != "colour"]
@@ -781,8 +816,10 @@ class SenseMap:
                 return "Yes, something is moving." if moving else "No, nothing is moving."
             return f"Yes, something moved{when}." if moving else "No, nothing moved."
         if not said:
-            return "I don't see anything new."
+            return live or "I don't see anything new."
         if not fresh and not q["past"]:
+            if live:
+                return f"{live} The last thing that stood out was {listed}{when}."
             return f"Nothing new just now. The last thing I noticed was {listed}{when}."
         return f"I see {listed}." if now else f"I saw {listed}{when}."
 

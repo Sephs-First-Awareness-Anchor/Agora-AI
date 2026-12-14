@@ -109,6 +109,7 @@ logger = logging.getLogger(__name__)
 
 # Seconds a thing must be out of view before seeing it again counts as a new sighting
 SIGHTING_GAP = 3.0
+LIVE_FRAME_SECONDS = 5.0     # a camera frame this recent counts as what it sees now
 
 # ============================================================================
 # SAFE SCHEDULING HELPERS
@@ -756,7 +757,7 @@ class OfflineAIRuntime:
         self._resume_listening = bool(self.listening_enabled)
         self._resume_vision = bool(self.vision)
         try:
-            self.disable_listening(discard=True)
+            self.disable_listening(discard=True, keep_mic=False)
         except Exception as e:
             logger.warning(f"[RUNTIME] Could not stop listening on pause: {e}")
         try:
@@ -2051,6 +2052,46 @@ class OfflineAIRuntime:
         self.on_response_ready(reply)
         return True
 
+    def senses_status(self) -> List[str]:
+        """How the camera and microphone are doing, in plain lines, for the exported log
+        (Sir, Dec 14: is the camera seeing anything, is the mic clipping). Counts and
+        states only; nothing seen or heard."""
+        lines = []
+        vision = self.vision
+        if vision is None:
+            lines.append("Camera: off in this build")
+        else:
+            try:
+                cam = (vision.get_summary() or {}).get("camera", {})
+            except Exception:
+                cam = {}
+            state = cam.get("state", "unknown")
+            lines.append(f"Camera: {state}, {cam.get('frame_count', 0)} frames read since it "
+                         f"started, active {bool(vision.is_active())}")
+            last = getattr(self.scene, "last", None)
+            if last is not None:
+                age = time.time() - (getattr(last, "timestamp", 0) or 0)
+                lines.append(f"Last frame: {age:.0f} s ago, {getattr(last, 'face_count', 0)} "
+                             f"face(s), brightness {getattr(last, 'brightness', 0):.2f}, "
+                             f"mostly {getattr(last, 'color', '') or 'no colour'}")
+            else:
+                lines.append("Last frame: none has reached the companion yet")
+        rec = getattr(self.audio, "recognizer", None)
+        feed = getattr(rec, "feed", None) if rec is not None else None
+        if feed is not None:
+            mode = ("own recording handed to the recognizer" if feed.usable else
+                    "recognizer uses the microphone directly" +
+                    (" (own recording switched off)" if feed.failed else ""))
+            lines.append(f"Microphone: {mode}; {feed.sessions_with_results} heard results")
+        problem = getattr(self.audio, "listen_problem", None)
+        try:
+            problem = problem() if callable(problem) else problem
+        except Exception:
+            problem = None
+        if problem:
+            lines.append(f"Microphone problem: {problem}")
+        return lines
+
     def _visual_context(self) -> Optional[dict]:
         """What was seen in the last few seconds, for grounding words."""
         genome = self._visual_genome()
@@ -2059,14 +2100,19 @@ class OfflineAIRuntime:
         if recent:
             context["objects"] = recent
             context["source"] = "camera"
-            # the frame's plain features, for the gist Agora keeps of what it sees: light,
-            # colour and an 8 by 6 grid of light and dark. Folded into an average and let go.
-            last_frame = getattr(self.scene, "last", None)
-            if last_frame is not None and getattr(last_frame, "features", None):
-                context["frame"] = {"brightness": last_frame.brightness,
-                                    "rgb": list(last_frame.rgb),
-                                    "layout": list(last_frame.features[:48]),
-                                    "faces": int(getattr(last_frame, "face_count", 0) or 0)}
+        # the frame's plain features, for the gist Agora keeps of what it sees: light,
+        # colour and an 8 by 6 grid of light and dark. Folded into an average and let go.
+        # Passed whenever the camera showed a frame lately, not only when something new
+        # stood out, so a steady scene (the owner's face, the room) is still seen (Sir's
+        # log, Dec 14).
+        last_frame = getattr(self.scene, "last", None)
+        if last_frame is not None and getattr(last_frame, "features", None) \
+                and time.time() - (getattr(last_frame, "timestamp", 0) or 0) <= LIVE_FRAME_SECONDS:
+            context["frame"] = {"brightness": last_frame.brightness,
+                                "rgb": list(last_frame.rgb),
+                                "color": getattr(last_frame, "color", ""),
+                                "layout": list(last_frame.features[:48]),
+                                "faces": int(getattr(last_frame, "face_count", 0) or 0)}
         hearing = self._hearing()
         sound = hearing.recent_sound() if hearing is not None else None
         if sound is not None:
@@ -2398,13 +2444,20 @@ class OfflineAIRuntime:
         
         return True
     
-    def disable_listening(self, discard: bool = False) -> bool:
-        """Disable listening. discard=True drops words half-heard (before speaking)."""
+    def disable_listening(self, discard: bool = False, keep_mic: Optional[bool] = None) -> bool:
+        """Disable listening. discard=True drops words half-heard (before speaking), and
+        then keeps Agora's own recording running, muted, so listening comes back without
+        clipping the owner's first words (Sir's log, Dec 14). keep_mic=False lets go of the
+        microphone (the app going to the background)."""
+        keep = discard if keep_mic is None else keep_mic
         if self.listening_enabled:
             try:
-                self.audio.stop_listening(discard=discard)
+                self.audio.stop_listening(discard=discard, keep_mic=keep)
             except TypeError:
-                self.audio.stop_listening()
+                try:
+                    self.audio.stop_listening(discard=discard)
+                except TypeError:
+                    self.audio.stop_listening()
             self.listening_enabled = False
         return True
     

@@ -102,7 +102,12 @@ about as into over under up down out off just very really too also again what
 when where why how who whom which some any all each every more most much many
 like get got go going went come came make made know think want say said tell
 told thing things one ones lot well oh ok okay hey hi hello thanks thank please
+yeah yep yup yea nah nope huh hmm hmmm um umm uh uhh ah aw wow sure guess anyway anyways
+alright gonna wanna kinda sorta actually basically literally totally maybe because cause
+favorite favourite fave
 """.split())
+# The fillers on the last two lines came from Sir's log (Dec 14): "yeah" was taken as what
+# a sentence was about ("I don't know much about yeah yet", "I like hearing about yeah").
 
 # Intent families. Hybrid intents resolve to the families of their two bases.
 INTENT_FAMILY = {
@@ -237,6 +242,15 @@ MEMORY_ANSWER_FRAMES = {
                     "I don't know that yet. Is {who} a {kind}?"],
     "name": ["{Who}'s name is {name}."],
 }
+# Sir's log (Dec 14): a favourite is kept, and asked about, so its reason can follow;
+# the reason, when it comes, is handed back with the fact it explains.
+FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}. Why {value}?",
+                   "{Value}! Good to know that's {owner} favorite {thing}. What do you like about it?"]
+# Someone else's favourite: kept, without asking the owner why another person likes it.
+OTHER_FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}.",
+                         "{Value}! Good to know that's {owner} favorite {thing}."]
+REASON_FRAMES = ["{Fact}. I'll remember that.",
+                 "{Fact}. That's a good reason, I'll keep it."]
 FOOD_CHECK_FRAMES = ["{Facts}. Is that a food? I'm still learning what's food.",
                      "{Facts}, right? Is that something you eat?"]
 NAME_CURIOSITY_FRAMES = ["Who's {word}?", "Who's {word}? Tell me about them."]
@@ -1002,6 +1016,26 @@ class LearnedResponseComposer:
                                                 {"focus": True, "facts": list(ans.facts),
                                                  "kind": key}))
                 return variants
+        reason_key = getattr(mind, "turn_reason", None)
+        if not asking and reason_key and reason_key in mind.facts:
+            for frame in REASON_FRAMES:
+                text = fill(frame, fact=mind.realize(reason_key))
+                if text:
+                    variants.append(Variant("reflection", text, "",
+                                            {"focus": True, "facts": [reason_key]}))
+            return variants
+        for key in ([] if asking else mind.turn_facts[:1]):
+            fact = mind.facts.get(key)
+            if fact is not None and fact.relation.startswith("favorite ") and not fact.why:
+                owner = "your" if fact.subject == "user" else mind.display(fact.subject) + "'s"
+                for frame in (FAVORITE_FRAMES if fact.subject == "user" else OTHER_FAVORITE_FRAMES):
+                    text = fill(frame, value=fact.value, owner=owner,
+                                thing=fact.relation[len("favorite "):])
+                    if text:
+                        variants.append(Variant("reflection", text, "",
+                                                {"focus": True, "facts": [key]}))
+                if variants:
+                    return variants
         thoughts = mind.think()
         # News about someone else, handed back in the owner's words.
         for key in mind.turn_facts[:1]:
@@ -1148,6 +1182,10 @@ class LearnedResponseComposer:
             if said:
                 return [Variant("knowledge_answer", said, "", {"focus": True, "from_phone": "yes"})]
         map_talk = getattr(self, "map_talk", None)
+        mind = getattr(self, "mind", None)
+        if mind is not None and hasattr(mind, "asks_owner_favorite") \
+                and mind.asks_owner_favorite(user_text):
+            map_talk = None     # the owner's own favourite comes from what it was told
         if map_talk is not None:
             try:
                 said = map_talk.answer(user_text)
@@ -1334,7 +1372,8 @@ class LearnedResponseComposer:
             # Stock lines and echoes lose their empty "what's next?" (11).
             kept = []
             for v in variants:
-                if v.move in PROMPT_MOVES:
+                # A focused line asks its question on purpose ("Why green?"), so it keeps it.
+                if v.move in PROMPT_MOVES and not (v.slots or {}).get("focus"):
                     text = _strip_empty_prompts(v.text)
                     if text is None or (v.move == "reflection" and text.endswith("?")):
                         continue

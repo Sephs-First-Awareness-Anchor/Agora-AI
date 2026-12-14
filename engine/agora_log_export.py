@@ -11,6 +11,7 @@ been doing into one plain text file:
 2. Any crash records (errors the app caught, and native faults that closed it).
 3. The full event journal (every turn's details, one JSON line each).
 4. What the concept map learned (its own journal of additions and links).
+5. The senses at export: how the camera and microphone are doing (states and counts).
 
 It holds only text the companion already keeps. No recordings, pictures or
 voice features are kept anywhere, so none can be exported.
@@ -61,7 +62,7 @@ def _read_text(path: Path) -> str:
 
 
 def build_interaction_log(storage_path, ai_name: str = "", user_name: str = "",
-                          crash_dirs: Iterable = ()) -> str:
+                          crash_dirs: Iterable = (), senses: Iterable = ()) -> str:
     """Return the full interaction log as one text document."""
     storage_path = Path(storage_path)
     ai_label = ai_name or "Agora"
@@ -125,6 +126,9 @@ def build_interaction_log(storage_path, ai_name: str = "", user_name: str = "",
 
     if not accounts:
         out += ["", "No conversation has been saved yet."]
+    senses = list(senses or [])
+    out += ["", RULE, "5. Senses at export", RULE]
+    out += senses or ["The companion wasn't awake, so its camera and microphone weren't read."]
     logger.info(f"[LOG EXPORT] Built log: {turns_total} turns, {len(crash_text) // 2} crash files")
     return "\n".join(out) + "\n"
 

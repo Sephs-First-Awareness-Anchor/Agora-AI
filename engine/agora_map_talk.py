@@ -96,8 +96,8 @@ class MapTalk:
     def observe(self, seen=None, sound=None, frame=None):
         """This turn's camera labels and sound reading, onto the map as experience; their
         plain features fold into the gist Agora can bring to mind, then are let go."""
-        if not seen and not sound:
-            return []
+        if not seen and not sound and not frame:
+            return []          # a frame alone still updates what the camera shows now
         try:
             self._language()
             return self.senses.observe(seen=seen, sound=sound, frame=frame)

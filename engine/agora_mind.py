@@ -70,13 +70,20 @@ IRREGULAR_PAST = frozenset(
     "rode left found brought sent sat slept woke wrote read heard felt kept lost "
     "paid spent won thought caught taught fed walked".split())
 SUBJECT_PRONOUNS = frozenset("he she they it him her them".split())
-FILLERS = frozenset("so well yeah yes ok okay oh um uh and but hey also anyway like".split())
+FILLERS = frozenset("so well yeah yes ok okay oh um uh and but hey also anyway like actually "
+                     "no nope alright".split())
 NAME_STOP = frozenset(
     "i i'm im you me my your we our he she they it the a an to and but or so "
     "this that these those there here today tonight tomorrow yesterday".split())
 TIME_TAILS = ("today", "tonight", "yesterday", "this morning", "this afternoon",
               "this evening", "last night", "again", "too", "earlier", "right now",
               "at night", "every day")
+# "my favorite color is green", "my sister's favourite food is pizza"
+OWNER_FAVORITE_Q = re.compile(r"^what (?:is|are|was) (my|[\w ]+?'s) (?:favou?rite|fave) (\w+(?: \w+)?)$")
+FAVORITE = re.compile(r"^(my|my \w+'s|\w+'s) (?:favou?rite|fave) (\w+(?: \w+)?) "
+                      r"(?:is|are|was|has always been|would be) (.+)$")
+# "... because it's the color of life", or that alone right after a fact
+REASON = re.compile(r"(^|\s)(?:because|'cause|cuz|^cause)\s+(.+)$", re.I)
 ADJ_BEFORE_NOUN = frozenset("best little big older younger old new baby step".split())
 
 # Who in a life gets a name (asked for when missing).
@@ -180,6 +187,7 @@ class Fact:
     turn: int = 0
     count: int = 1
     superseded: bool = False
+    why: str = ""                # the owner's reason, when they gave one ("because ...")
 
     def key(self) -> str:
         return f"{self.subject}|{self.relation}|{self.value}"
@@ -212,6 +220,7 @@ class Mind:
         self.owner_name = (owner_name or "").lower()
         self.self_name = ""                      # its own name is never someone new
         self.last_news: Optional[Tuple[str, float]] = None
+        self.turn_reason: Optional[str] = None   # the fact a "because ..." just explained
         self.entities: Dict[str, dict] = {}      # key -> {"name", "kinds", "owned"}
         self.aliases: Dict[str, str] = {}        # "my:dog" -> "deeni"
         self.facts: Dict[str, Fact] = {}
@@ -371,10 +380,26 @@ class Mind:
         self.valence *= 0.6          # a mood fades unless the owner keeps showing it
         self._observe_mood_words(low_words)
         self._learn_constructions(text, is_question, low_words)
+        self.turn_reason = None
         if is_question:
             self._mention_entities(text)
             self._save()
             return []
+        # Sir's log (Dec 14): "my favorite color is green", then "because it's the color
+        # of life", was acknowledged and then lost. A reason is kept with the fact it
+        # explains, said in the same sentence or as the very next thing.
+        reason = None
+        m = REASON.search(text or "")
+        if m:
+            reason = _reflect(_TOKEN.findall(m.group(2)))
+            text = (text or "")[:m.start()].strip()
+            if not text:
+                last = self.facts.get(self.last_news[0]) if self.last_news else None
+                if last is not None and last.turn == self.turn - 1 and reason:
+                    last.why = f"because {reason}"
+                    self.turn_reason = last.key()
+                self._save()
+                return []
         # 'I love blue and my sister likes green' is two facts about two people: 'and'
         # starts a new clause when a new subject follows it
         for clause in re.split(r"[.!?;]+|\s+(?:and then|but|because|so)\s+|"
@@ -386,6 +411,8 @@ class Mind:
                 self._read_clause(clause.strip())
         self._mention_entities(text)
         news = [k for k in self.turn_facts if not k.startswith("surroundings|")]
+        if news and reason:
+            self.facts[news[-1]].why = f"because {reason}"
         if news:
             # What "what do you think about that?" will be about, and how it felt.
             self.last_news = (news[-1], self.valence)
@@ -407,12 +434,25 @@ class Mind:
 
     def _read_clause(self, clause: str):
         toks = tokens(clause)
-        while len(toks) > 1 and toks[0].lower() in FILLERS:
+        while len(toks) > 1 and toks[0].lower() in FILLERS \
+                and not (toks[0].lower() == "no" and toks[1].lower() in ("one", "body", "longer")):
             toks = toks[1:]
         if len(toks) < 2:
             return
         lows = [t.lower() for t in toks]
         self._learn_word_evidence(toks, lows)
+
+        # "my favorite color is green" / "my sister's favourite food is pizza"
+        m = FAVORITE.match(" ".join(lows))
+        if m:
+            owner = m.group(1)
+            key = "user" if owner == "my" else self._subject_key(owner[:-2].split())
+            thing = m.group(2)
+            value = " ".join(_strip_tails(m.group(3).split())[:5])
+            if key and value:
+                self._store(Fact(key, f"favorite {thing}", value, f"favorite {thing} is {value}",
+                                 "said", _now_day(), self.turn))
+            return
 
         # "my sister's name is Kayla" / "Deeni's name is ..."
         m = re.match(r"^(my \w+|\w+)'s name (?:is|was) (\w+)", " ".join(t for t in _TOKEN.findall(clause)), re.I)
@@ -671,7 +711,7 @@ class Mind:
                 if f.subject == subject and f.relation == relation and not f.superseded]
 
     def _store(self, fact: Fact, quiet: bool = False):
-        if fact.relation in FUNCTIONAL:
+        if fact.relation in FUNCTIONAL or fact.relation.startswith("favorite "):
             for old in list(self.facts.values()):
                 if (old.subject == fact.subject and old.relation == fact.relation
                         and old.value != fact.value and not old.superseded):
@@ -892,10 +932,16 @@ class Mind:
             return ""
         subject = self.display(f.subject)
         surface = f.surface or f"{f.relation} {f.value}"
-        if f.subject != "user":
-            surface = re.sub(r"^are\b", "is", surface)
-        text = f"{subject} {surface}".strip()
-        text = re.sub(r"^you are\b", "you're", text)
+        if f.relation.startswith("favorite "):
+            owner = "your" if f.subject == "user" else subject + "'s"
+            text = f"{owner} {surface}"
+        else:
+            if f.subject != "user":
+                surface = re.sub(r"^are\b", "is", surface)
+            text = f"{subject} {surface}".strip()
+            text = re.sub(r"^you are\b", "you're", text)
+        if f.why:
+            text += f", {f.why}"
         return text
 
     def note_spoken(self, fact_keys: List[str]):
@@ -919,9 +965,35 @@ class Mind:
     # ------------------------------------------------------------------
     # Reading: questions about what it was told
     # ------------------------------------------------------------------
-    def answer(self, text: str) -> Optional[Answer]:
+    @staticmethod
+    def _question_line(text: str) -> str:
         line = " ".join(w.lower() for w in tokens(text))
-        line = re.sub(r"^(so|ok|okay|hey|well|um|and)\s+", "", line)
+        while True:
+            m = re.match(r"^(\w+)\s+(.+)$", line)
+            if not m or m.group(1) not in FILLERS:
+                return line
+            line = m.group(2)
+
+    def asks_owner_favorite(self, text: str) -> bool:
+        """'what's my favorite color', 'what is my sister's favourite food': a question
+        about a favourite the owner told it, answered from what it kept (Sir's log, Dec 14),
+        not from the concept map's own favourites."""
+        return bool(OWNER_FAVORITE_Q.match(self._question_line(text)))
+
+    def answer(self, text: str) -> Optional[Answer]:
+        line = self._question_line(text)
+
+        # "what's my favorite color" / "what is my sister's favourite food"
+        m = OWNER_FAVORITE_Q.match(line)
+        if m:
+            owner, thing = m.group(1), m.group(2)
+            key = "user" if owner == "my" else self.resolve(owner[:-2])
+            who = "your" if owner == "my" else owner.replace("my ", "your ")
+            found = [f for f in self.facts.values() if key and f.subject == key
+                     and f.relation == f"favorite {thing}" and not f.superseded]
+            if not found:
+                return Answer("none_yet", {"what": f"{who} favorite {thing}"})
+            return Answer("about", {"who": who}, [found[-1].key()])
 
         m = re.match(r"^what (?:do|did|does) i (like|love|enjoy|hate)(?: to)? ?(\w*)", line)
         if m:

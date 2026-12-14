@@ -53,6 +53,10 @@ PICK = re.compile(r"^(?:do|would) you (?:prefer|like|rather have|rather) (.+?) o
                   r"(?: better| more)?[?.!]*$")
 WHAT_IS = re.compile(r"^(?:what(?:'s| is)|what does) (a |an |the )?(\w+(?: \w+)??)(?: mean)?\??$")
 LIKE = re.compile(r"^do you (?:like|love|enjoy) (.+?)[?.!]*$")
+# "what other colors do you like", "what are the colors you like" (Sir's log, Dec 14)
+LIKED = re.compile(r"^(?:what|which)(?: are| were)?(?: the| some)?( other)? (\w+?)s? (?:do |that )?"
+                   r"you (?:like|love|enjoy)(?: too| also| besides)?[?.!]*$")
+LEAD_FILLER = re.compile(r"^(?:(?:yeah|yes|so|ok|okay|well|and|um|uh|oh|hey|no|alright) )+")
 THINK = re.compile(r"^what do you (?:think|feel) (?:about|of) (.+?)[?.!]*$")
 NOTICED = re.compile(r"^(?:tell me |what's |what is |name )?(?:something|anything|one thing)"
                      r" you(?:'ve)? (noticed|saw|seen|heard|learned|learnt|imagined)\b")
@@ -342,6 +346,22 @@ class SelfView:
                 f"tell.{nod}" if len(close) == 2 else
                 f"I don't have a favourite {what} yet.{nod}")
 
+    def say_liked(self, kind: str, other: bool = False) -> str:
+        """The kinds it likes, best first, by the same reasons as its favourite; 'other'
+        leaves its favourite out ("what other colors do you like")."""
+        res = self.prefer(kind)
+        what = self.L.word(kind)
+        if res["state"] == "none":
+            return f"I don't know enough kinds of {what} yet to say."
+        ranked = [self._name(w["c"]) for w in res["all"]]
+        top, rest = ranked[0], ranked[1:4]
+        if not rest:
+            return f"Just {top} so far. I haven't met enough kinds of {what} to like more."
+        listed = rest[0] if len(rest) == 1 else ", ".join(rest[:-1]) + " and " + rest[-1]
+        if other:
+            return f"Besides {top}, I like {listed}."
+        return f"{top.capitalize()} most, then {listed}."
+
     def say_choice(self, a: str, b: str) -> str:
         kind = next((k for k in ("colour", "shape_c", "sound_c")
                      if is_under(self.g, a, k) and is_under(self.g, b, k)), None)
@@ -471,6 +491,11 @@ class SelfView:
             if kind:
                 return self.say_preference(kind)
             return None
+        m = LIKED.match(LEAD_FILLER.sub("", low))
+        if m:
+            kind = self._concept(m.group(2), kinds_only=True)
+            if kind:
+                return self.say_liked(kind, other=bool(m.group(1)))
         m = PICK.match(low)
         if m:
             a, b = self._concept(m.group(1)), self._concept(m.group(2))

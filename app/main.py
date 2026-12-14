@@ -26,6 +26,7 @@ from app.ui.screens.onboarding import OnboardingScreen
 from app.ui.screens.name_enrollment import NameEnrollmentScreen
 from app.ui.screens.companion import CompanionScreen
 from app.ui.screens.classroom import ClassroomScreen
+from app.ui.screens.explore import HubsScreen, LibraryScreen, RewardsScreen
 from app.ui.screens.platform_home import PlatformHomeScreen
 from app.ui.screens.purchase import PurchaseScreen
 from app.ui.screens.login import LoginScreen
@@ -232,6 +233,9 @@ class KOCompanionApp(App):
         self.name_enrollment_screen = NameEnrollmentScreen(name='name_enrollment')
         self.companion_screen = CompanionScreen(name='companion')
         self.classroom_screen = ClassroomScreen(name='classroom')
+        self.rewards_screen = RewardsScreen(name='rewards')
+        self.hubs_screen = HubsScreen(name='hubs')
+        self.library_screen = LibraryScreen(name='library')
 
         self.screen_manager.add_widget(self.login_screen)
         self.screen_manager.add_widget(self.platform_home_screen)
@@ -240,6 +244,9 @@ class KOCompanionApp(App):
         self.screen_manager.add_widget(self.name_enrollment_screen)
         self.screen_manager.add_widget(self.companion_screen)
         self.screen_manager.add_widget(self.classroom_screen)
+        self.screen_manager.add_widget(self.rewards_screen)
+        self.screen_manager.add_widget(self.hubs_screen)
+        self.screen_manager.add_widget(self.library_screen)
 
         # Start at Platform Home if has license, otherwise Login
         # OFFLINE-FIRST: License check works without internet
@@ -586,9 +593,16 @@ class KOCompanionApp(App):
                 self.ai_instance.save_state()
             except Exception as exc:
                 logger.warning(f"[APP] Save before export failed: {exc}")
+        senses = []
+        runtime = getattr(self, "ai_runtime", None)
+        if runtime is not None and hasattr(runtime, "senses_status"):
+            try:
+                senses = runtime.senses_status()
+            except Exception as exc:
+                logger.warning(f"[APP] Senses status unreadable: {exc}")
         text = build_interaction_log(self.storage_path, ai_name=self.ai_name,
                                      user_name=self.user_name,
-                                     crash_dirs=[early_log_dir()])
+                                     crash_dirs=[early_log_dir()], senses=senses)
         where = save_and_share(text, self.storage_path, share=share)
         logger.info(f"[APP] Interaction log exported to {where}")
         return where

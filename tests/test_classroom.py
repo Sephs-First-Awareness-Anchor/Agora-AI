@@ -377,7 +377,6 @@ class TestClassroom(unittest.TestCase):
 
             from kivy.app import App
             from kivy.uix.label import Label
-            from kivy.uix.button import Button
             from app.ui.screens.platform_home import PlatformHomeScreen
 
             class Manager:
@@ -391,10 +390,12 @@ class TestClassroom(unittest.TestCase):
             try:
                 home = PlatformHomeScreen(name="platform_home")
                 home._build_ui()
+                # (Sir, Dec 14) the whole card is the button, labels included
+                from kivy.uix.behaviors import ButtonBehavior
                 cards = [w.parent for w in home.walk() if isinstance(w, Label)
                          and w.text == "Classes"]
-                btns = [b for c in cards for b in c.children if isinstance(b, Button)]
-                check(len(btns) == 1, f"screen: {len(btns)} buttons on the Classes card")
+                btns = [c for c in cards if isinstance(c, ButtonBehavior)]
+                check(len(btns) == 1, f"screen: {len(btns)} pressable Classes cards")
                 for b in btns:
                     b.dispatch("on_release")
                 check(FakeApp.screen_manager.current == "classroom",

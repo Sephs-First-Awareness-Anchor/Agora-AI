@@ -87,6 +87,21 @@ def schedule_once(callback, delay=0):
 
 # Recognizer errors that only mean nobody talked (speech timeout, no match).
 QUIET_ERRORS = (6, 7)
+RESTART_AFTER_RESULT = 0.1   # seconds before listening again after a result
+
+
+def fuller_text(final: str, partial: str) -> str:
+    """The recognizer's final text, or its last partial when the final dropped words
+    the partial had (the final's words appear in order inside a longer partial)."""
+    f, p = final.lower().split(), (partial or "").lower().split()
+    if not p or len(p) <= len(f):
+        return final
+    if not f:
+        return partial
+    for i in range(len(p) - len(f) + 1):
+        if p[i:i + len(f)] == f:
+            return partial
+    return final
 
 
 class AudioEngineState(Enum):
@@ -611,6 +626,13 @@ FEED_MIN_API = 33            # Android 13: the recognizer can take our own audio
 FEED_KEEP_SECONDS = 10.0     # sound kept for one utterance (memory only)
 FEED_LOUD_RMS = 0.03         # loud enough to be someone talking
 FEED_MISSES_BEFORE_FALLBACK = 3
+# Sir's log (Dec 14): "It only catches parts of what I say sometimes." The recognizer
+# restarts after every result and every quiet timeout, and the microphone was let go
+# each time Agora spoke, so the first words said in those gaps went nowhere. Common
+# practice in voice assistants is a short pre-roll: keep the last moment of sound while
+# no recognizer session is open and hand it over first when the next one opens.
+FEED_PREROLL_SECONDS = 1.2   # sound kept between recognizer sessions, handed over first
+FEED_HOLD_SECONDS = 45.0     # a paused recorder lets go of the mic after this long
 
 
 def pcm16_rms(data) -> float:
@@ -656,6 +678,14 @@ class SpeechAudioFeed:
         self._misses = 0
         self._setup_errors = 0
         self.sessions_with_results = 0
+        # Between sessions: the last moment of sound (pre-roll), and what is waiting to
+        # be written first into the next session's pipe.
+        self._gap = bytearray()
+        self._preroll = b""
+        # Paused while Agora talks: the recorder keeps running (no restart delay after
+        # it speaks) but its sound is dropped, so Agora never hears its own voice.
+        self.muted = False
+        self._muted_at = 0.0
 
     @staticmethod
     def supported() -> bool:
@@ -682,11 +712,50 @@ class SpeechAudioFeed:
             self._close_session_locked()
             self._read_pfd = read_end
             self._write_pfd = write_end
-            self._out = Stream(write_end)
-            self._session = bytearray()
-            self._loud_seconds = 0.0
+            self._open_session_locked(Stream(write_end))
         self._ensure_recording()
         return read_end
+
+    def _open_session_locked(self, out):
+        """Point the recording at a new session; what was heard since the last one
+        closed (up to FEED_PREROLL_SECONDS) goes into it first."""
+        self._out = out
+        self.muted = False
+        self._preroll = bytes(self._gap)
+        self._gap = bytearray()
+        self._session = bytearray(self._preroll)
+        self._loud_seconds = 0.0
+
+    def _take_chunk(self, data: bytes, loud: bool):
+        """One chunk from the microphone: returns (stream, bytes to write to it), or
+        (None, b"") when there is nowhere to write. Called with the lock held."""
+        if self.muted:
+            return None, b""
+        out = self._out
+        if out is None:
+            self._gap.extend(data)
+            limit = int(FEED_PREROLL_SECONDS * self.sample_rate) * 2
+            if len(self._gap) > limit:
+                del self._gap[:len(self._gap) - limit]
+            return None, b""
+        keep = int(FEED_KEEP_SECONDS * self.sample_rate) * 2
+        self._session.extend(data)
+        if len(self._session) > keep:
+            del self._session[:len(self._session) - keep]
+        if loud:
+            self._loud_seconds += len(data) / 2.0 / self.sample_rate
+        pre, self._preroll = self._preroll, b""
+        return out, bytearray(pre) + data
+
+    def pause(self):
+        """Agora is about to talk: close the session and drop sound from now on, but
+        keep the recorder running so listening comes back without a gap."""
+        with self._lock:
+            self._close_session_locked()
+            self.muted = True
+            self._muted_at = time.time()
+            self._gap = bytearray()
+            self._preroll = b""
 
     def _close_session_locked(self):
         out, self._out = self._out, None
@@ -759,6 +828,9 @@ class SpeechAudioFeed:
         self._running = False
         with self._lock:
             self._close_session_locked()
+            self.muted = False
+            self._gap = bytearray()
+            self._preroll = b""
 
     def _run(self):
         recorder = None
@@ -780,26 +852,22 @@ class SpeechAudioFeed:
                 raise RuntimeError("microphone unavailable")
             recorder.startRecording()
             buffer = ByteBuffer.allocateDirect(chunk)
-            keep = int(FEED_KEEP_SECONDS * rate) * 2
             while self._running:
                 buffer.clear()
                 amount = int(recorder.read(buffer, chunk, AudioRecord.READ_BLOCKING))
                 if amount <= 0:
                     raise RuntimeError(f"microphone stopped ({amount})")
+                if self.muted and time.time() - self._muted_at > FEED_HOLD_SECONDS:
+                    break        # paused a long while: let go of the microphone
                 buffer.position(0)
                 data = bytearray(amount)
                 buffer.get(data, 0, amount)
                 loud = pcm16_rms(data) >= FEED_LOUD_RMS
                 with self._lock:
-                    out = self._out
-                    self._session.extend(data)
-                    if len(self._session) > keep:
-                        del self._session[:len(self._session) - keep]
-                    if loud:
-                        self._loud_seconds += amount / 2.0 / rate
-                if out is not None:
+                    out, payload = self._take_chunk(data, loud)
+                if out is not None and payload:
                     try:
-                        out.write(data, 0, amount)
+                        out.write(payload, 0, len(payload))
                         out.flush()
                     except Exception:
                         # The recognizer finished with this session's pipe.
@@ -862,6 +930,7 @@ class AndroidSpeechEngine:
         self.feed = SpeechAudioFeed()
         self._feed_session = False
         self.last_utterance_pcm = None
+        self._last_partial = ""     # this session's latest partial result
         
         # Error tracking
         self._consecutive_errors = 0
@@ -991,6 +1060,26 @@ class AndroidSpeechEngine:
         elif error_code == 3:
             self._last_error = "The microphone is in use by another app"
         
+        # Words the recognizer showed as partial results, then dropped with a quiet
+        # timeout or no-match, were still said: hand them on as what was heard.
+        last = getattr(self, "_last_partial", "") or ""
+        salvaged = last.strip() if error_code in QUIET_ERRORS else ""
+        self._last_partial = ""
+        if salvaged:
+            logger.info(f"[SPEECH] Kept the partial result: {salvaged}")
+            prosody = self.meter.finish(salvaged)
+            pcm = None
+            if self._feed_session:
+                self.feed.note_result()
+                pcm = self.feed.take_session()
+            self._consecutive_errors = 0
+            if self.on_result:
+                schedule_once(lambda dt, t=salvaged, p=prosody, a=pcm:
+                              self._deliver_result(t, p, a), 0)
+            if self._continuous and self._should_listen:
+                schedule_once(lambda dt: self._start_internal(), RESTART_AFTER_RESULT)
+            return
+
         if self._feed_session:
             if error_code in QUIET_ERRORS:
                 self.feed.note_quiet()
@@ -1022,7 +1111,9 @@ class AndroidSpeechEngine:
             matches = results.getStringArrayList(key)
             
             if matches and matches.size() > 0:
-                text = matches.get(0)
+                text = fuller_text(str(matches.get(0) or ""),
+                                   getattr(self, "_last_partial", "") or "")
+                self._last_partial = ""
                 logger.info(f"[SPEECH] Result: {text}")
                 prosody = self.meter.finish(text)
                 pcm = None
@@ -1034,9 +1125,10 @@ class AndroidSpeechEngine:
                     schedule_once(lambda dt, t=text, p=prosody, a=pcm:
                                   self._deliver_result(t, p, a), 0)
             
-            # Restart if continuous
+            # Restart if continuous (soon: words said in the gap are kept by the feed's
+            # pre-roll, but a long gap still loses them where there is no feed)
             if self._continuous and self._should_listen:
-                schedule_once(lambda dt: self._start_internal(), 0.3)
+                schedule_once(lambda dt: self._start_internal(), RESTART_AFTER_RESULT)
                 
         except Exception as e:
             logger.error(f"[SPEECH] Results error: {e}")
@@ -1056,6 +1148,8 @@ class AndroidSpeechEngine:
             
             if matches and matches.size() > 0:
                 text = matches.get(0)
+                if text:
+                    self._last_partial = str(text)
                 if self.on_partial:
                     schedule_once(lambda dt, t=text: self.on_partial(t), 0)
         except:
@@ -1084,6 +1178,7 @@ class AndroidSpeechEngine:
                     return
                 # Cancel any pending operation
                 self._recognizer.cancel()
+                self._last_partial = ""
                 
                 # Build recognition intent
                 intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -1186,17 +1281,23 @@ class AndroidSpeechEngine:
         logger.info(f"[SPEECH] Started (continuous={continuous})")
         return True
     
-    def stop(self, discard: bool = False):
+    def stop(self, discard: bool = False, keep_mic: bool = False):
         """Stop listening.
 
         discard=True drops whatever was being heard (used before the AI
         speaks); otherwise the recognizer finishes the words in progress.
+        keep_mic=True (while Agora talks) keeps Agora's own recording running
+        but drops its sound, so listening resumes without a gap; otherwise the
+        microphone is let go (the app going to the background, listening to
+        the room).
         """
         self._should_listen = False
         self._continuous = False
         self._start_when_ready = False
-        # Let go of the microphone while Agora talks or listens to the room.
-        self.feed.stop()
+        if keep_mic and self.feed.usable:
+            self.feed.pause()
+        else:
+            self.feed.stop()
         self._feed_session = False
         
         if self._recognizer:
@@ -1442,10 +1543,13 @@ class AudioEngine:
         self._listening_active = started
         return started
     
-    def stop_listening(self, discard: bool = False):
-        """Stop listening - ONLY Runtime calls this"""
+    def stop_listening(self, discard: bool = False, keep_mic: bool = False):
+        """Stop listening - ONLY Runtime calls this. keep_mic: see AndroidSpeechEngine.stop."""
         self._listening_active = False
-        self.recognizer.stop(discard=discard)
+        try:
+            self.recognizer.stop(discard=discard, keep_mic=keep_mic)
+        except TypeError:
+            self.recognizer.stop(discard=discard)
     
     def _handle_speech_result(self, text: str):
         """Forward speech result to Runtime, unless it is the AI's own voice."""
@@ -1475,7 +1579,7 @@ class AudioEngine:
         # Pause listening while speaking, dropping anything half-heard
         was_listening = self._listening_active
         if was_listening:
-            self.stop_listening(discard=True)
+            self.stop_listening(discard=True, keep_mic=True)
         
         self._tts_active = True
         self.echo_guard.started(text)
@@ -1560,7 +1664,7 @@ class MockAudioEngine:
         logger.info("[AUDIO_ENGINE] MOCK: Started listening")
         return True
     
-    def stop_listening(self, discard: bool = False):
+    def stop_listening(self, discard: bool = False, keep_mic: bool = False):
         self._listening = False
         logger.info("[AUDIO_ENGINE] MOCK: Stopped listening")
     

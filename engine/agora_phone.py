@@ -74,6 +74,21 @@ VOLUME_SET = re.compile(rf"^{POLITE}(?:(?:turn|set|put)\s+(?:the\s+|my\s+)?volum
                         r"(up|down|to\s+(\d{1,3})\s*(?:%|percent)?|all the way up|all the way down)"
                         r"|(mute)(?:\s+(?:the\s+|my\s+)?(?:phone|volume|sound))?"
                         r"|(?:turn|make)\s+(?:it|the sound|the phone)\s+(louder|quieter|up|down))[.!?]*$")
+# Sir's log (Dec 14): requests came wrapped in other words, "no you don't can you open
+# Spotify" and "home can you tell me what my battery life is at" (the recognizer heard the
+# wake word as "home"), and neither was understood. Phone assistants find the command
+# inside the utterance rather than at its very start: the whole sentence is tried first,
+# then the sentence from each point where a request starts ("can you", "please"), then
+# the sentence with leading fillers dropped.
+LEAD_IN = re.compile(r"\b(?:hey |ok |okay )?(?:can you|could you|would you|will you|please|"
+                     r"go ahead and|i want you to|i'd like you to)\b")
+FILLER_LEAD = re.compile(r"^(?:(?:no|nope|yeah|yes|yep|ok|okay|so|well|um|uh|oh|hey|and|now|"
+                         r"alright|home|ko|come on|hi|hello)[ ,.!]+)+")
+# "take a picture": the phone's own camera app opens; the owner presses the shutter and
+# the picture stays in their camera app. Agora takes and keeps no picture itself.
+CAMERA = re.compile(rf"^{POLITE}(?:take|snap|grab|shoot)\s+(?:me\s+)?(?:a\s+|an\s+)?"
+                    r"(picture|photo|pic|selfie|snapshot|video)(?:\s+of\s+.+?)?"
+                    r"(?:\s+for me)?(?:\s+please)?[.!?]*$")
 NEVER_ASK = re.compile(rf"^{POLITE}(?:pay|buy|purchase|order|send money|transfer money|venmo|"
                        r"zelle|log into|log in to|sign into|sign in to)\b"
                        r"|\b(?:my\s+)?(?:password|passcode|pin number|bank account|banking|"
@@ -488,12 +503,30 @@ class PhoneTalk:
             self.done.append((NEVER, "declined"))
             return ("That's one I leave to you. I don't handle passwords, payments or "
                     "banking on your phone.")
-        for handle in (self._volume_set, self._open, self._search, self._alarm, self._timer,
-                       self._remind, self._text, self._email, self._call):
-            said = handle(low, text)
+        for part in self._requests_in(low):
+            for handle in (self._volume_set, self._open, self._search, self._alarm,
+                           self._timer, self._remind, self._text, self._email, self._call,
+                           self._camera):
+                said = handle(part, text)
+                if said:
+                    return said
+            said = self._facts(part)
             if said:
                 return said
-        return self._facts(low)
+        return None
+
+    @staticmethod
+    def _requests_in(low: str) -> List[str]:
+        """The sentence, then the sentence from each point a request starts in it, then
+        the sentence without its leading fillers: where a wrapped request can be found."""
+        parts = [low]
+        for m in LEAD_IN.finditer(low):
+            if m.start() > 0:
+                parts.append(low[m.start():])
+        bare = FILLER_LEAD.sub("", low).strip()
+        if bare and bare not in parts:
+            parts.append(bare)
+        return parts
 
     def _own(self, words: str) -> str:
         """The owner's own casing for words carried into another app (a search, a text)."""
@@ -696,6 +729,19 @@ class PhoneTalk:
             {"action": "android.intent.action.DIAL", "data": "tel:" + number}),
             f"I've opened the dialer.{aside} The call starts only when you press Call.",
             "Your phone app wouldn't open.")
+
+    def _camera(self, low: str, text: str) -> Optional[str]:
+        m = CAMERA.match(low)
+        if not m:
+            return None
+        video = m.group(1) == "video"
+        action = ("android.media.action.VIDEO_CAMERA" if video
+                  else "android.media.action.STILL_IMAGE_CAMERA")
+        return self._did("opened the camera", self.device.start({"action": action}),
+                         "Opening your camera. " + ("Press record when you're ready."
+                                                    if video else
+                                                    "Press the shutter when you're ready."),
+                         "Your camera wouldn't open.")
 
     def _volume_set(self, low: str, text: str) -> Optional[str]:
         m = VOLUME_SET.match(low)

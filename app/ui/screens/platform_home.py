@@ -2,14 +2,20 @@
 """
 Agora AI Platform - Modern Home Screen
 ======================================
-Creative, abstract, modern design with gradients and animations.
+Authored by Sunni (Sir) Morningstar and Cael Devo.
+
+Creative, abstract, modern design with gradients and animations. The Explore cards open
+Hubs, Rewards, Classes and Library (screens/explore.py, screens/classroom.py).
 """
+
+import logging
 
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.button import Button
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
@@ -19,6 +25,8 @@ from kivy.metrics import dp
 from kivy.app import App
 from kivy.animation import Animation
 from kivy.clock import Clock
+
+logger = logging.getLogger(__name__)
 
 
 class AnimatedButton(Button):
@@ -58,6 +66,15 @@ class AnimatedButton(Button):
     def _on_release(self, *args):
         anim = Animation(opacity=1, duration=0.1)
         anim.start(self)
+
+
+# Each Explore card and the screen it opens.
+EXPLORE_SCREENS = {"Hubs": "hubs", "Rewards": "rewards", "Classes": "classroom",
+                   "Library": "library"}
+
+
+class TapCard(ButtonBehavior, BoxLayout):
+    """A card that is pressed anywhere on it, labels included."""
 
 
 class PlatformHomeScreen(Screen):
@@ -261,8 +278,10 @@ class PlatformHomeScreen(Screen):
         return container
     
     def _create_action_card(self, title, subtitle, color):
-        """Create action card"""
-        card = BoxLayout(
+        """An Explore card. The whole card is the button (Sir, Dec 14: "nothing happens
+        when I select any of the tabs"): before, a clear button filled only the card's
+        bottom third, and three of the four cards only printed their name."""
+        card = TapCard(
             orientation='vertical',
             padding=dp(20),
             spacing=dp(5)
@@ -291,17 +310,9 @@ class PlatformHomeScreen(Screen):
             color=(0.7, 0.7, 0.8, 1)
         ))
         
-        # Invisible button for click
-        btn = Button(
-            background_color=(0, 0, 0, 0),
-            size_hint=(1, 1)
-        )
-        if title == 'Classes':
-            btn.bind(on_release=self._open_classes)
-        else:
-            btn.bind(on_release=lambda x: print(f'[HOME] {title}'))
-        card.add_widget(btn)
-        
+        screen = EXPLORE_SCREENS.get(title)
+        if screen:
+            card.bind(on_release=lambda *_: self._open(screen))
         return card
     
     def _update_bg(self, instance, value):
@@ -346,7 +357,16 @@ class PlatformHomeScreen(Screen):
     
     def _open_classes(self, *args):
         """Class packs the owner unlocks and connects the companion to (screens/classroom.py)."""
-        App.get_running_app().screen_manager.current = 'classroom'
+        self._open('classroom')
+
+    def _open(self, screen_name: str):
+        """Open an Explore page (screens/classroom.py, screens/explore.py)."""
+        manager = App.get_running_app().screen_manager
+        has = getattr(manager, "has_screen", None)
+        if has is None or has(screen_name):
+            manager.current = screen_name
+        else:
+            logger.warning(f"[HOME] No screen named {screen_name}")
 
     def _go_purchase(self, *args):
         app = App.get_running_app()
