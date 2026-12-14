@@ -434,6 +434,9 @@ class OfflineAIRuntime:
         self._held_pcm = None
         # The companion's own voice, fixed at birth (set by the app).
         self.birth_voice = None
+        # The admin voice lab (engine/agora_voice_lab.py): a layer over the birth
+        # voice with gender, genes and the mix chain. None for everyone else.
+        self.voice_lab = None
         
         # State tracking
         self.listening_enabled = False
@@ -2214,16 +2217,98 @@ class OfflineAIRuntime:
             except Exception as e:
                 logger.warning(f"[RUNTIME] Could not choose the birth voice: {e}")
 
-    def _voice_params(self, modulation=None) -> VoiceParams:
-        """Phone voice settings from the voice genome and the current mood."""
+    # ------------------------------------------------------------------ voice lab
+    def set_voice_lab(self, lab, admin: bool = False) -> None:
+        """Attach the voice lab. It is the admin account's (Sir, Dec 14); for any other
+        account it is not attached, and the birth voice speaks as before."""
+        self.voice_lab = lab if (lab is not None and admin) else None
+        self.apply_voice_lab()
+
+    def apply_voice_lab(self) -> None:
+        """Put the lab's phone voice and gender in place after a change."""
+        lab = getattr(self, "voice_lab", None)
+        active = lab is not None and lab.enabled
+        if hasattr(self.audio, "choose_voice_name"):
+            try:
+                self.audio.choose_voice_name(lab.voice_name if active else None)
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Voice choice not applied: {e}")
+        map_talk = getattr(self.ai, "map_talk", None) if self.ai else None
+        if map_talk is not None:
+            map_talk.gender = lab.gender if lab is not None else "unset"
+
+    def _mood(self):
         affect = getattr(self.ai, "affect", None) if self.ai else None
         valence = getattr(affect, "valence", 0.0) if affect is not None else 0.0
         arousal = getattr(affect, "arousal", 0.4) if affect is not None else 0.4
-        if modulation is None and self.ai is not None and getattr(self.ai, "governor", None):
+        return valence, arousal
+
+    def _genome_modulation(self):
+        if self.ai is not None and getattr(self.ai, "governor", None):
             try:
-                modulation = self.ai.governor.get_personalized_parameters().get("voice_gnome")
+                return self.ai.governor.get_personalized_parameters().get("voice_gnome")
             except Exception:
-                modulation = None
+                return None
+        return None
+
+    def preview_voice(self, text: str, genes=None, on_complete: Callable = None) -> bool:
+        """Say a line with the lab's voice, or with trial genes (a bred variant),
+        without changing the lab. Admin only; False when there is no lab."""
+        lab = getattr(self, "voice_lab", None)
+        if lab is None or not text:
+            return False
+        valence, arousal = self._mood()
+        plan = lab.plan(birth=getattr(self, "birth_voice", None),
+                        modulation=self._genome_modulation(), valence=valence,
+                        arousal=arousal, genes=genes)
+        params = VoiceParams(pitch=plan.pitch, rate=plan.rate, mix=plan.mix)
+        try:
+            self.audio.speak(self.spoken_text(text), params=params,
+                             on_complete=on_complete)
+        except Exception as e:
+            logger.warning(f"[RUNTIME] Voice preview failed: {e}")
+            return False
+        return True
+
+    def voice_status(self) -> List[str]:
+        """The voice as it stands, for the exported log."""
+        birth = getattr(self, "birth_voice", None) or {}
+        lines = [f"Birth voice: pitch {birth.get('pitch', '?')}, rate {birth.get('rate', '?')}, "
+                 f"timbre {birth.get('timbre', '?')} (fixed at birth)."]
+        genome = self._genome_modulation() or {}
+        if genome:
+            lines.append("Learned voice genome: " + ", ".join(
+                f"{k} {float(v):.2f}" for k, v in sorted(genome.items())
+                if isinstance(v, (int, float))) + ".")
+        if getattr(self, "voice_lab", None) is not None:
+            lines += self.voice_lab.summary_lines(birth=birth, modulation=genome)
+        else:
+            lines.append("Voice lab: not in use on this account.")
+        status = getattr(self.audio, "voice_status", None)
+        if callable(status):
+            try:
+                st = status()
+                lines.append(f"Phone voice in use: {st.get('voice') or 'the default'}; "
+                             f"lines through the mix chain: {st.get('mixed_lines', 0)}, "
+                             f"plain fallbacks: {st.get('mix_fallbacks', 0)}.")
+            except Exception:
+                pass
+        return lines
+
+    def _voice_params(self, modulation=None) -> VoiceParams:
+        """Phone voice settings from the voice genome and the current mood, and the
+        voice lab's layer on the admin account."""
+        valence, arousal = self._mood()
+        if modulation is None:
+            modulation = self._genome_modulation()
+        lab = getattr(self, "voice_lab", None)
+        if lab is not None and lab.enabled:
+            try:
+                plan = lab.plan(birth=getattr(self, "birth_voice", None),
+                                modulation=modulation, valence=valence, arousal=arousal)
+                return VoiceParams(pitch=plan.pitch, rate=plan.rate, mix=plan.mix)
+            except Exception as e:
+                logger.warning(f"[RUNTIME] Voice lab plan failed, using the birth voice: {e}")
         try:
             pitch, rate = voice_settings(modulation, valence, arousal,
                                          birth=getattr(self, "birth_voice", None))

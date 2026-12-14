@@ -27,6 +27,7 @@ from app.ui.screens.name_enrollment import NameEnrollmentScreen
 from app.ui.screens.companion import CompanionScreen
 from app.ui.screens.classroom import ClassroomScreen
 from app.ui.screens.explore import HubsScreen, LibraryScreen, RewardsScreen
+from app.ui.screens.voice_lab import VoiceLabScreen
 from app.ui.screens.platform_home import PlatformHomeScreen
 from app.ui.screens.purchase import PurchaseScreen
 from app.ui.screens.login import LoginScreen
@@ -236,6 +237,7 @@ class KOCompanionApp(App):
         self.rewards_screen = RewardsScreen(name='rewards')
         self.hubs_screen = HubsScreen(name='hubs')
         self.library_screen = LibraryScreen(name='library')
+        self.voice_lab_screen = VoiceLabScreen(name='voice_lab')
 
         self.screen_manager.add_widget(self.login_screen)
         self.screen_manager.add_widget(self.platform_home_screen)
@@ -247,6 +249,7 @@ class KOCompanionApp(App):
         self.screen_manager.add_widget(self.rewards_screen)
         self.screen_manager.add_widget(self.hubs_screen)
         self.screen_manager.add_widget(self.library_screen)
+        self.screen_manager.add_widget(self.voice_lab_screen)
 
         # Start at Platform Home if has license, otherwise Login
         # OFFLINE-FIRST: License check works without internet
@@ -600,9 +603,16 @@ class KOCompanionApp(App):
                 senses = runtime.senses_status()
             except Exception as exc:
                 logger.warning(f"[APP] Senses status unreadable: {exc}")
+        voice = []
+        if runtime is not None and hasattr(runtime, "voice_status"):
+            try:
+                voice = runtime.voice_status()
+            except Exception as exc:
+                logger.warning(f"[APP] Voice status unreadable: {exc}")
         text = build_interaction_log(self.storage_path, ai_name=self.ai_name,
                                      user_name=self.user_name,
-                                     crash_dirs=[early_log_dir()], senses=senses)
+                                     crash_dirs=[early_log_dir()], senses=senses,
+                                     voice=voice)
         where = save_and_share(text, self.storage_path, share=share)
         logger.info(f"[APP] Interaction log exported to {where}")
         return where
@@ -781,6 +791,16 @@ class KOCompanionApp(App):
                             birth_voice(self.birth_record, fallback_key=self.ai_name or ""))
                     except Exception as exc:
                         logger.warning(f"[APP] Birth voice unavailable: {exc}")
+
+                    # The admin account's voice lab: gender, genes and the mix chain
+                    # over the birth voice (Sir, Dec 14). Not attached for other owners.
+                    try:
+                        from engine.agora_voice_lab import VoiceLab
+                        self.ai_runtime.set_voice_lab(
+                            VoiceLab.load(self.factory.storage_dir / account_id / "voice_lab.json"),
+                            admin=self.is_admin_account())
+                    except Exception as exc:
+                        logger.warning(f"[APP] Voice lab unavailable: {exc}")
 
                     # Connect screen to AI and Runtime
                     self.companion_screen.connect_ai(self.ai_instance, self.ai_runtime)

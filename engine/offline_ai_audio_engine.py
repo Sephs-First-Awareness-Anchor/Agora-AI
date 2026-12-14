@@ -20,9 +20,10 @@ from .agora_voice import ECHO_TAIL_SECONDS, EchoGuard, pick_installed_voice
 from .agora_senses import UtteranceMeter
 import threading
 import time
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 from enum import Enum, auto
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +148,9 @@ class VoiceParams:
     pitch: float = 1.0
     rate: float = 0.92
     volume: float = 1.0
+    # The voice lab's mix chain (engine/agora_voice_lab.py): tract, warmth,
+    # smoothness, resonance, breath. None speaks straight through the phone.
+    mix: Optional[Dict[str, float]] = None
 
     @staticmethod
     def _clamp(value: float) -> float:
@@ -194,6 +198,13 @@ class AndroidTTSEngine:
         # The companion's birth timbre picks one of the phone's voices.
         self._voice_timbre: Optional[float] = None
         self.voice_name: Optional[str] = None
+        # A chosen phone voice by name (the admin voice lab); None: the birth pick.
+        self._voice_choice: Optional[str] = None
+        # The line being rendered through the mix chain, and its player.
+        self._mix_job: Optional[dict] = None
+        self._player = None
+        self.mixed_lines = 0
+        self.mix_fallbacks = 0
         
         # Metrics
         self._utterance_count = 0
@@ -320,12 +331,35 @@ class AndroidTTSEngine:
                 logger.debug(f"[TTS] Skipped a voice: {exc}")
         return voices
 
+    def choose_voice_name(self, name: Optional[str]):
+        """Speak with an installed phone voice by name (the voice lab), or go back
+        to the one the birth timbre picks (None)."""
+        self._voice_choice = name or None
+        if self._tts is not None and self._state == AudioEngineState.READY:
+            self._apply_voice()
+
+    def voice_names(self):
+        """Installed offline voices for this language, by name."""
+        if self._tts is None or self._state != AudioEngineState.READY:
+            return []
+        lang = (self.language or "en-US").split("-")[0].lower()
+        try:
+            return sorted(v["name"] for v in self._installed_voices()
+                          if v.get("installed", True) and not v.get("network", False)
+                          and str(v.get("language", "")).lower().startswith(lang))
+        except Exception:
+            return []
+
     def _apply_voice(self):
-        if self._voice_timbre is None or self._tts is None:
+        if (self._voice_timbre is None and not self._voice_choice) or self._tts is None:
             return
         try:
             voices = self._installed_voices()
-            name = pick_installed_voice(voices, self._voice_timbre, self.language)
+            name = None
+            if self._voice_choice and any(v["name"] == self._voice_choice for v in voices):
+                name = self._voice_choice
+            elif self._voice_timbre is not None:
+                name = pick_installed_voice(voices, self._voice_timbre, self.language)
             if not name:
                 logger.info("[TTS] No offline voice to choose from; using the default voice")
                 return
@@ -389,7 +423,7 @@ class AndroidTTSEngine:
             @java_method('(Ljava/lang/String;)V')
             def onUtteranceCompleted(self, utterance_id):
                 try:
-                    engine._finish_utterance()
+                    engine._utterance_done(utterance_id)
                 except Exception:
                     pass
 
@@ -399,6 +433,14 @@ class AndroidTTSEngine:
         except Exception as e:
             self._utterance_listener = None
             logger.warning(f"[TTS] Completion listener unavailable, polling instead: {e}")
+
+    def _utterance_done(self, utterance_id):
+        """A spoken line finished, or a line for the mix chain was written."""
+        job = self._mix_job
+        if job is not None and str(utterance_id) == job["id"]:
+            schedule_once(lambda dt: self._mix_written(job), 0)
+            return
+        self._finish_utterance()
 
     def _finish_utterance(self):
         """Run the current completion callback once, on the Kivy thread."""
@@ -525,6 +567,9 @@ class AndroidTTSEngine:
                 # Create utterance ID
                 self._utterance_count += 1
                 utterance_id = f"tts_{self._utterance_count}_{int(time.time())}"
+
+                if params.mix and self._start_mix(text, params, utterance_id, phoneme_cb):
+                    return
                 
                 # Build parameters bundle. The keys are the literal values of
                 # TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID / KEY_PARAM_VOLUME;
@@ -558,6 +603,142 @@ class AndroidTTSEngine:
         
         _speak()
     
+    # ------------------------------------------------------------------ mix chain
+    def _cache_dir(self) -> Optional[str]:
+        try:
+            return str(PythonActivity.mActivity.getCacheDir().getAbsolutePath())
+        except Exception:
+            return None
+
+    def _start_mix(self, text, params, utterance_id, phoneme_cb) -> bool:
+        """Have the phone write the line to a file, to shape it with the mix chain.
+        False if that can't start, and the line is spoken plainly."""
+        folder = self._cache_dir()
+        if not folder:
+            return False
+        try:
+            File = autoclass("java.io.File")
+            src = os.path.join(folder, f"agora_line_{utterance_id}.wav")
+            dst = os.path.join(folder, f"agora_mixed_{utterance_id}.wav")
+            bundle = Bundle()
+            bundle.putString("utteranceId", utterance_id)
+            job = {"id": utterance_id, "text": text, "params": params, "src": src,
+                   "dst": dst, "phoneme_cb": phoneme_cb, "started": time.time()}
+            self._mix_job = job
+            result = self._tts.synthesizeToFile(JavaString(text), bundle, File(src), utterance_id)
+            if result < 0:
+                self._mix_job = None
+                return False
+        except Exception as e:
+            logger.warning(f"[TTS] Mix chain could not start: {e}")
+            self._mix_job = None
+            return False
+        limit = 5.0 + len(text) * 0.15
+
+        def watchdog(dt=None):
+            if self._mix_job is job and not job.get("written"):
+                logger.warning("[TTS] Line file not written in time; speaking plainly")
+                self._mix_fallback(job)
+        schedule_once(watchdog, limit)
+        return True
+
+    def _mix_written(self, job):
+        """The phone wrote the line; shape it off the main thread, then play it."""
+        if self._mix_job is not job or job.get("written"):
+            return
+        job["written"] = True
+
+        def work():
+            try:
+                from .agora_voice_lab import mix_file
+                job["seconds"] = mix_file(job["src"], job["dst"], job["params"].mix)
+                schedule_once(lambda dt: self._play_mixed(job), 0)
+            except Exception as e:
+                logger.warning(f"[TTS] Mix chain failed, speaking plainly: {e}")
+                schedule_once(lambda dt: self._mix_fallback(job), 0)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _play_mixed(self, job):
+        if self._mix_job is not job:
+            self._drop_files(job)
+            return
+        try:
+            MediaPlayer = autoclass("android.media.MediaPlayer")
+            self._release_player()
+            player = MediaPlayer()
+            try:
+                AudioAttributes = autoclass("android.media.AudioAttributes")
+                Builder = autoclass("android.media.AudioAttributes$Builder")
+                player.setAudioAttributes(Builder()
+                                          .setUsage(AudioAttributes.USAGE_MEDIA)
+                                          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                          .build())
+            except Exception:
+                pass
+            player.setDataSource(job["dst"])
+            player.prepare()
+            player.start()
+            self._player = player
+        except Exception as e:
+            logger.warning(f"[TTS] Could not play the mixed line: {e}")
+            self._mix_fallback(job)
+            return
+        self.mixed_lines += 1
+        logger.info(f"[TTS] Speaking (mixed): {job['text'][:60]}...")
+        if job.get("phoneme_cb"):
+            self._simulate_phonemes(job["text"], job["phoneme_cb"])
+        limit = time.time() + float(job.get("seconds", 5.0)) + 2.0
+
+        def check(dt=None):
+            if self._mix_job is not job:
+                return
+            playing = False
+            try:
+                playing = bool(self._player.isPlaying()) if self._player is not None else False
+            except Exception:
+                pass
+            if playing and time.time() < limit:
+                schedule_once(check, 0.2)
+                return
+            self._mix_job = None
+            self._release_player()
+            self._drop_files(job)
+            self._finish_utterance()
+        schedule_once(check, 0.3)
+
+    def _mix_fallback(self, job):
+        """Say the line plainly after the mix chain failed; the callback still runs once."""
+        self.mix_fallbacks += 1
+        self._drop_files(job)
+        if self._mix_job is not job:
+            return
+        self._mix_job = None
+        callback, self._current_callback = self._current_callback, None
+        self.speak(job["text"], replace(job["params"], mix=None), on_complete=callback,
+                   phoneme_cb=job.get("phoneme_cb"))
+
+    def _release_player(self):
+        player, self._player = self._player, None
+        if player is not None:
+            try:
+                player.stop()
+            except Exception:
+                pass
+            try:
+                player.release()
+            except Exception:
+                pass
+
+    @staticmethod
+    def _drop_files(job):
+        """The line files are its own synthetic speech; none are kept."""
+        for key in ("src", "dst"):
+            try:
+                if job.get(key) and os.path.exists(job[key]):
+                    os.remove(job[key])
+            except Exception:
+                pass
+
     def _simulate_phonemes(self, text: str, callback: Callable):
         """Simulate phoneme events for lip sync visualization"""
         try:
@@ -598,6 +779,8 @@ class AndroidTTSEngine:
                     self._tts.stop()
                 except Exception as e:
                     logger.error(f"[TTS] Stop error: {e}")
+                self._mix_job = None
+                self._release_player()
             _stop()
         self._current_callback = None
         self._watch_token += 1
@@ -1399,6 +1582,19 @@ class AudioEngine:
         """Speak with the phone voice this companion's birth timbre selects."""
         self.tts.choose_voice(timbre)
 
+    def choose_voice_name(self, name):
+        """Speak with an installed phone voice by name, or None for the birth pick."""
+        self.tts.choose_voice_name(name)
+
+    def voice_names(self):
+        """Installed offline phone voices for this language."""
+        return self.tts.voice_names()
+
+    def voice_status(self):
+        """Counts for the exported log: lines through the mix chain and fallbacks."""
+        return {"voice": self.tts.voice_name, "mixed_lines": self.tts.mixed_lines,
+                "mix_fallbacks": self.tts.mix_fallbacks}
+
     def take_utterance_pcm(self) -> Optional[bytes]:
         """The sound of the line just heard (Android 13+), then forgotten."""
         pcm, self.recognizer.last_utterance_pcm = self.recognizer.last_utterance_pcm, None
@@ -1656,6 +1852,17 @@ class MockAudioEngine:
         self.voice_timbre = timbre
         logger.info(f"[AUDIO_ENGINE] MOCK: Birth voice timbre {timbre}")
 
+    def choose_voice_name(self, name):
+        self.voice_choice = name
+        logger.info(f"[AUDIO_ENGINE] MOCK: Phone voice {name}")
+
+    def voice_names(self):
+        return ["mock-voice-a", "mock-voice-b"]
+
+    def voice_status(self):
+        return {"voice": getattr(self, "voice_choice", None), "mixed_lines": 0,
+                "mix_fallbacks": 0}
+
     def warm_up(self):
         pass
     
@@ -1670,6 +1877,8 @@ class MockAudioEngine:
     
     def speak(self, text: str, params=None, phoneme_cb=None, on_complete=None):
         logger.info(f"[AUDIO_ENGINE] MOCK: Would speak: {text[:50]}...")
+        self.last_params = params
+        self.spoken = getattr(self, "spoken", []) + [text]
         def _on_done():
             if self.on_speaking_complete:
                 self.on_speaking_complete()

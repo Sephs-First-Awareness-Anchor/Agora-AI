@@ -70,7 +70,7 @@ class AnimatedButton(Button):
 
 # Each Explore card and the screen it opens.
 EXPLORE_SCREENS = {"Hubs": "hubs", "Rewards": "rewards", "Classes": "classroom",
-                   "Library": "library"}
+                   "Library": "library", "Voice Lab": "voice_lab"}
 
 
 class TapCard(ButtonBehavior, BoxLayout):
@@ -242,6 +242,10 @@ class PlatformHomeScreen(Screen):
             ('Classes', 'Training', (0.8, 0.3, 0.5, 0.8)),
             ('Library', 'Knowledge', (0.3, 0.7, 0.6, 0.8)),
         ]
+        # The admin account's voice lab (Sir, Dec 14); no other account sees it.
+        if self._is_admin():
+            actions.append(('Voice Lab', 'Admin', (0.9, 0.6, 0.2, 0.8)))
+        grid.height = dp(140) * ((len(actions) + 1) // 2)
         
         for title, subtitle, color in actions:
             grid.add_widget(self._create_action_card(title, subtitle, color))
@@ -367,6 +371,14 @@ class PlatformHomeScreen(Screen):
             manager.current = screen_name
         else:
             logger.warning(f"[HOME] No screen named {screen_name}")
+
+    @staticmethod
+    def _is_admin() -> bool:
+        check = getattr(App.get_running_app(), "is_admin_account", None)
+        try:
+            return bool(check()) if callable(check) else False
+        except Exception:
+            return False
 
     def _go_purchase(self, *args):
         app = App.get_running_app()

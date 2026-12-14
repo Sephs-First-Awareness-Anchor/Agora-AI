@@ -57,6 +57,10 @@ LIKE = re.compile(r"^do you (?:like|love|enjoy) (.+?)[?.!]*$")
 LIKED = re.compile(r"^(?:what|which)(?: are| were)?(?: the| some)?( other)? (\w+?)s? (?:do |that )?"
                    r"you (?:like|love|enjoy)(?: too| also| besides)?[?.!]*$")
 LEAD_FILLER = re.compile(r"^(?:(?:yeah|yes|so|ok|okay|well|and|um|uh|oh|hey|no|alright) )+")
+GENDER_Q = re.compile(r"^(?:so |and |hey )?(?:are you (?:a )?(?:boy|girl|man|woman|guy|male|female|he|she)"
+                      r"(?: or (?:a )?(?:boy|girl|man|woman|guy|male|female|he|she|something else))?"
+                      r"|what(?:'s| is) your gender|do you have a gender|what are your pronouns"
+                      r"|what pronouns do you (?:use|go by)|are you a he or a she)[?.!]*$")
 THINK = re.compile(r"^what do you (?:think|feel) (?:about|of) (.+?)[?.!]*$")
 NOTICED = re.compile(r"^(?:tell me |what's |what is |name )?(?:something|anything|one thing)"
                      r" you(?:'ve)? (noticed|saw|seen|heard|learned|learnt|imagined)\b")
@@ -80,6 +84,7 @@ class SelfView:
         self.senses = senses
         self.nature = dict(nature or {})        # birth traits, -1..1
         self.mind = mind                        # what the owner said (others' facts)
+        self.gender = "unset"                   # set only in the admin voice lab
 
     # ------------------------------------------------------------------ whose
     @staticmethod
@@ -485,6 +490,9 @@ class SelfView:
     # ------------------------------------------------------------------ talk
     def answer(self, text: str) -> Optional[str]:
         low = re.sub(r"\s+", " ", (text or "").strip().lower())
+        if GENDER_Q.match(LEAD_FILLER.sub("", low)):
+            from .agora_voice_lab import gender_answer
+            return gender_answer(self.gender)
         m = FAV.search(low) or BEST.match(low)
         if m:
             kind = self._concept(m.group(1), kinds_only=True)

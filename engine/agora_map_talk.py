@@ -60,6 +60,7 @@ class MapTalk:
         self.self_view = None
         self.nature: dict = {}                 # birth traits, set by the core before talk
         self.mind = None                       # the mind hub, for what the owner said
+        self.gender = "unset"                  # set only in the admin voice lab
 
     # ------------------------------------------------------------------ setup
     def _language(self):
@@ -166,6 +167,7 @@ class MapTalk:
             # imagine or one being imagined, then what it perceives, then the map's reasoning
             self.self_view.mind = self.mind
             self.self_view.nature = self.nature
+            self.self_view.gender = self.gender
             said = self.self_view.answer(text) or self.imagination.answer(low)
             if said:
                 self.last_turn, self.last_was_sense = self.turn, True

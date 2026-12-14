@@ -62,7 +62,8 @@ def _read_text(path: Path) -> str:
 
 
 def build_interaction_log(storage_path, ai_name: str = "", user_name: str = "",
-                          crash_dirs: Iterable = (), senses: Iterable = ()) -> str:
+                          crash_dirs: Iterable = (), senses: Iterable = (),
+                          voice: Iterable = ()) -> str:
     """Return the full interaction log as one text document."""
     storage_path = Path(storage_path)
     ai_label = ai_name or "Agora"
@@ -129,6 +130,9 @@ def build_interaction_log(storage_path, ai_name: str = "", user_name: str = "",
     senses = list(senses or [])
     out += ["", RULE, "5. Senses at export", RULE]
     out += senses or ["The companion wasn't awake, so its camera and microphone weren't read."]
+    voice = list(voice or [])
+    out += ["", RULE, "6. Voice at export", RULE]
+    out += voice or ["The companion wasn't awake, so its voice wasn't read."]
     logger.info(f"[LOG EXPORT] Built log: {turns_total} turns, {len(crash_text) // 2} crash files")
     return "\n".join(out) + "\n"
 
