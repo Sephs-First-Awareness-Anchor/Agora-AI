@@ -151,6 +151,29 @@ jobs:
           # gradle clean; recreating it costs only a few seconds.
           rm -rf .buildozer/android/platform/build-*/dists .buildozer/android/app bin
 
+      - name: Forget the SDK install when the SDK cache did not come back
+        run: |
+          set -euxo pipefail
+          # Buildozer remembers "SDK packages installed" in the local cache's
+          # state.db, but the SDK itself lives in the global cache. When GitHub
+          # evicts the global cache and keeps the local one, Buildozer downloads
+          # a bare SDK and skips installing the platform, so the build fails with
+          # "Requested API target 36 is not available" (Dec 14, run 49348362415).
+          # Dropping that one marker makes Buildozer install the platform again.
+          PLATFORM=~/.buildozer/android/platform/android-sdk/platforms/android-${ANDROID_API}
+          if [ ! -d "$PLATFORM" ] && [ -f .buildozer/state.db ]; then
+            python - <<'EOF'
+          import json
+          path = ".buildozer/state.db"
+          with open(path, encoding="utf-8") as fd:
+              state = json.load(fd)
+          state.pop("android:sdk_installation", None)
+          with open(path, "w", encoding="utf-8") as fd:
+              json.dump(state, fd)
+          print("Cleared android:sdk_installation; Buildozer will install the SDK platform.")
+          EOF
+          fi
+
       - name: Build Debug APK (always logs)
         run: |
           set -euxo pipefail
