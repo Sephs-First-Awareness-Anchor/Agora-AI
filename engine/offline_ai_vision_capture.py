@@ -78,6 +78,7 @@ if IS_ANDROID:
         Handler = autoclass('android.os.Handler')
 
         # Image processing
+        ArrayList = autoclass('java.util.ArrayList')
         Bitmap = autoclass('android.graphics.Bitmap')
         BitmapConfig = autoclass('android.graphics.Bitmap$Config')
         BitmapFactory = autoclass('android.graphics.BitmapFactory')
@@ -104,6 +105,13 @@ class CameraState(Enum):
     PREVIEW = auto()
     CAPTURING = auto()
     ERROR = auto()
+
+
+# CameraDevice.StateCallback error codes, as Android names them.
+CAMERA_ERRORS = {1: "the camera is in use by another app", 2: "too many cameras are open",
+                 3: "the camera is turned off by the device's policy",
+                 4: "the camera device failed", 5: "the camera service failed"}
+REOPEN_DELAYS = (2.0, 5.0, 15.0)   # seconds before each try to reopen a lost camera
 
 
 class DetectionType(Enum):
@@ -223,6 +231,13 @@ class AndroidCameraCapture:
     Handles camera lifecycle, preview, and capture.
     Works with the Runtime for coordinated access.
     """
+
+    # Defaults for the reopen bookkeeping, so a capture made without __init__
+    # (tests build one bare) still reads them.
+    wanted = False
+    reopen_tries = 0
+    reached = "not started"
+    last_problem = ""
     
     def __init__(self, facing: str = "front"):
         """
@@ -254,6 +269,13 @@ class AndroidCameraCapture:
         self._face_detector = None
         self._snapshot_cb = None   # set by request_snapshot
 
+        # What went wrong last, and how far the camera got (Sir's Dec 16 log showed
+        # ERROR with no frames and nothing to say why); exported with the log.
+        self.last_problem = ""
+        self.reached = "not started"
+        self.reopen_tries = 0
+        self.wanted = False            # started and not stopped: a lost camera is reopened
+
         # Java callbacks must stay referenced or they are garbage collected.
         self._java_refs = {}
         self._thread = None
@@ -266,6 +288,7 @@ class AndroidCameraCapture:
             self._initialize()
         else:
             self.state = CameraState.ERROR
+            self.last_problem = "not on Android, or the Java bridge is missing"
             logger.error("[CAMERA] Not available - not on Android or JNIUS missing")
     
     def _initialize(self):
@@ -300,10 +323,12 @@ class AndroidCameraCapture:
                 self.state = CameraState.READY
             else:
                 logger.error("[CAMERA] No camera found")
+                self.last_problem = "the phone listed no camera"
                 self.state = CameraState.ERROR
                 
         except Exception as e:
             logger.error(f"[CAMERA] Init error: {e}")
+            self.last_problem = f"looking for the camera failed: {e}"
             self.state = CameraState.ERROR
     
     def start_preview(self, surface=None):
@@ -313,9 +338,15 @@ class AndroidCameraCapture:
         Args:
             surface: Optional Surface to render preview to
         """
+        if self.state == CameraState.ERROR and self._camera_manager is None and IS_ANDROID \
+                and JNIUS_AVAILABLE:
+            self._initialize()          # looking for the camera failed before: look again
+        if self.state == CameraState.ERROR and self._camera_id is not None:
+            self.state = CameraState.READY   # a lost camera is opened again from the start
         if self.state not in [CameraState.READY, CameraState.PREVIEW]:
             logger.error(f"[CAMERA] Cannot start preview from state {self.state}")
             return False
+        self.wanted = True
         
         try:
             # Frames are read on a thread of their own.
@@ -360,18 +391,22 @@ class AndroidCameraCapture:
             callback = StateCallback(self)
             self._java_refs["state"] = callback
             
-            @run_on_ui_thread
-            def _open():
-                self._camera_manager.openCamera(self._camera_id, callback, handler)
-            
-            _open()
-            
+            def _open_logged():
+                try:
+                    self._camera_manager.openCamera(self._camera_id, callback, handler)
+                    self.reached = "asked to open"
+                except Exception as e:
+                    # Thrown on the UI thread, where nothing else would see it.
+                    self._lost(f"opening the camera failed: {e}")
+            # PREVIEW before the open is posted, so a failure there is not overwritten.
             self.state = CameraState.PREVIEW
+            run_on_ui_thread(_open_logged)()
             logger.info("[CAMERA] Preview starting...")
             return True
             
         except Exception as e:
             logger.error(f"[CAMERA] Start preview error: {e}")
+            self.last_problem = f"starting the camera failed: {e}"
             self.state = CameraState.ERROR
             return False
     
@@ -400,9 +435,12 @@ class AndroidCameraCapture:
         """Called when camera is opened"""
         logger.info("[CAMERA] Device opened")
         self._camera_device = camera
+        self.reached = "opened"
         
-        # Create capture session
-        surfaces = [self._image_reader.getSurface()]
+        # Create capture session. The method takes a java.util.List, so the surface
+        # goes in an ArrayList, not a Python list (which the bridge turns into an array).
+        surfaces = ArrayList()
+        surfaces.add(self._image_reader.getSurface())
         
         class SessionCallback(PythonJavaClass):
             __javainterfaces__ = ['android/hardware/camera2/CameraCaptureSession$StateCallback']
@@ -419,13 +457,18 @@ class AndroidCameraCapture:
             @java_method('(Landroid/hardware/camera2/CameraCaptureSession;)V')
             def onConfigureFailed(self, session):
                 logger.error("[CAMERA] Session configuration failed")
+                self.capture._lost("the camera would not set up its picture stream")
         
         callback = SessionCallback(self)
         self._java_refs["session"] = callback
         
         @run_on_ui_thread
         def _create_session():
-            self._camera_device.createCaptureSession(surfaces, callback, None)
+            try:
+                self._camera_device.createCaptureSession(surfaces, callback, None)
+                self.reached = "setting up the picture stream"
+            except Exception as e:
+                self._lost(f"setting up the picture stream failed: {e}")
         
         _create_session()
     
@@ -433,6 +476,7 @@ class AndroidCameraCapture:
         """Called when capture session is ready"""
         logger.info("[CAMERA] Capture session ready")
         self._capture_session = session
+        self.reached = "picture stream ready"
         
         # Build capture request
         request_builder = self._camera_device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
@@ -452,8 +496,10 @@ class AndroidCameraCapture:
                     None
                 )
                 logger.info("[CAMERA] Preview active")
+                self.reached = "sending pictures"
             except Exception as e:
                 logger.error(f"[CAMERA] Capture error: {e}")
+                self._lost(f"starting the picture stream failed: {e}")
         
         _start_capture()
     
@@ -466,11 +512,17 @@ class AndroidCameraCapture:
         that can no longer use them.
         """
         logger.warning("[CAMERA] Disconnected")
+        self.last_problem = "Android took the camera away (another app, or the app was hidden)"
         self._release_after_loss(camera)
 
     def _on_camera_error(self, camera, error):
         """Handle camera error (closed as for a disconnection)."""
         logger.error(f"[CAMERA] Error: {error}")
+        try:
+            code = int(error)
+        except Exception:
+            code = -1
+        self.last_problem = f"camera error {code}: {CAMERA_ERRORS.get(code, 'unknown')}"
         self._release_after_loss(camera)
 
     def _release_after_loss(self, camera):
@@ -482,6 +534,45 @@ class AndroidCameraCapture:
         self._capture_session = None
         self._camera_device = None
         self.state = CameraState.ERROR
+        self._schedule_reopen()
+
+    def _lost(self, problem: str):
+        """A step failed: say which, and try again later."""
+        logger.error(f"[CAMERA] {problem}")
+        self.last_problem = problem
+        device, self._camera_device = self._camera_device, None
+        try:
+            if device is not None:
+                device.close()
+        except Exception:
+            pass
+        self._capture_session = None
+        self.state = CameraState.ERROR
+        self._schedule_reopen()
+
+    def _schedule_reopen(self):
+        """Open a lost camera again, a few times, further apart each time. Common
+        Camera2 practice: close on loss, reopen once the other user lets go."""
+        if not self.wanted or self.reopen_tries >= len(REOPEN_DELAYS):
+            return
+        delay = REOPEN_DELAYS[self.reopen_tries]
+        self.reopen_tries += 1
+
+        def _again(*_):
+            if not self.wanted or self.state != CameraState.ERROR:
+                return
+            self._close_reader()
+            logger.info(f"[CAMERA] Reopening (try {self.reopen_tries})")
+            self.start_preview()
+        schedule_once(_again, delay)
+
+    def _close_reader(self):
+        if self._image_reader is not None:
+            try:
+                self._image_reader.close()
+            except Exception:
+                pass
+            self._image_reader = None
     
     def _process_image(self, reader):
         """Read a frame: real brightness/colour samples and a face count.
@@ -498,6 +589,9 @@ class AndroidCameraCapture:
             return
 
         now = time.time()
+        if self.reopen_tries:
+            self.reopen_tries = 0       # pictures are coming: a later loss gets fresh tries
+        self.reached = "sending pictures"
         try:
             if self._snapshot_cb is not None:
                 callback, self._snapshot_cb = self._snapshot_cb, None
@@ -654,6 +748,8 @@ class AndroidCameraCapture:
                 self._handler = None
             
             self.state = CameraState.READY
+            self.wanted = False
+            self.reopen_tries = 0
             logger.info("[CAMERA] Preview stopped")
             
         except Exception as e:
@@ -675,6 +771,9 @@ class AndroidCameraCapture:
             "facing": self.facing,
             "camera_id": self._camera_id,
             "frame_count": self._frame_count,
+            "reached": self.reached,
+            "problem": self.last_problem,
+            "reopen_tries": self.reopen_tries,
             "fps": 1.0 / self._frame_interval if self._frame_interval > 0 else 0
         }
 

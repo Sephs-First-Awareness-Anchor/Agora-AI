@@ -2071,6 +2071,14 @@ class OfflineAIRuntime:
             state = cam.get("state", "unknown")
             lines.append(f"Camera: {state}, {cam.get('frame_count', 0)} frames read since it "
                          f"started, active {bool(vision.is_active())}")
+            if cam.get("reached") or cam.get("problem"):
+                # How far it got and what stopped it (Sir's Dec 16 log: ERROR, no reason).
+                line = f"Camera got as far as: {cam.get('reached') or 'unknown'}"
+                if cam.get("problem"):
+                    line += f"; last problem: {cam['problem']}"
+                if cam.get("reopen_tries"):
+                    line += f"; reopen tries so far: {cam['reopen_tries']}"
+                lines.append(line)
             last = getattr(self.scene, "last", None)
             if last is not None:
                 age = time.time() - (getattr(last, "timestamp", 0) or 0)
@@ -2086,6 +2094,8 @@ class OfflineAIRuntime:
                     "recognizer uses the microphone directly" +
                     (" (own recording switched off)" if feed.failed else ""))
             lines.append(f"Microphone: {mode}; {feed.sessions_with_results} heard results")
+            if feed.failed and getattr(feed, "failed_why", ""):
+                lines.append(f"Own recording switched off because {feed.failed_why}")
         problem = getattr(self.audio, "listen_problem", None)
         try:
             problem = problem() if callable(problem) else problem

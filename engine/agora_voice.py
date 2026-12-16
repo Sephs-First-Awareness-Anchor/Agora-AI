@@ -68,7 +68,9 @@ _WORD = r"([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*)?)"
 _TEACH_PATTERNS = [
     (re.compile(r"\b(?:say|pronounce)\s+(my|your)\s+name\s+(?:like|as)\s+" + _WORD, re.I), None),
     (re.compile(r"\b(my|your)\s+name\s+is\s+(?:pronounced|said)\s+(?:like\s+|as\s+)?" + _WORD, re.I), None),
-    (re.compile(r"\bit'?s\s+pronounced\s+(?:like\s+|as\s+)?" + _WORD, re.I), "my"),
+    # "it's pronounced Sunny", and "that's pronounced sunny" (Sir's log, Dec 16), "it's said ..."
+    (re.compile(r"\b(?:it|that)(?:'?s|\s+is)\s+(?:pronounced|said)\s+(?:like\s+|as\s+)?" + _WORD, re.I),
+     "my"),
 ]
 
 # Introductions: only learned when the heard word sounds like the typed name.

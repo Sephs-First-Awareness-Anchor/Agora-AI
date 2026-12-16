@@ -298,6 +298,9 @@ class VoiceLabTest(unittest.TestCase):
 
         def run(engine, params):
             done = []
+            # Kivy times a new event from the clock's last tick; after a long suite
+            # that tick is stale and the 7 s write watchdog would fire at once.
+            Clock.tick()
             engine.speak("hello there", params, on_complete=lambda: done.append(1))
             end = time.time() + 5
             while time.time() < end and not done:

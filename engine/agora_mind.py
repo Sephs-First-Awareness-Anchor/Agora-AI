@@ -84,6 +84,19 @@ FAVORITE = re.compile(r"^(my|my \w+'s|\w+'s) (?:favou?rite|fave) (\w+(?: \w+)?) 
                       r"(?:is|are|was|has always been|would be) (.+)$")
 # "... because it's the color of life", or that alone right after a fact
 REASON = re.compile(r"(^|\s)(?:because|'cause|cuz|^cause)\s+(.+)$", re.I)
+# What's on the owner's mind (Sir's log, Dec 16): "ice cream on my mind" was lost, and
+# "do you remember what that one thing was" had no answer. Told plainly it is kept;
+# told as "one thing" it waits for the thing; asked for, it is handed back.
+ON_MIND = re.compile(r"^(?:i(?:'ve| have)? (?:got |had )?|i'm |im |got |have |had )?(.+?) on my mind$")
+THINKING_OF = re.compile(r"^i(?:'m| am|'ve been| have been| was)? thinking (?:about|of) (.+)$")
+MIND_PLACEHOLDERS = frozenset([
+    "one thing", "just one thing", "only one thing", "something", "a thing", "a lot",
+    "lots", "stuff", "things", "some things", "a few things", "anything", "one",
+    "that", "this", "it", "nothing", "a lot of things", "so much", "much"])
+MIND_TOLD = re.compile(r"^(?:it was|it's|its|it is|that was|that's|thats|the thing was) (.+)$")
+MIND_ASK = re.compile(r"\bon my mind\b|\bone thing\b|\bwhat i was thinking\b")
+MIND_THAT = re.compile(r"\bwhat (?:that|it) (?:one thing )?was\b|\bwhat (?:that|it) is\b")
+MIND_TURNS = 5               # "what that was" means the thing on its mind this many turns on
 ADJ_BEFORE_NOUN = frozenset("best little big older younger old new baby step".split())
 
 # Who in a life gets a name (asked for when missing).
@@ -245,6 +258,9 @@ class Mind:
         self.turn_text = ""
         self.senses: List[dict] = []             # {"modality", "what", "turn"}
         self.valence = 0.0
+        self.mind_turn = -99                     # last turn the owner's mind was spoken of
+        self.mind_waiting = False                # told "one thing", not yet what it is
+        self.mind_asked = -99                    # turn it asked what the one thing was
         self._load()
 
     # ------------------------------------------------------------------
@@ -376,6 +392,7 @@ class Mind:
         self.turn_updates = []
         self.turn_new_names: List[str] = []
         self.turn_text = text or ""
+        self.mind_waiting = False
         low_words = [w.lower() for w in tokens(text)]
         self.valence *= 0.6          # a mood fades unless the owner keeps showing it
         self._observe_mood_words(low_words)
@@ -385,6 +402,9 @@ class Mind:
             self._mention_entities(text)
             self._save()
             return []
+        if self._read_mind(text):
+            self._save()
+            return list(self.turn_facts)
         # Sir's log (Dec 14): "my favorite color is green", then "because it's the color
         # of life", was acknowledged and then lost. A reason is kept with the fact it
         # explains, said in the same sentence or as the very next thing.
@@ -418,6 +438,42 @@ class Mind:
             self.last_news = (news[-1], self.valence)
         self._save()
         return list(self.turn_facts)
+
+    def _read_mind(self, text: str) -> bool:
+        """Keep what the owner says is on their mind. True when the line was that."""
+        line = self._question_line(text)
+        line = re.sub(r"^(?:just|only|really)\s+", "", line)
+        value = None
+        m = ON_MIND.match(line) or THINKING_OF.match(line)
+        if m:
+            value = m.group(1).strip()
+            value = re.sub(r"^(?:got|have|had|just|only)\s+", "", value)
+            self.mind_turn = self.turn
+            if value in MIND_PLACEHOLDERS:
+                # "I got one thing on my mind": the thing comes later
+                self.mind_waiting = value not in ("nothing", "anything")
+                if self.mind_waiting:
+                    self.mind_asked = self.turn
+                return True
+        elif self.turn - self.mind_turn <= MIND_TURNS:
+            m = MIND_TOLD.match(line)
+            if m:
+                value = m.group(1).strip()
+                self.mind_turn = self.turn
+            elif self.mind_asked == self.turn - 1 and 0 < len(line.split()) <= 4:
+                value = line     # "What's the one thing?" "ice cream"
+        if not value:
+            return False
+        words = _strip_tails(value.split())
+        value = " ".join(words[:6])
+        if not value or value in MIND_PLACEHOLDERS:
+            return False
+        for old in self.facts.values():
+            if old.subject == "user" and old.relation == "on_mind" and old.value != value:
+                old.superseded = True
+        self._store(Fact("user", "on_mind", value, f"had {value} on your mind",
+                         "said", _now_day(), self.turn))
+        return True
 
     def _mention_entities(self, text: str):
         toks = tokens(text)
@@ -982,6 +1038,18 @@ class Mind:
 
     def answer(self, text: str) -> Optional[Answer]:
         line = self._question_line(text)
+
+        # "do you remember what that one thing was", "what was on my mind"
+        if MIND_ASK.search(line) or (MIND_THAT.search(line)
+                                     and self.turn - self.mind_turn <= MIND_TURNS):
+            if "your mind" not in line:
+                self.mind_turn = self.turn
+                found = [f for f in self.facts.values() if f.subject == "user"
+                         and f.relation == "on_mind" and not f.superseded]
+                if not found:
+                    return Answer("none_yet", {"what": "what was on your mind"})
+                found.sort(key=lambda f: f.turn)
+                return Answer("about", {"who": "you"}, [found[-1].key()])
 
         # "what's my favorite color" / "what is my sister's favourite food"
         m = OWNER_FAVORITE_Q.match(line)

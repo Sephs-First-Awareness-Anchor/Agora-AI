@@ -360,9 +360,12 @@ class VoiceLab:
         for _ in range(max(1, count)):
             child = {}
             for name, value in self.genes.items():
+                if GENES[name][0] == 0.0 and value < 0.005:
+                    # A gene that is off (breath, resonance at 0) stays off: Breed only
+                    # varies what is in use (Sir's Dec 16 log: breath kept coming back).
+                    child[name] = 0.0
+                    continue
                 step = rng.gauss(0.0, spread)
-                if GENES[name][0] == 0.0 and value < 0.05:
-                    step = abs(step) * 0.5          # off genes wake gently, never below 0
                 child[name] = round(_clamp(value + step), 3)
             variants.append(child)
         return variants

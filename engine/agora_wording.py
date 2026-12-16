@@ -47,6 +47,8 @@ OWNER_ACKS = {"gotcha": "Gotcha.", "cool": "Cool.", "nice": "Nice.", "yep": "Yep
 _STOCK_ACK = re.compile(
     r"^(?:i see!?|oh,? really\??|i hear you|got it|okay!?|ok|mm-hm|oh yeah\??|nice|hmm|"
     r"good question|sure|right|yeah|of course|anytime|my pleasure)[,.!?]*$", re.IGNORECASE)
+# a hesitation that opens a sentence: 'Hmm, I don't know yet.'
+_HESITATION = re.compile(r"^(hmm|well),\s+(.+)$", re.IGNORECASE)
 # A closing sentence that only fills space: a terse Agora drops it.
 _FILLER = re.compile(r"^(?:that makes sense|i'm listening|i'm here|i hear you)[.!]*$",
                      re.IGNORECASE)
@@ -123,6 +125,16 @@ class OwnWording:
             parts = parts[1:]
         if not ack and not parts:
             ack = self.nod()
+        # A hesitation leading the first sentence ("Hmm, I don't know yet") is said its
+        # way too: a terse Agora drops it, the rest trade it for the other one.
+        if not ack and parts:
+            m = _HESITATION.match(parts[0])
+            if m:
+                if self.terse > 0.35:
+                    parts[0] = m.group(2)[:1].upper() + m.group(2)[1:]
+                else:
+                    other = "Well" if m.group(1).lower() == "hmm" else "Hmm"
+                    parts[0] = f"{other}, {m.group(2)}"
         # the name: some Agoras use it often, none every time
         use_name = named_before and (self.turn - self._last_named >= 3) \
             and self._rng.random() < self.name_rate * 2

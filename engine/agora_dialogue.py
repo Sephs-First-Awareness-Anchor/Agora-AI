@@ -120,7 +120,12 @@ def is_question(text: str) -> bool:
     if first in AUXILIARIES and len(ws) >= 2:
         return True
     joined = " ".join(ws)
-    return bool(re.match(r"^(care to|mind if|wanna|tell me (what|why|how|about))\b", joined))
+    if re.match(r"^(care to|mind if|wanna|tell me (what|why|how|about))\b", joined):
+        return True
+    # Speech comes without a "?", and a question can follow a lead-in: "having one
+    # thing on my mind do you remember what that one thing was" (Sir's log, Dec 16).
+    return bool(re.search(r"\b(?:do|did|can|could|would|will) you (?:remember|know|hear|see|"
+                          r"think|recall)\b", joined.lower()))
 
 
 def repair(text: str) -> Optional[str]:

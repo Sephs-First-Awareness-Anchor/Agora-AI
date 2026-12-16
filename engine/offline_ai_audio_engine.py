@@ -850,6 +850,7 @@ class SpeechAudioFeed:
     def __init__(self, sample_rate: int = 16000):
         self.sample_rate = sample_rate
         self.failed = False
+        self.failed_why = ""        # why it switched off, for the exported log
         self._lock = threading.Lock()
         self._running = False
         self._thread = None
@@ -991,6 +992,7 @@ class SpeechAudioFeed:
     def fail(self, why: str):
         logger.warning(f"[SPEECH] Own-audio feed off ({why}); using the microphone directly")
         self.failed = True
+        self.failed_why = self.failed_why or why
         self.stop()
 
     # -- recording -------------------------------------------------------
@@ -1061,6 +1063,7 @@ class SpeechAudioFeed:
             logger.warning(f"[SPEECH] Own-audio recording stopped: {e}")
             if not self.sessions_with_results:
                 self.failed = True
+                self.failed_why = self.failed_why or f"its own recording stopped: {e}"
         finally:
             self._running = False
             if recorder is not None:

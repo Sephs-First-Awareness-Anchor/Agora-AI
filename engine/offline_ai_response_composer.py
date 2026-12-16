@@ -249,6 +249,11 @@ FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}. Why 
 # Someone else's favourite: kept, without asking the owner why another person likes it.
 OTHER_FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}.",
                          "{Value}! Good to know that's {owner} favorite {thing}."]
+# What's on the owner's mind (Sir's log, Dec 16): kept, said back, and asked for when
+# only "one thing" was told.
+MIND_KEPT_FRAMES = ["{Value}, got it. I'll remember that's on your mind.",
+                    "{Value}. I'll keep that in mind too."]
+MIND_WAITING_FRAMES = ["What's the one thing?", "What is it? I'm listening."]
 REASON_FRAMES = ["{Fact}. I'll remember that.",
                  "{Fact}. That's a good reason, I'll keep it."]
 FOOD_CHECK_FRAMES = ["{Facts}. Is that a food? I'm still learning what's food.",
@@ -391,6 +396,18 @@ _NOD = re.compile(r"^\s*(?:ok|okay|alright|all right|cool|sure|right|mm+|hmm+|mh
                   r"i see|fair enough|gotcha|nice|neat|yep|yup|true|makes sense|for sure|"
                   r"bet|same)\s*[.!]*\s*$", re.IGNORECASE)
 _BYES = ["Bye, {name}. Talk soon.", "See you, {name}.", "Take care, {name}."]
+
+
+def usable_phrase(text: str) -> bool:
+    """Whether a phrase picked up from the owner can stand as a whole reply.
+
+    It needs two words or more, one of them more than a function word, and it is
+    not a question of theirs said back to them. "was", "or" and "the" never are.
+    """
+    words = _tokens(text)
+    if len(words) < 2 or not any(w not in FUNCTION_WORDS for w in words):
+        return False
+    return not is_question(text)
 
 
 def social_reply(user_text: str, name: str, turn: int = 0) -> Optional[str]:
@@ -809,6 +826,14 @@ class LearnedResponseComposer:
             return False
         if not self.lexicon or word not in self.lexicon.entries:
             return False
+        # A topic is a thing talked about: a word the word pack knows only as a verb or
+        # an adjective ("hear", "telling") is not one (Sir's log, Dec 16: "I like hearing
+        # about hear"). Words the pack doesn't hold, taught by the owner, stay eligible.
+        pack = getattr(getattr(self, "knowledge", None), "pack", None)
+        if pack is not None:
+            known = pack.entry(word)
+            if known and known[0] != "n":
+                return False
         entry = self.lexicon.entries[word]
         # Data-driven function-word test: spread evenly across many intents
         intents = [v for v in entry.intent_map.values() if v > 0]
@@ -1024,8 +1049,21 @@ class LearnedResponseComposer:
                     variants.append(Variant("reflection", text, "",
                                             {"focus": True, "facts": [reason_key]}))
             return variants
+        if not asking and getattr(mind, "mind_waiting", False):
+            # "I got one thing on my mind": it asks for the thing, and keeps the answer.
+            for frame in MIND_WAITING_FRAMES:
+                variants.append(Variant("curiosity_probe", frame, "", {"focus": True}))
+            return variants
         for key in ([] if asking else mind.turn_facts[:1]):
             fact = mind.facts.get(key)
+            if fact is not None and fact.relation == "on_mind":
+                for frame in MIND_KEPT_FRAMES:
+                    text = fill(frame, value=fact.value)
+                    if text:
+                        variants.append(Variant("reflection", text, "",
+                                                {"focus": True, "facts": [key]}))
+                if variants:
+                    return variants
             if fact is not None and fact.relation.startswith("favorite ") and not fact.why:
                 owner = "your" if fact.subject == "user" else mind.display(fact.subject) + "'s"
                 for frame in (FAVORITE_FRAMES if fact.subject == "user" else OTHER_FAVORITE_FRAMES):
@@ -1120,16 +1158,21 @@ class LearnedResponseComposer:
         phrases = []
         for base in _base_intents(intent):
             phrases.extend(self.memory.promoted_phrases(base, gain))
-        # Phonetic lexemes learned from the user's voice carry their text forms
+        # Phonetic lexemes learned from the user's voice carry their text forms.
+        # A word's sound shape ("shape:...") holds single words heard in that shape;
+        # those are words it knows the sound of, not things to say back (Sir's Dec 16
+        # log: "ice", "was", "or" came out as whole replies once enough were heard).
         if self.audio is not None:
-            for lex in getattr(self.audio, "phonetic_lexemes", {}).values():
+            for form, lex in getattr(self.audio, "phonetic_lexemes", {}).items():
+                if str(form).startswith("shape:"):
+                    continue
                 if not lex.associated_text_forms or not lex.intent_histogram:
                     continue
                 top_intent = max(lex.intent_histogram, key=lex.intent_histogram.get)
                 if top_intent in _base_intents(intent) and lex.intent_histogram[top_intent] >= PHRASE_PROMOTION_COUNT:
                     phrases.extend(t for t in lex.associated_text_forms
                                    if 0 < len(_tokens(t)) <= PHRASE_MAX_WORDS)
-        return list(dict.fromkeys(phrases))
+        return [p for p in dict.fromkeys(phrases) if usable_phrase(p)]
 
     # ------------------------------------------------------------------
     # 1. Assembly
