@@ -133,6 +133,7 @@ MOVE_DOMAIN = {
     "self_answer": "expression",
     "reflection": "expression",
     "memory_answer": "memory",
+    "lesson_recall": "memory",
     "reasoned": "memory",
     "owner_question": "voice",
     "seed_line": "expression",
@@ -151,6 +152,8 @@ MOVE_BASE_WEIGHT = {
     "self_answer": 3.0,
     "reflection": 0.9,
     "memory_answer": 3.0,
+    # something it learned in a class that bears on what was said (agora_selfmodel)
+    "lesson_recall": 1.6,
     "reasoned": 2.2,
     "owner_question": 0.8,
     "seed_line": 0.35,
@@ -232,6 +235,9 @@ MEMORY_ANSWER_FRAMES = {
     "about": ["{facts}"],
     "likes": ["{facts}"],
     "today": ["Today {facts}"],
+    # a wait it can only guess at: what the owner said the same way before
+    "maybe": ["Is it {value} again? Earlier {facts_low}.",
+              "Is it still {value}? Last time {facts_low}."],
     "none_yet": ["You haven't told me {what} yet. What is it?",
                  "I don't know {what} yet. Will you tell me?"],
     "unknown": ["You haven't told me about {who} yet. Tell me about them?"],
@@ -249,11 +255,13 @@ FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}. Why 
 # Someone else's favourite: kept, without asking the owner why another person likes it.
 OTHER_FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}.",
                          "{Value}! Good to know that's {owner} favorite {thing}."]
-# What's on the owner's mind (Sir's log, Dec 16): kept, said back, and asked for when
-# only "one thing" was told.
-MIND_KEPT_FRAMES = ["{Value}, got it. I'll remember that's on your mind.",
-                    "{Value}. I'll keep that in mind too."]
-MIND_WAITING_FRAMES = ["What's the one thing?", "What is it? I'm listening."]
+# Anything the owner tells about themselves that nothing else answers is said back, so
+# they know it was kept; told only "one thing" or "something", it asks what it is, and
+# the answer is said back the same way (engine/agora_mind.py _store and _fill). One way
+# for every relation, not a line per kind of statement (Sir, Dec 17).
+KEPT_FRAMES = ["{Fact}, got it.", "Okay, {fact}. I'll remember that."]
+WAITING_FRAMES = {"thing": ["What's the {stand}?", "What is it? I'm listening."],
+                  "": ["What is it? I'm listening.", "Oh? Tell me."]}
 REASON_FRAMES = ["{Fact}. I'll remember that.",
                  "{Fact}. That's a good reason, I'll keep it."]
 FOOD_CHECK_FRAMES = ["{Facts}. Is that a food? I'm still learning what's food.",
@@ -1023,6 +1031,7 @@ class LearnedResponseComposer:
                                           if len(parts) > 2 else " and ".join(parts))
                     else:
                         slots["facts"] = ". ".join(t[:1].upper() + t[1:] for t in said)
+                        slots["facts_low"] = said[0] if said else ""
                 if key == "food_check":
                     # "You love spaghetti. Is that a food?" - a yes teaches the word.
                     for frame in FOOD_CHECK_FRAMES:
@@ -1051,19 +1060,22 @@ class LearnedResponseComposer:
             return variants
         if not asking and getattr(mind, "mind_waiting", False):
             # "I got one thing on my mind": it asks for the thing, and keeps the answer.
-            for frame in MIND_WAITING_FRAMES:
-                variants.append(Variant("curiosity_probe", frame, "", {"focus": True}))
+            stand = str((getattr(mind, "pending", None) or {}).get("stand_in", ""))
+            for frame in WAITING_FRAMES["thing" if "thing" in stand else ""]:
+                text = fill(frame, stand=stand)
+                if text:
+                    variants.append(Variant("curiosity_probe", text, "", {"focus": True}))
+            return variants
+        filled = getattr(mind, "filled_now", None)
+        if not asking and filled and filled in mind.facts:
+            # the thing it asked for: said back as the whole fact it completes
+            for frame in KEPT_FRAMES:
+                text = fill(frame, fact=mind.realize(filled))
+                if text:
+                    variants.append(Variant("reflection", text, "", {"focus": True, "facts": [filled]}))
             return variants
         for key in ([] if asking else mind.turn_facts[:1]):
             fact = mind.facts.get(key)
-            if fact is not None and fact.relation == "on_mind":
-                for frame in MIND_KEPT_FRAMES:
-                    text = fill(frame, value=fact.value)
-                    if text:
-                        variants.append(Variant("reflection", text, "",
-                                                {"focus": True, "facts": [key]}))
-                if variants:
-                    return variants
             if fact is not None and fact.relation.startswith("favorite ") and not fact.why:
                 owner = "your" if fact.subject == "user" else mind.display(fact.subject) + "'s"
                 for frame in (FAVORITE_FRAMES if fact.subject == "user" else OTHER_FAVORITE_FRAMES):
@@ -1105,6 +1117,15 @@ class LearnedResponseComposer:
                                             {"facts": list(t.facts), "thought": t.kind,
                                              "focus": t.priority >= 2.4,
                                              "_thought": t}))
+        if not asking and not any(v.slots.get("focus") for v in variants):
+            # something about the owner that nothing else answered: said back as kept
+            own = [k for k in mind.turn_facts if mind.facts.get(k) is not None
+                   and mind.facts[k].subject == "user"]
+            for key in own[:1]:
+                for frame in KEPT_FRAMES:
+                    text = fill(frame, fact=mind.realize(key))
+                    if text:
+                        variants.append(Variant("reflection", text, "", {"focus": True, "facts": [key]}))
         if not asking and not any(v.slots.get("focus") for v in variants):
             lowered = " ".join(_tokens(user_text))
             for q in mind.promoted_questions():
@@ -1317,6 +1338,18 @@ class LearnedResponseComposer:
         variants.extend(self_answers)
         minded = [] if self_answers else self._mind_variants(user_text, asking, fill)
         variants.extend(minded)
+        # what it learned in its classes, when the talk comes near it (Sir, Dec 17: it
+        # should speak as one that has learned)
+        me = getattr(getattr(self, "map_talk", None), "self_model", None)
+        if me is not None and not self_answers and not asking:
+            try:
+                shared = me.share(user_text)
+            except Exception as e:
+                logger.error(f"[COMPOSER] self model failed: {e}")
+                shared = None
+            if shared:
+                variants.append(Variant("lesson_recall", shared[0], topic,
+                                        {"lesson_fact": shared[1], "focus": True}))
         answered = any(v.move == "memory_answer" for v in minded)
         meanings = [] if (self_answers or answered) else self._meaning_variants(user_text, fill)
         variants.extend(meanings)
@@ -1497,6 +1530,10 @@ class LearnedResponseComposer:
             if reaction and not chosen.text.lower().startswith(reaction.lower()):
                 chosen = Variant(chosen.move, f"{reaction}! {chosen.text}", chosen.topic, chosen.slots)
                 self._reaction_at = self.generation
+        if chosen.move == "lesson_recall":
+            me = getattr(getattr(self, "map_talk", None), "self_model", None)
+            if me is not None:
+                me.told((chosen.slots or {}).get("lesson_fact"))
         self._cull(intent, variants, chosen)
         if chosen.move == "seed_line":
             base = (chosen.slots or {}).get("_base", chosen.text)

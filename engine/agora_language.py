@@ -253,7 +253,14 @@ class Language:
         if definite:
             return f"the {w}"
         if self.g.concepts.get(concept) and self.g.concepts[concept].sort == "abstract" \
-                and concept not in self.coined.values() and not self._parents(concept):
+                and concept not in self.coined.values() and not concept.startswith("word_") \
+                and not self._parents(concept):
+            return w
+        # stuff and doings take no article: 'soap is used for washing', 'shouting is rude'
+        # (stuff: a material on the starting map itself, not a thing told to be of one)
+        if w.endswith("ing") and " " not in w or (
+                concept in self.g.concepts and not concept.startswith("word_")
+                and any(e.dst == "material" and e.f >= 0.5 for e in self.g.edges(concept, "is_a"))):
             return w
         return f"{_article(w)} {w}"
 
@@ -752,9 +759,22 @@ class Language:
                     continue
             if pos & {"a", "s"}:
                 isq = lambda c: c in g.defs or g.concepts[c].sort == "quality"
-                gr = G.ground(w, isq, depth=3, pos="a")
+                gr = G.ground(w, isq, depth=3, pos="a", close=True)
                 if gr is not None and not gr.flipped:
                     self._name(lemma, gr.concept, coined=False, how=gr.how())
+                    continue
+                if not nounish and pos <= {"a", "s"}:
+                    # a describing word with nothing close on the map ('rude', 'polite'):
+                    # a quality of its own, new to Agora, rather than a far-fetched guess
+                    # or a thing; what it is told about the word fills it in later
+                    concept = f"word_{lemma}"
+                    parent = "quality_c" if "quality_c" in g.concepts else None
+                    fams = g.concepts[parent].families if parent else {"Properties"}
+                    self._add(concept, fams or {"Properties"}, {}, "quality", "Properties")
+                    self._name(lemma, concept, coined=True,
+                               how=f"{w} (a describing word I know, new to the map)")
+                    if parent:
+                        self._link(concept, "is_a", parent, 1.0, 1.0, "pack")
                     continue
             left.append(w)
         return left

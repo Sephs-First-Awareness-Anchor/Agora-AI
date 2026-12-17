@@ -84,18 +84,31 @@ FAVORITE = re.compile(r"^(my|my \w+'s|\w+'s) (?:favou?rite|fave) (\w+(?: \w+)?) 
                       r"(?:is|are|was|has always been|would be) (.+)$")
 # "... because it's the color of life", or that alone right after a fact
 REASON = re.compile(r"(^|\s)(?:because|'cause|cuz|^cause)\s+(.+)$", re.I)
-# What's on the owner's mind (Sir's log, Dec 16): "ice cream on my mind" was lost, and
-# "do you remember what that one thing was" had no answer. Told plainly it is kept;
-# told as "one thing" it waits for the thing; asked for, it is handed back.
+# What's on the owner's mind (Sir's log, Dec 16): "ice cream on my mind" was lost. It is
+# one relation the mind reads, like a favourite. What happens when the owner names only
+# "one thing" or "something" is not about minds (Sir, Dec 17: fix the broader problem):
+# any statement whose object is a stand-in waits for the thing (see _store, _fill), and
+# any "do you remember" is answered by recall over everything said (see _recall).
 ON_MIND = re.compile(r"^(?:i(?:'ve| have)? (?:got |had )?|i'm |im |got |have |had )?(.+?) on my mind$")
 THINKING_OF = re.compile(r"^i(?:'m| am|'ve been| have been| was)? thinking (?:about|of) (.+)$")
 MIND_PLACEHOLDERS = frozenset([
     "one thing", "just one thing", "only one thing", "something", "a thing", "a lot",
     "lots", "stuff", "things", "some things", "a few things", "anything", "one",
     "that", "this", "it", "nothing", "a lot of things", "so much", "much"])
+# a stand-in that names no thing at all: nothing waits for it, and it isn't kept
+NO_THING = frozenset(["nothing", "anything", "that", "this", "it", "much", "so much"])
+# "do you remember what that one thing was", "what did I tell you about Deeni", "what was
+# on my mind": one kind of question, answered by recall
+RECALL = re.compile(
+    r"\b(?:do|did|can|could) you (?:still )?(?:remember|recall)\b(?P<x>.*)$"
+    r"|\bwhat (?:did|have|was it) i (?:say|said|tell you|told you|mention|mentioned)\b(?P<y>.*)$"
+    r"|^(?:so )?what (?:was|is|were) (?P<z>.*\b(?:i said|on my mind|one thing|that thing|i told you)\b.*)$"
+    r"|^what(?:'s| is) (?P<w>that one thing)(?: was)?$")
+RECALL_REFERS = frozenset("that it this thing one".split())
+RECALL_STOP = frozenset("""what that it this was is were the a an one thing things about on
+    i me my you your said say told tell mention mentioned remember recall do did can
+    could still of to again earlier before having had have got""".split())
 MIND_TOLD = re.compile(r"^(?:it was|it's|its|it is|that was|that's|thats|the thing was) (.+)$")
-MIND_ASK = re.compile(r"\bon my mind\b|\bone thing\b|\bwhat i was thinking\b")
-MIND_THAT = re.compile(r"\bwhat (?:that|it) (?:one thing )?was\b|\bwhat (?:that|it) is\b")
 MIND_TURNS = 5               # "what that was" means the thing on its mind this many turns on
 ADJ_BEFORE_NOUN = frozenset("best little big older younger old new baby step".split())
 
@@ -167,9 +180,11 @@ def tokens(text: str) -> List[str]:
 
 
 def _reflect(words: List[str]) -> str:
-    """The owner's words handed back: my -> your, me -> you, am -> are."""
+    """The owner's words handed back: my -> your, me -> you, am -> are, and what they
+    said of Agora back to Agora: you -> me, your -> my ('something to tell you')."""
     swap = {"my": "your", "me": "you", "myself": "yourself", "mine": "yours",
-            "i": "you", "am": "are", "our": "your", "us": "you"}
+            "i": "you", "am": "are", "our": "your", "us": "you",
+            "you": "me", "your": "my", "yours": "mine", "yourself": "myself"}
     return " ".join(swap.get(w.lower(), w) for w in words)
 
 
@@ -261,6 +276,11 @@ class Mind:
         self.mind_turn = -99                     # last turn the owner's mind was spoken of
         self.mind_waiting = False                # told "one thing", not yet what it is
         self.mind_asked = -99                    # turn it asked what the one thing was
+        # a statement whose object was a stand-in ("I got one thing on my mind", "my
+        # sister told me something"): what it was about, waiting for the thing
+        self.pending: Optional[Dict[str, object]] = None
+        self.last_filled: Optional[str] = None   # the fact the last wait was filled with
+        self.filled_now: Optional[str] = None    # filled this turn
         self._load()
 
     # ------------------------------------------------------------------
@@ -393,6 +413,7 @@ class Mind:
         self.turn_new_names: List[str] = []
         self.turn_text = text or ""
         self.mind_waiting = False
+        self.filled_now = None
         low_words = [w.lower() for w in tokens(text)]
         self.valence *= 0.6          # a mood fades unless the owner keeps showing it
         self._observe_mood_words(low_words)
@@ -402,7 +423,10 @@ class Mind:
             self._mention_entities(text)
             self._save()
             return []
-        if self._read_mind(text):
+        if self._fill(text) or self._read_mind(text):
+            news = [k for k in self.turn_facts if not k.startswith("surroundings|")]
+            if news:
+                self.last_news = (news[-1], self.valence)
             self._save()
             return list(self.turn_facts)
         # Sir's log (Dec 14): "my favorite color is green", then "because it's the color
@@ -440,39 +464,67 @@ class Mind:
         return list(self.turn_facts)
 
     def _read_mind(self, text: str) -> bool:
-        """Keep what the owner says is on their mind. True when the line was that."""
+        """'X on my mind' and 'I'm thinking about X': one relation, kept like any other.
+        A stand-in for X ('one thing') is handled by _store, as for every relation."""
         line = self._question_line(text)
         line = re.sub(r"^(?:just|only|really)\s+", "", line)
-        value = None
         m = ON_MIND.match(line) or THINKING_OF.match(line)
-        if m:
-            value = m.group(1).strip()
-            value = re.sub(r"^(?:got|have|had|just|only)\s+", "", value)
-            self.mind_turn = self.turn
-            if value in MIND_PLACEHOLDERS:
-                # "I got one thing on my mind": the thing comes later
-                self.mind_waiting = value not in ("nothing", "anything")
-                if self.mind_waiting:
-                    self.mind_asked = self.turn
-                return True
-        elif self.turn - self.mind_turn <= MIND_TURNS:
-            m = MIND_TOLD.match(line)
-            if m:
-                value = m.group(1).strip()
-                self.mind_turn = self.turn
-            elif self.mind_asked == self.turn - 1 and 0 < len(line.split()) <= 4:
-                value = line     # "What's the one thing?" "ice cream"
+        if not m:
+            return False
+        value = re.sub(r"^(?:got|have|had|just|only)\s+", "", m.group(1).strip())
+        value = " ".join(_strip_tails(value.split())[:6])
         if not value:
             return False
-        words = _strip_tails(value.split())
-        value = " ".join(words[:6])
-        if not value or value in MIND_PLACEHOLDERS:
-            return False
-        for old in self.facts.values():
-            if old.subject == "user" and old.relation == "on_mind" and old.value != value:
-                old.superseded = True
+        self.mind_turn = self.turn
+        if value not in MIND_PLACEHOLDERS:
+            for old in self.facts.values():
+                if old.subject == "user" and old.relation == "on_mind" and old.value != value:
+                    old.superseded = True
         self._store(Fact("user", "on_mind", value, f"had {value} on your mind",
                          "said", _now_day(), self.turn))
+        return True
+
+    @staticmethod
+    def _stand_in(value: str) -> Optional[Tuple[str, str]]:
+        """The stand-in a value starts with ('one thing', 'something') and what follows
+        it ('to tell you'), or None when the value names a thing."""
+        low = (value or "").lower().strip()
+        for ph in sorted(MIND_PLACEHOLDERS, key=len, reverse=True):
+            if low == ph or low.startswith(ph + " "):
+                return ph, low[len(ph):].strip()
+        return None
+
+    def _fill(self, text: str) -> bool:
+        """The thing a stand-in waited for: "it was ice cream", or a short answer right
+        after Agora asked what it was. Kept as the fact the first statement meant."""
+        p = self.pending
+        if not p or self.turn - int(p["turn"]) > MIND_TURNS:
+            return False
+        line = self._question_line(text)
+        m = MIND_TOLD.match(line)
+        if m:
+            value = m.group(1).strip()
+        elif self.mind_asked == self.turn - 1 and 0 < len(line.split()) <= 4:
+            value = line
+        else:
+            return False
+        value = " ".join(_strip_tails(value.split())[:6])
+        if not value or self._stand_in(value):
+            return False
+        ph = str(p["stand_in"])
+        surface = str(p["surface"])
+        surface = re.sub(r"\b" + re.escape(ph) + r"\b", value, surface, count=1) \
+            if re.search(r"\b" + re.escape(ph) + r"\b", surface) else f"{surface} {value}".strip()
+        rel = str(p["relation"])
+        if rel in FUNCTIONAL or rel == "on_mind":
+            for old in self.facts.values():
+                if old.subject == p["subject"] and old.relation == rel and old.value != value:
+                    old.superseded = True
+        self.pending = None
+        self.mind_turn = self.turn
+        fact = Fact(str(p["subject"]), rel, value, surface, "said", _now_day(), self.turn)
+        self._store(fact)
+        self.last_filled = self.filled_now = fact.key()
         return True
 
     def _mention_entities(self, text: str):
@@ -767,6 +819,17 @@ class Mind:
                 if f.subject == subject and f.relation == relation and not f.superseded]
 
     def _store(self, fact: Fact, quiet: bool = False):
+        stand = self._stand_in(fact.value) if fact.subject != "surroundings" else None
+        if stand is not None:
+            # "I got one thing on my mind", "my sister told me something": the thing is
+            # still to come. Nothing is kept yet; Agora asks, and the answer fills it in.
+            if stand[0] not in NO_THING and not quiet:
+                self.pending = {"subject": fact.subject, "relation": fact.relation,
+                                "stand_in": stand[0], "surface": fact.surface or "",
+                                "turn": self.turn}
+                self.mind_waiting = True
+                self.mind_asked = self.turn
+            return
         if fact.relation in FUNCTIONAL or fact.relation.startswith("favorite "):
             for old in list(self.facts.values()):
                 if (old.subject == fact.subject and old.relation == fact.relation
@@ -1036,21 +1099,72 @@ class Mind:
         not from the concept map's own favourites."""
         return bool(OWNER_FAVORITE_Q.match(self._question_line(text)))
 
+    def _recall(self, about: str) -> Optional[Answer]:
+        """What the owner said that a 'do you remember' asks for. 'That' or 'it' is what
+        was filled in last, or the last news; otherwise everything the owner said is
+        scored by how many of the question's words it shares (in its value, its relation
+        and its wording), the newest first on a tie. Nothing close: not this question."""
+        words = [w for w in re.findall(r"[a-z']+", about.lower())]
+        content = [w for w in words if w not in RECALL_STOP]
+        if self.pending and set(words) & RECALL_REFERS and not content:
+            p = self.pending
+            # what the owner said before in the same way is the likeliest answer: offered
+            # as a guess, never kept as the answer until they say so
+            before = sorted((f for f in self.facts.values() if f.subject == p["subject"]
+                             and f.relation == p["relation"] and not f.superseded),
+                            key=lambda f: f.turn)
+            if before:
+                self.mind_asked = self.turn
+                return Answer("maybe", {"value": before[-1].value}, [before[-1].key()])
+            return Answer("none_yet", {"what": f"what the {p['stand_in']} was"
+                                       if "thing" in str(p["stand_in"]) else "what it was"})
+        if not content:
+            for key in (self.last_filled, self.last_news[0] if self.last_news else None):
+                f = self.facts.get(key) if key else None
+                if f is not None and not f.superseded:
+                    self.mind_turn = self.turn
+                    return Answer("about", {"who": "you" if f.subject == "user" else
+                                            self.display(f.subject)}, [key])
+            if set(words) & RECALL_REFERS:
+                return Answer("none_yet", {"what": "what that was"})
+            return None
+        best, score = None, 0.0
+        for f in self.facts.values():
+            if f.superseded or f.subject == "surroundings":
+                continue
+            bag = set(re.findall(r"[a-z']+", f"{f.relation.replace('_', ' ')} {f.value} "
+                                             f"{f.surface} {self.display(f.subject)}".lower()))
+            hit = sum(1 for w in content if w in bag or (len(w) > 3 and w.rstrip("s") in bag))
+            sc = hit / len(content) + f.turn * 1e-6
+            if hit and sc > score:
+                best, score = f, sc
+        if best is None:
+            return None
+        self.mind_turn = self.turn
+        return Answer("about", {"who": "you" if best.subject == "user" else
+                                self.display(best.subject)}, [best.key()])
+
     def answer(self, text: str) -> Optional[Answer]:
+        """A question to the mind. 'Do you remember' questions are one kind (RECALL):
+        one that points back ('what that one thing was') is answered first; one that
+        names what to recall goes to the questions that know that subject (a person, a
+        favourite), and to recall over everything said when none of them does."""
         line = self._question_line(text)
+        m = RECALL.search(line)
+        about = (next((g for g in m.groups() if g is not None), "") or "") \
+            if m and "your mind" not in line else None
+        pointing = about is not None and not [
+            w for w in re.findall(r"[a-z']+", about.lower()) if w not in RECALL_STOP]
+        if pointing:
+            got = self._recall(about)
+            if got is not None:
+                return got
+        got = self._answer_named(text, line)
+        if about is not None and not pointing and (got is None or got.kind in ("none_yet", "unknown")):
+            got = self._recall(about) or got
+        return got
 
-        # "do you remember what that one thing was", "what was on my mind"
-        if MIND_ASK.search(line) or (MIND_THAT.search(line)
-                                     and self.turn - self.mind_turn <= MIND_TURNS):
-            if "your mind" not in line:
-                self.mind_turn = self.turn
-                found = [f for f in self.facts.values() if f.subject == "user"
-                         and f.relation == "on_mind" and not f.superseded]
-                if not found:
-                    return Answer("none_yet", {"what": "what was on your mind"})
-                found.sort(key=lambda f: f.turn)
-                return Answer("about", {"who": "you"}, [found[-1].key()])
-
+    def _answer_named(self, text: str, line: str) -> Optional[Answer]:
         # "what's my favorite color" / "what is my sister's favourite food"
         m = OWNER_FAVORITE_Q.match(line)
         if m:

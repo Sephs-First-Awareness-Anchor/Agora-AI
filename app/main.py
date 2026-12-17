@@ -759,6 +759,9 @@ class KOCompanionApp(App):
                     # other owners add the Digital Assistant (engine/agora_addons.py).
                     if getattr(self.ai_instance, 'addons', None) is not None:
                         self.ai_instance.addons.admin = self.is_admin_account()
+                    # ...and every class, with no credits or unlocks (Sir, Dec 16).
+                    if getattr(self.ai_instance, 'class_desk', None) is not None:
+                        self.ai_instance.class_desk.admin = self.is_admin_account()
 
                     # Create Runtime Authority - this is the SINGLE AUTHORITY
                     # Runtime owns: audio, vision, state machine, expression routing

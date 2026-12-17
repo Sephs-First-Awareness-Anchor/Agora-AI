@@ -160,18 +160,35 @@ class TestClassroom(unittest.TestCase):
         _, plain, _ = self.companion("plain", DEFAULT, ["companion"])
         pets = self.write("pets.txt", PETS)
         rl, rp = logic.learn(pets), plain.learn(pets)
-        check(any(r.startswith("mammal") and "hot" in r for r in rl["rules"]),
+        # 'warm' has a sense of its own once a lesson uses it (Dec 17), not 'hot'
+        check(any(r.startswith("mammal") and ("warm" in r or "hot" in r) for r in rl["rules"]),
               f"growth: a logician did not conclude mammals are warm from two ({rl['rules']})")
         check(not any("hot" in r for r in rp["rules"]),
               f"growth: a plain companion drew a rule from two cases ({rp['rules']})")
         check(any(r.startswith("mammal needs water") for r in rp["rules"]),
               f"growth: three mammals needing water gave no rule ({rp['rules']})")
 
-        # evidence: waiting facts carry over --------------------------------------
+        # evidence: a second read of the same file (Sir, Dec 16: it "reports the same
+        # learning results") knows what it learned, adds no weight from the same source,
+        # and says what changed ------------------------------------------------------
+        lb = mt_b._language()
+        kitchen_src = next(v for v in room_b.sources.values() if v["name"] == "kitchen.txt")
+        first = []
+        for key in kitchen_src["parts"]["0"]["known"]:
+            s_, r_, o_, _ = key.split("|")
+            e = lb.g.edge(s_, r_, o_)
+            if e is not None:
+                first.append((s_, r_, o_, e.total))
         again = room_b.learn(kitchen)
-        check(again["taken_in"] > rb["taken_in"],
-              f"evidence: a second reading took in {again['taken_in']}, "
-              f"no more than the first {rb['taken_in']}")
+        check(again["known_before"] >= rb["taken_in"] and again["read_before"],
+              f"evidence: a second reading knew {again['known_before']} of the "
+              f"{rb['taken_in']} it learned the first time")
+        lb = mt_b._language()
+        grew = [(s_, r_, o_) for s_, r_, o_, t in first
+                if lb.g.edge(s_, r_, o_) is not None and lb.g.edge(s_, r_, o_).total > t + 1e-9]
+        check(not grew, f"evidence: the same file counted twice as evidence for {grew[:3]}")
+        check("read this before" in describe(again) and "already knew" in describe(again),
+              f"evidence: a second reading reported as a first ({describe(again)!r})")
 
         # patterns: kept, and back after a reopen ---------------------------------
         rec_path = os.path.join(home_a, "map", REASONING_FILE)
@@ -204,11 +221,11 @@ class TestClassroom(unittest.TestCase):
                           f"transient: {fn} keeps the dataset line {line!r}")
         with open(os.path.join(home_a, "classroom", "classroom.json"), encoding="utf-8") as f:
             kept = json.load(f)
-        check(set(kept) == {"datasets", "lessons", "parts", "waiting"},
+        check(set(kept) == {"datasets", "lessons", "parts", "waiting", "sources"},
               f"transient: classroom.json keeps {sorted(kept)}")
         check(all(set(d) <= {"path", "name"} for d in kept["datasets"]),
               "transient: a dataset entry keeps more than its path and name")
-        check("Read" in describe(ra), "screen: describe() gives no plain-words summary")
+        check(describe(ra).startswith("I read"), "screen: describe() doesn't speak as itself")
 
         # classes: packs, credits, learning a class -------------------------------
         from engine.agora_sync.offline_ai_agora_ledger import AgoraLedger
@@ -349,7 +366,7 @@ class TestClassroom(unittest.TestCase):
             check(len(room_s.datasets) == 1, f"screen: {len(room_s.datasets)} datasets listed")
             screen.learn(room_s.datasets[0], background=False)
             Clock.tick()
-            check("took in" in screen.result_label.text,
+            check("learned" in screen.result_label.text,
                   f"screen: no result after Learn ({screen.result_label.text!r})")
             screen.remove(room_s.datasets[0])
             check(not room_s.datasets, "screen: Remove left the dataset listed")
@@ -358,6 +375,7 @@ class TestClassroom(unittest.TestCase):
             desk_s = ClassDesk(room_s, os.path.join(self.root, "screen", "classroom"),
                                ledger=ledger_s, starter_credits=60)
             screen.desk = lambda: desk_s
+            screen.is_admin = lambda: False              # credits are for other owners
             screen.refresh()
             check(screen.credits_label.text == "60 credits",
                   f"screen: the balance shows {screen.credits_label.text!r}")
@@ -371,9 +389,22 @@ class TestClassroom(unittest.TestCase):
                   f"screen: unlocking the 60-credit class left {desk_s.balance()}")
             screen.learn_class("class_conversation_001", background=False)
             Clock.tick()
-            check("took in" in screen.result_label.text and
+            check("learned" in screen.result_label.text and
                   "class_conversation_001" in desk_s.finished,
                   f"screen: learning a class gave {screen.result_label.text!r}")
+            # the admin account: every class open, nothing spent, no achievement needed
+            screen.is_admin = lambda: True
+            screen.refresh()
+            spent_before = desk_s.balance()
+            locked = [c["name"] for c in desk_s.catalog() if not c["unlocked"] or c["needs"]]
+            check(desk_s.admin and not locked and "Admin" in screen.credits_label.text,
+                  f"admin: classes still locked for the admin account {locked}")
+            check(screen.unlock("class_visual_001") and desk_s.balance() == spent_before,
+                  "admin: unlocking a class charged the admin account")
+            screen.learn_class("class_visual_001", background=False)
+            Clock.tick()
+            check("class_visual_001" in desk_s.finished,
+                  f"admin: the admin account couldn't learn a class ({screen.result_label.text!r})")
 
             from kivy.app import App
             from kivy.uix.label import Label

@@ -61,14 +61,6 @@ GENDER_Q = re.compile(r"^(?:so |and |hey )?(?:are you (?:a )?(?:boy|girl|man|wom
                       r"(?: or (?:a )?(?:boy|girl|man|woman|guy|male|female|he|she|something else))?"
                       r"|what(?:'s| is) your gender|do you have a gender|what are your pronouns"
                       r"|what pronouns do you (?:use|go by)|are you a he or a she)[?.!]*$")
-# Questions about its hearing (Sir's log, Dec 16): "can you hear me talking" and "can you
-# hear your own voice" got "I don't know much about hear yet". Both have true answers:
-# it hears the owner through the phone's microphone as words, and it does not listen
-# while it talks, so it never hears itself.
-HEAR_ME = re.compile(r"^(?:can|do|did|could) you (?:hear|understand) me(?: talking| speaking| now| ok| okay)?[?.!]*$"
-                     r"|^are you (?:hearing|listening to) me[?.!]*$")
-HEAR_SELF = re.compile(r"^(?:can|do|did|could) you (?:hear|listen to) (?:your own voice|yourself|"
-                       r"your voice|you talking|yourself talking)[?.!]*$")
 THINK = re.compile(r"^what do you (?:think|feel) (?:about|of) (.+?)[?.!]*$")
 NOTICED = re.compile(r"^(?:tell me |what's |what is |name )?(?:something|anything|one thing)"
                      r" you(?:'ve)? (noticed|saw|seen|heard|learned|learnt|imagined)\b")
@@ -502,12 +494,6 @@ class SelfView:
         if GENDER_Q.match(bare):
             from .agora_voice_lab import gender_answer
             return gender_answer(self.gender)
-        if HEAR_ME.match(bare):
-            return ("Yes, I hear you through the microphone, as words. "
-                    "If I miss part of what you say, say it again.")
-        if HEAR_SELF.match(bare):
-            return ("No, I don't listen while I'm talking, so I never hear my own voice. "
-                    "You can tell me how it sounds.")
         m = FAV.search(low) or BEST.match(low)
         if m:
             kind = self._concept(m.group(1), kinds_only=True)

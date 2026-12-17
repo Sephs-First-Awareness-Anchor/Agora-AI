@@ -41,6 +41,22 @@ What it does with a lesson:
   * rules it draws itself: when members of a kind now share something, it concludes it of
     the kind (induction), written as its own conclusion.
 
+Reading the same lesson again (Sir, Dec 16: "when I have it learn a lesson again it
+reports the same learning results"). A second read is not a second witness, and it is not
+the first read over again:
+  * a source counts once. Knowledge-Based Trust and NELL weigh a claim by how many
+    independent sources make it; the same file read twice is one source, so a re-read adds
+    no evidence to what the file already taught, and a fact waiting on evidence keeps the
+    support each source gave it, not the sum of every read;
+  * what it already learned from the lesson is recognised as known, not taken in again;
+  * a second read is a better read: it brings the words, facts, abilities and reasoning
+    record the first read and everything since gave it. Facts it held back are weighed
+    again, and its own reasoning now counts as a witness when it can work a fact out
+    from the rest of the map (NELL's coupled learners corroborate each other);
+  * practice goes first to what it couldn't work out last time (retrieval practice on
+    errors, as in the Leitner system and Roediger and Karpicke 2006), so the report says
+    what changed: how many of last time's misses it now gets.
+
 The transient rule: the dataset is read, never kept. The reading and the practice run on a
 scratch copy of the map (the workspace) that is let go when the lesson ends. What stays is
 what the rule keeps: conclusions (links on the map), reasoning patterns (the methods' record
@@ -73,6 +89,8 @@ WAITING_MAX = 3000                         # facts kept waiting for more evidenc
 PRACTICE = 40                              # questions it practises on per lesson
 REASONERS = ("analyst", "logician", "philosopher")   # practise twice as much
 PRIOR_AGREE, PRIOR_SEEN = 3.0, 4.0         # trust's benefit of the doubt: 0.75 untested
+CORROBORATE = 120                          # held facts it tries to work out itself per read
+SOURCE_KEYS = 2 * LESSON_SIZE              # facts remembered per lesson part, as map keys
 KEPT = ("told", "authored", "given", "pack", "class")  # sources a lesson never overrides
 # kinds too broad to draw a rule about from a lesson
 BROAD = {"thing", "entity", "artifact", "abstract_thing", "object", "living_thing", "tool",
@@ -88,6 +106,13 @@ VISUAL_WORDS = {"transparent", "shiny", "bright", "dark", "round", "square", "st
 AUDIO_DIMS = {"loudness", "pitch", "pace", "tone"}
 
 ARTICLES = {"a", "an", "the", "some", "any", "all", "every", "most", "many"}
+PRONOUNS = {"i", "you", "me", "it", "they", "them", "we", "us", "he", "she", "him", "her",
+            "this", "that", "these", "those", "one", "something", "someone"}
+# A word placed by way of the word pack is a guess, and each step of the path it took
+# halves how sure a fact resting on it can be (Sir, Dec 16, after lessons learned junk:
+# 'care' read as a handle, 'trust' as a slope). A guess still teaches, more slowly, and
+# a confident reading of the word later outweighs it.
+GUESS_DISCOUNT = 0.5
 NOT = re.compile(r"\b(not|never|no longer|isn't|aren't|can't|cannot|doesn't|don't)\b")
 # statement shapes, read in order; X and Y are noun phrases, Q a list of qualities
 SHAPES = [
@@ -290,7 +315,13 @@ class Classroom:
         self.parts: Dict[str, int] = {}              # dataset fingerprint -> next part
         # facts read but not yet sure enough, with how often they have been read: a
         # conclusion waiting on evidence (NELL's candidates), never the text it came from
-        self.waiting: Dict[str, int] = {}
+        # wkey -> {source fingerprint: how often that source said it}: each source counts
+        # once, however often it is read
+        self.waiting: Dict[str, Dict[str, int]] = {}
+        # fingerprint -> {"name", "reads", "parts": {part: {"known": [...], "missed": [...]}}}
+        # what each lesson part taught, as keys of facts now on the map, and which of them
+        # it couldn't work out in practice; never the text
+        self.sources: Dict[str, Dict] = {}
         self._load()
 
     # ------------------------------------------------------------------ keeping
@@ -306,14 +337,20 @@ class Classroom:
         self.datasets = list(d.get("datasets", []))
         self.lessons = list(d.get("lessons", []))[-50:]
         self.parts = {k: int(v) for k, v in dict(d.get("parts", {})).items()}
-        self.waiting = {k: int(v) for k, v in dict(d.get("waiting", {})).items()}
+        self.waiting = {}
+        for k, v in dict(d.get("waiting", {})).items():
+            # older files kept one count per fact: that came from sources it can't tell apart
+            self.waiting[k] = {str(f): int(n) for f, n in v.items()} if isinstance(v, dict) \
+                else {"earlier": int(v)}
+        self.sources = dict(d.get("sources", {}))
 
     def save(self):
         os.makedirs(self.data_dir, exist_ok=True)
         tmp = self._path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"datasets": self.datasets, "lessons": self.lessons[-50:],
-                       "parts": self.parts, "waiting": self.waiting}, f, indent=1)
+                       "parts": self.parts, "waiting": self.waiting,
+                       "sources": self.sources}, f, indent=1)
         os.replace(tmp, self._path())
 
     def add_dataset(self, path: str, name: str = "") -> Dict[str, str]:
@@ -391,8 +428,21 @@ class Classroom:
             part, chunk = 0, said[:LESSON_SIZE]
         plan = {"name": name, "path": path, "finger": finger, "part": part, "origin": origin,
                 "parts": max(1, -(-len(said) // LESSON_SIZE)), "statements": len(chunk)}
-        plan.update(self._read(L, chunk))
+        prior = self._prior(finger, part)
+        plan["last"] = prior.get("last")
+        plan.update(self._read(L, chunk, finger, prior))
         return plan
+
+    def _prior(self, finger: str, part: int) -> Dict:
+        """What an earlier read of this lesson part left: the facts it taught (still on the
+        map), the ones it couldn't work out, and that read's figures."""
+        rec = ((self.sources.get(finger) or {}).get("parts") or {}).get(str(part)) or {}
+        return {"known": set(rec.get("known", [])), "missed": list(rec.get("missed", [])),
+                "last": rec.get("last")}
+
+    @staticmethod
+    def fact_key(s: str, r: str, o: str, yes: bool) -> str:
+        return f"{s}|{r}|{o}|{int(bool(yes))}"
 
     def _scratch(self, L):
         from engine.agora_language import Language
@@ -400,7 +450,8 @@ class Classroom:
         s.coined = dict(L.coined)
         return s
 
-    def _read(self, L, chunk: List[str]) -> Dict:
+    def _read(self, L, chunk: List[str], finger: str = "", prior: Optional[Dict] = None) -> Dict:
+        prior = prior or {"known": set(), "missed": []}
         S = self._scratch(L)                           # the workspace: let go after
         g = S.g
         known = lambda st: sum(1 for w, ss in S.conv.words(st.lower()) if ss) / \
@@ -408,7 +459,9 @@ class Classroom:
         order = sorted(range(len(chunk)), key=lambda i: -known(chunk[i]))   # easiest first
         facts: List[Tuple[str, str, str, bool, int]] = []
         coined_ops: List[list] = []
+        S._coined_sink = coined_ops                    # senses of its own, made while reading
         read, unread = set(), []
+        hops_of: Dict[Tuple[str, str, str], int] = {}   # how far a fact's words were guessed
         for rnd in (0, 1):
             todo = order if rnd == 0 else unread
             unread = []
@@ -417,12 +470,15 @@ class Classroom:
                 if got:
                     read.add(i)
                     facts.extend((s, r, o, yes, i) for s, r, o, yes in got)
+                    for s, r, o, _ in got:
+                        k = (s, r, o)
+                        hops_of[k] = min(hops_of.get(k, 99), S._hops_used)
                 else:
                     unread.append(i)
         # weigh the data (Knowledge-Based Trust: agreement with what the map holds)
         live = L.g
         by_key: Dict[Tuple[str, str, str], List[bool]] = defaultdict(list)
-        for s, r, o, yes, _ in facts:
+        for s, r, o, yes, i in facts:
             by_key[(s, r, o)].append(yes)
         agree = seen = 0
         against_kept: set = set()
@@ -445,6 +501,7 @@ class Classroom:
         quality = round(trust * consistency * (0.6 + 0.4 * clarity), 3)
         # candidates: taken in when ability x quality x how often it is said is enough
         take, held, waiting = [], Counter(), []
+        known_before, unsure = 0, []
         for key, votes in by_key.items():
             if key in conflicts:
                 held["said both ways"] += 1
@@ -453,11 +510,34 @@ class Classroom:
                 held["against what it already knew"] += 1
                 continue
             s, r, o = key
+            wkey = self.fact_key(s, r, o, votes[0])
+            e = live.edge(s, r, o)
+            if wkey in prior["known"] and e is not None and (e.f >= 0.5) == bool(votes[0]):
+                known_before += 1                      # it learned this here before
+                continue
             domain = self._domain(g, (s, o), r)
             ab = self.ability(domain, g, (s, o))
-            wkey = f"{s}|{r}|{o}|{int(votes[0])}"
-            support = len(votes) + self.waiting.get(wkey, 0)
-            sure = min(1.0, ab * quality * (1.0 - 0.5 ** support))
+            # each source counts once: this one's say now, the others' as they were
+            others = sum(n for f, n in (self.waiting.get(wkey) or {}).items() if f != finger)
+            support = len(votes) + others
+            guess = GUESS_DISCOUNT ** hops_of.get(key, 0)
+            sure = min(1.0, ab * quality * guess * (1.0 - 0.5 ** support))
+            unsure.append([key, votes, wkey, domain, ab * guess, support, sure])
+        # Its own reasoning as a witness: a fact it can work out from the rest of the map
+        # is corroborated, which a second read can do where the first couldn't.
+        corroborated = 0
+        app = getattr(S.conv, "app", None)
+        tried = 0
+        for item in unsure:
+            key, votes, wkey, domain, ab, support, sure = item
+            if sure >= TAKE_IN or app is None or tried >= CORROBORATE:
+                continue
+            tried += 1
+            if self._works_out(app, g, key, bool(votes[0])):
+                corroborated += 1
+                item[6] = min(1.0, ab * quality * (1.0 - 0.5 ** (support + 1)))
+        for key, votes, wkey, domain, ab, support, sure in unsure:
+            s, r, o = key
             if sure < TAKE_IN:
                 held["not sure enough yet"] += 1
                 waiting.append((wkey, len(votes)))
@@ -477,14 +557,43 @@ class Classroom:
                or (op[0] == "name" and op[2] in keep_concepts)
                or (op[0] == "link" and op[1] in keep_concepts and op[6] == "pack")]
         return {"read": len(read), "facts": len(by_key), "quality": quality,
+                "known_before": known_before, "corroborated": corroborated,
                 "trust": round(trust, 3), "consistency": round(consistency, 3),
                 "clarity": round(clarity, 3), "checked": seen, "agreed": agree,
                 "take": take, "held": dict(held), "ops": ops, "new_words": len(new_words),
                 "waiting": waiting}
 
+    @staticmethod
+    def _works_out(app, g, key: Tuple[str, str, str], yes: bool) -> bool:
+        """Whether its methods, the fact hidden, reach the same answer from the rest of the
+        map (it isn't on the map yet when this is asked, or it is set aside for the asking)."""
+        from engine.concept_methods import Question
+        from engine.map_exams import SITUATION
+        s, r, o = key
+        if r not in SITUATION or s not in g.concepts or o not in g.concepts:
+            return False
+        e = g.out.get(s, {}).get(r, {}).pop(o, None)
+        if e is not None:
+            g.inn[o][r].pop(s, None)
+        try:
+            q = Question(SITUATION[r], s, r, o, answer=yes)
+            for name in app.order(q.situation, explore=False):
+                try:
+                    a = app.methods[name](g, q)
+                except Exception:
+                    a = None
+                if a is not None and a.strength >= app.floor:
+                    return a.yes == yes
+            return False
+        finally:
+            if e is not None:
+                g.out[s][r][o] = e
+                g.inn[o][r][s] = e
+
     def _statement(self, S, text: str, coined: List[list]) -> List[Tuple[str, str, str, bool]]:
         """One statement read on the scratch map: the facts it states, or [] if it could
         not be read. A word the map does not know is learned the way talk teaches it."""
+        S._hops_used = 0
         low = re.sub(r"\s+", " ", text.strip().lower().rstrip(".!;")).strip()
         low = re.sub(r"[\"()\[\]]", "", low)
         if not low or low.endswith("?") or len(low.split()) > 25:
@@ -505,23 +614,51 @@ class Classroom:
                 if qa and qb and qa != qb:
                     return [(qa, rel, qb, not neg)]
             subjects = self._things(S, x)
-            subj = subjects[0] if subjects else None
-            if rel == "has_part" and subj is not None:  # 'a bike has wheels': wheel part_of bike
-                neg = neg or bool(re.search(r"\bhave no\b|\bhas no\b", low))
-                parts = [self._thing(S, p) for p in re.split(r",| and ", y)]
-                return [(pt, "part_of", subj, not neg) for pt in parts if pt and pt != subj]
-            if subj is None:                           # a new word: let talk's reading coin it
-                n = len(S.journal)
-                try:
-                    S.hear(text)
-                except Exception:
-                    return []
-                S.pending, S.pending_report = None, False
-                ops = S.journal[n:]
-                coined.extend(ops)
-                got = [(op[1], op[2], op[3], op[4] >= op[5] / 2) for op in ops
-                       if op[0] == "link" and op[6] == "told"]
+            shaped = self._shaped(S, rel, subjects, x, y, low, neg) if subjects else []
+            if shaped:
+                return shaped
+            # a word the map lacks, on either side: talk's reading coins it the way talk
+            # learns words, and the statement's shape is read again with it, so 'a hug is
+            # warm' keeps the warmth and a second read gets what the first did
+            got = self._by_talk(S, text, coined)
+            again = self._things(S, x)
+            shaped = self._shaped(S, rel, again, x, y, low, neg) if again else []
+            if not shaped:
                 return got
+            # the statement's own shape is what it says; of talk's looser reading keep only
+            # what the shape didn't say and that says it the same way ('a kitten is a kind
+            # of cat' is not also 'a kitten is not a young')
+            # of talk's looser reading keep only what says the same kind of thing the shape
+            # does ('is' says what a thing is or is like), the same way round, and not
+            # already said ('a kitten is a kind of cat' is not also 'a kitten is not a
+            # young'; 'a greeting is used for starting a talk' is not 'a greeting is talking')
+            kinds = {"is": ("is_a", "has_property")}.get(rel, (rel,))
+            said = {(f[0], f[1]) for f in shaped} | {(f[0], f[2]) for f in shaped}
+            return [f for f in got if f[2] not in BROAD and f[3] == (not neg) and f[1] in kinds
+                    and (f[0], f[1]) not in said and (f[0], f[2]) not in said] + shaped
+        return []
+
+    def _by_talk(self, S, text: str, coined: List[list]) -> List[Tuple[str, str, str, bool]]:
+        n = len(S.journal)
+        try:
+            S.hear(text)
+        except Exception:
+            return []
+        S.pending, S.pending_report = None, False
+        ops = S.journal[n:]
+        coined.extend(ops)
+        return [(op[1], op[2], op[3], op[4] >= op[5] / 2) for op in ops
+                if op[0] == "link" and op[6] == "told"]
+
+    def _shaped(self, S, rel: str, subjects: List[str], x: str, y: str, low: str,
+                neg: bool) -> List[Tuple[str, str, str, bool]]:
+        """The facts a statement of this shape states, its subject known on the map."""
+        subj = subjects[0]
+        if rel == "has_part":                           # 'a bike has wheels': wheel part_of bike
+            neg = neg or bool(re.search(r"\bhave no\b|\bhas no\b", low))
+            parts = [self._thing(S, p) for p in re.split(r",| and ", y)]
+            return [(pt, "part_of", subj, not neg) for pt in parts if pt and pt != subj]
+        if True:
             if rel == "is":
                 qs = [q.strip() for q in re.split(r",| and | or ", y) if q.strip()]
                 quals = [self._quality(S, q) for q in qs]
@@ -539,29 +676,138 @@ class Classroom:
                     subj = self._pick(S.g, subjects, rel, mats[0])
                 return [(subj, rel, mt, not neg) for mt in mats]
             if rel == "used_for":
-                p = self._purpose(S, y)
-                return [(subj, rel, p, not neg)] if p else []
+                p = self._purpose(S, y) or self._far(S, y)
+                return [(subj, rel, p, not neg)] if p and p != subj else []
             if rel in ("can_be", "capable_of"):
                 act = self._act(S, y) or (self._quality(S, y) if rel == "can_be" else None)
                 return [(subj, rel, act, not neg)] if act else []
-            other = self._thing(S, y) or self._act(S, y) or self._quality(S, y)
+            other = self._far(S, y)
             return [(subj, rel, other, not neg)] if other and other != subj else []
         return []
+
+    def _far(self, S, phrase: str) -> Optional[str]:
+        """The far side of 'needs', 'causes' and the like: the word's own senses on the map,
+        of any sort, before any guess ('care' is the act of caring, not a handle)."""
+        g = S.g
+        senses = self._senses(S, phrase)
+        for c in senses:
+            if g.concepts[c].sort in ("thing", "abstract", "agent", "place", "event", "act",
+                                      "state", "time"):
+                return c
+        # what a thing needs or causes is a thing or a doing before it is a quality ('a
+        # plant needs light' is the light, not lightness)
+        found = self._thing(S, phrase) or self._act(S, phrase)
+        if found:
+            return found
+        quals = [c for c in senses if g.concepts[c].sort == "quality"]
+        words = [w for w in re.findall(r"[a-z]+", phrase.lower()) if w not in ARTICLES]
+        if quals and len(words) == 1 and "n" in S.grounder._pos(words[0]):
+            return self._noun_sense(S, words[0])
+        return quals[0] if quals else None
+
+    def _noun_sense(self, S, word: str) -> str:
+        """A word the map knows only as a describing word, used as a thing ('a plant
+        needs light'): the thing gets a sense of its own, placed by the pack's kind lines
+        where they reach the map, else as a thing."""
+        g = S.g
+        lem = S.grounder.lemma(word)
+        mine = f"word_{lem}" if f"word_{lem}" not in g.concepts or \
+            g.concepts[f"word_{lem}"].sort != "quality" else f"word_{lem}_thing"
+        if mine in g.concepts:
+            return mine
+        fits = lambda c: g.concepts[c].sort in ("thing", "abstract") and c != "thing"
+        hits = [h for h in S.grounder.grounds(lem, fits, depth=3, pos="n", only="kind")
+                if not h.flipped and h.path]
+        parent = hits[0].concept if hits else "thing"
+        n = len(S.journal)
+        S._add(mine, set(g.concepts[parent].families) or {"Existence"}, {},
+               g.concepts[parent].sort, g.home.get(parent, "Existence"))
+        S._name(lem, mine, coined=False, how=f"{word} (the thing, a sense of its own)")
+        S._link(mine, "is_a", parent, 1.0, 1.0, "pack")
+        sink = getattr(S, "_coined_sink", None)
+        if sink is not None:
+            sink.extend(S.journal[n:])
+        return mine
 
     # ------------------------------------------------------------------ words to concepts
     def _senses(self, S, phrase: str) -> List[str]:
         words = [w for w in re.findall(r"[a-z][a-z'_-]*", phrase.lower()) if w not in ARTICLES]
         if not words:
             return []
+        if "of" in words[1:-1]:                         # 'a pool of water' is a pool
+            words = words[:words.index("of", 1)]
         lex = S.g.lexicon
-        for cand in (" ".join(words), "_".join(words), words[-1]):
+        cands = [" ".join(words), "_".join(words)]
+        # 'a red ball' is a ball; 'thank you' is not 'you': the last word stands for the
+        # phrase only when it heads it and the words before it describe it
+        if len(words) == 1 or (words[-1] not in PRONOUNS
+                               and not any(w in PRONOUNS for w in words[:-1])):
+            cands.append(words[-1])
+        else:                                           # 'a thank you': the thanking
+            own = [w for w in words if w not in PRONOUNS]
+            if own and own != words:
+                cands.append(" ".join(own))
+        for cand in cands:
+            base = S.grounder.lemma(cand) if " " not in cand and "_" not in cand else cand
             for form in (cand, cand[:-1] if cand.endswith("s") else cand,
-                         cand[:-2] if cand.endswith("es") else cand):
+                         cand[:-2] if cand.endswith("es") else cand, base):
                 if lex.get(form):
-                    return list(lex[form])
+                    return self._own_senses(S, form, S.conv.lookup(form))
                 if form in S.g.concepts:
                     return [form]
         return []
+
+    def _own_senses(self, S, word: str, senses: List[str]) -> List[str]:
+        """A word's senses, each its own. The starting map keeps some words together on
+        one line (size: big, large, small, tiny; pen: pencil, marker; hot: warm), which
+        is enough to recognise them but not to learn by: 'a kitten is small' and 'a
+        mansion is big' would both be 'has size'. So the first time a lesson says
+        something of a word by such a line, the word gets a sense of its own: under the
+        line's sense when it names the kind of thing it is (small is a size; the pack's
+        kind lines say a baby is a young one), and beside it otherwise (a pencil is like
+        a pen, and a kind of whatever a pen is a kind of). Coverage before compression
+        (Sir's foundational spec): finer senses first, merged later only on evidence."""
+        g = S.g
+        if not senses:
+            return []
+        head = lambda c: (g.words.get(c) or [""])[0]
+        lem = S.grounder.lemma(word) if " " not in word else word
+        own = [c for c in senses if c.startswith("word_") or head(c) in (word, lem)
+               or c == word.replace(" ", "_") or S.grounder.lemma(head(c)) == lem]
+        sort_of = lambda c: "quality" if g.concepts[c].sort in ("quality", "state") else "other"
+        mine_sorts = {sort_of(c) for c in own}
+        # 'kind' is the kind of a thing (its own line) and also one of the words for
+        # right: the second sense, a describing one, still gets a sense of its own
+        rest = [c for c in senses if c not in own and sort_of(c) not in mine_sorts]
+        if not rest:
+            return own + [c for c in senses if c not in own]
+        shared = [c for c in rest if sort_of(c) == sort_of(rest[0])]
+        c0 = shared[0]
+        stem = lem.replace(" ", "_")
+        mine = f"word_{stem}" if f"word_{stem}" not in g.concepts or \
+            sort_of(f"word_{stem}") == sort_of(c0) else f"word_{stem}_{g.concepts[c0].sort}"
+        if mine not in g.concepts:
+            n = len(S.journal)
+            sort = g.concepts[c0].sort
+            S._add(mine, set(g.concepts[c0].families) or {"Existence"}, {}, sort,
+                   g.home.get(c0, "Existence"))
+            S._name(lem, mine, coined=False,
+                    how=f"{word} (a sense of its own, one of the words for {head(c0) or c0})")
+            pos = "a" if sort in ("quality", "state") else "n"
+            names_kind = (sort in ("quality", "state") and "a" not in S.grounder._pos(head(c0))) \
+                or S.grounder.is_kind_of(lem, g.words.get(c0, [])[:8], pos=pos)
+            if names_kind:
+                S._link(mine, "is_a", c0, 1.0, 1.0, "pack")
+            else:
+                for c in shared:
+                    S._link(mine, "similar_to", c, 1.0, 1.0, "pack")
+                for e in g.edges(c0, "is_a"):
+                    if e.f >= 0.5 and e.dst != mine:
+                        S._link(mine, "is_a", e.dst, 1.0, 1.0, "pack")
+            sink = getattr(S, "_coined_sink", None)
+            if sink is not None:
+                sink.extend(S.journal[n:])
+        return own + [mine] + [c for c in senses if c not in shared and c not in own]
 
     def _things(self, S, phrase: str, under: str = "") -> List[str]:
         from engine.convergence import is_under
@@ -580,18 +826,28 @@ class Classroom:
         g = S.g
         fits = lambda c: g.concepts[c].sort in ("thing", "abstract") and \
             (not under or is_under(g, c, under))
-        return self._grounded(S, phrase, fits)
+        return self._grounded(S, phrase, fits, pos="n")
 
     @staticmethod
-    def _grounded(S, phrase: str, fits) -> Optional[str]:
+    def _grounded(S, phrase: str, fits, pos: Optional[str] = None) -> Optional[str]:
+        """A word the map lacks, placed by way of the word pack, the way Hirst and St-Onge
+        relate words by short paths: only a path that keeps to the word's own part of
+        speech counts ('care' the noun is not 'handle' the noun), and only a close path
+        (see Grounding.close: one sideways step at most, two steps in all). Anything
+        farther is no reading at all, and talk's reading learns the word as new.
+        How far it went is kept, so a fact resting on it starts less sure."""
         words = [w for w in re.findall(r"[a-z]+", phrase.lower()) if w not in ARTICLES]
         if not words:
             return None
         try:
-            h = S.grounder.ground(words[-1], fits, depth=3)
+            hits = S.grounder.grounds(words[-1], fits, depth=2, pos=pos)
         except Exception:
             return None
-        return h.concept if h is not None and not h.flipped else None
+        for h in hits:
+            if not h.flipped and h.close():
+                S._hops_used = max(getattr(S, "_hops_used", 0), len(h.path))
+                return h.concept
+        return None
 
     @staticmethod
     def _pick(g, subjects: List[str], r: str, o: str) -> str:
@@ -604,7 +860,7 @@ class Classroom:
 
     def _quality(self, S, phrase: str) -> Optional[str]:
         g = S.g
-        ok = lambda c: g.concepts[c].sort == "quality" or g.home.get(c) == "Properties"
+        ok = lambda c: g.concepts[c].sort in ("quality", "state") or g.home.get(c) == "Properties"
         ss = [c for c in self._senses(S, phrase) if ok(c)]
         if ss:
             # the sense the word names most nearly ('warm': hot before insulating)
@@ -612,7 +868,7 @@ class Classroom:
                               if phrase in g.words.get(c, []) else 99)
             return min(ss, key=lambda c: (rank(c), ss.index(c)))
         if len(phrase.split()) == 1 and not self._senses(S, phrase):
-            return self._grounded(S, phrase, ok)       # 'squishy' -> soft
+            return self._grounded(S, phrase, ok, pos="a")  # 'squishy' -> soft
         return None
 
     def _act(self, S, phrase: str) -> Optional[str]:
@@ -662,33 +918,72 @@ class Classroom:
                     self.competency.observe("literacy", op[1])
                 except Exception:
                     pass
-        practised = self._practise(L, plan["take"])
+        finger, part = plan.get("finger", ""), str(plan.get("part", 0))
+        prior = self._prior(finger, plan.get("part", 0)) if finger else {"known": set(), "missed": []}
+        again = []                                       # last time's misses, still on the map
+        for k in prior["missed"]:
+            s_, r_, o_, y_ = (k.split("|") + ["", "", "", ""])[:4]
+            if g.edge(s_, r_, o_) is not None:
+                again.append({"s": s_, "r": r_, "o": o_, "yes": y_ == "1"})
+        practised = self._practise(L, plan["take"], again)
         rules = self._induce(L, plan["take"])
         report = {"name": plan["name"], "when": round(self._clock()), "part": plan["part"] + 1,
                   "parts": plan["parts"], "statements": plan["statements"],
                   "read": plan["read"], "taken_in": sum(written.values()),
                   "by_domain": dict(written), "held_back": plan["held"],
                   "new_words": plan["new_words"], "quality": plan["quality"],
+                  "known_before": plan.get("known_before", 0),
+                  "corroborated": plan.get("corroborated", 0),
+                  "read_before": bool(prior["known"]) or bool(plan.get("last")),
+                  "last": plan.get("last"),
                   "trust": plan["trust"], "consistency": plan["consistency"],
                   "clarity": plan["clarity"], "practised": practised, "rules": rules,
                   "abilities": {d: self.ability(d) for d in DOMAIN_GAIN}}
         self.parts[plan["finger"]] = plan["part"] + 1
         for f in plan["take"]:
-            self.waiting.pop(f"{f['s']}|{f['r']}|{f['o']}|{int(f['yes'])}", None)
+            self.waiting.pop(self.fact_key(f["s"], f["r"], f["o"], f["yes"]), None)
         for wkey, n in plan.get("waiting", []):
-            self.waiting[wkey] = self.waiting.get(wkey, 0) + n
-        if len(self.waiting) > WAITING_MAX:              # the least read are let go first
-            for k in sorted(self.waiting, key=self.waiting.get)[:len(self.waiting) - WAITING_MAX]:
+            # this source's say, replaced rather than added to: a re-read is not a new witness
+            self.waiting.setdefault(wkey, {})[finger or "unnamed"] = int(n)
+        if len(self.waiting) > WAITING_MAX:              # the least supported are let go first
+            weight = lambda k: sum(self.waiting[k].values())
+            for k in sorted(self.waiting, key=weight)[:len(self.waiting) - WAITING_MAX]:
                 del self.waiting[k]
+        if finger:
+            src = self.sources.setdefault(finger, {"name": plan["name"], "reads": {}, "parts": {}})
+            src["name"] = plan["name"]
+            if not isinstance(src.get("reads"), dict):
+                src["reads"] = {}
+            src["reads"][part] = int(src["reads"].get(part, 0)) + 1
+            rec = src.setdefault("parts", {}).setdefault(part, {})
+            known = set(prior["known"]) | {self.fact_key(f["s"], f["r"], f["o"], f["yes"])
+                                            for f in plan["take"]}
+            rec["known"] = sorted(known)[:SOURCE_KEYS]
+            rec["missed"] = practised.pop("missed", [])[:SOURCE_KEYS]
+            rec["last"] = {"taken_in": report["taken_in"], "known_before": report["known_before"],
+                           "held": sum(plan["held"].values()),
+                           "worked_out": practised.get("worked_out", 0),
+                           "questions": practised.get("questions", 0)}
+            report["reads"] = src["reads"][part]
+        else:
+            practised.pop("missed", None)
         self.lessons.append(report)
         self.save()
+        # its own record of the lesson, so it can say what it learned, from where and
+        # when, as itself (engine/agora_selfmodel.py)
+        me = getattr(self.mt, "self_model", None)
+        if me is not None:
+            try:
+                me.note_lesson(plan, report)
+            except Exception as e:
+                logger.warning(f"[CLASSROOM] self record not kept: {e}")
         return report
 
     def learn(self, path: str, name: str = "", text: Optional[str] = None,
               origin: str = "classroom") -> Dict:
         return self.apply(self.study(path, name, text, origin=origin))
 
-    def _practise(self, L, take: List[Dict]) -> Dict:
+    def _practise(self, L, take: List[Dict], again: Optional[List[Dict]] = None) -> Dict:
         """Hide each learned fact, work it out from the rest of the map, check it against
         the data, and credit the methods that got it right. The record of which methods
         suit which kind of question is kept; the work on the scratch map is let go."""
@@ -696,9 +991,18 @@ class Classroom:
         from engine.map_exams import SITUATION
         app = L.conv.app
         n = PRACTICE * (2 if any(s in REASONERS for s in self.special) else 1)
-        qs = [f for f in take if f["r"] in SITUATION][:n]
+        again = [f for f in (again or []) if f["r"] in SITUATION]
+        seen_q, qs = set(), []
+        for f in again + [f for f in take if f["r"] in SITUATION]:
+            k = (f["s"], f["r"], f["o"])
+            if k not in seen_q:
+                seen_q.add(k)
+                qs.append(f)
+        qs = qs[:n]
         if not qs:
-            return {"questions": 0, "worked_out": 0, "new_to_it": 0}
+            return {"questions": 0, "worked_out": 0, "new_to_it": 0, "missed": []}
+        again_keys = {(f["s"], f["r"], f["o"]) for f in again}
+        now_gets, missed = 0, []
         g = copy.deepcopy(L.g)                          # the workspace for practice
         delta: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
         worked = 0
@@ -721,12 +1025,17 @@ class Classroom:
                 if best is None:
                     best = ok
             worked += bool(best)
+            if best:
+                now_gets += (s, r, o) in again_keys
+            else:
+                missed.append(self.fact_key(s, r, o, f["yes"]))
             if e is not None:
                 g.out[s][r][o] = e
                 g.inn[o][r][s] = e
         g = None                                       # the practice workspace is let go
         self._keep_pattern(delta)
         return {"questions": len(qs), "worked_out": worked, "new_to_it": len(qs) - worked,
+                "missed_before": len(again_keys), "now_gets": now_gets, "missed": missed,
                 "methods": sorted({m for (_, m), v in delta.items() if v[0] > v[1]})}
 
     def _keep_pattern(self, delta):
@@ -795,21 +1104,42 @@ def load_reasoning(app, data_dir: str) -> int:
 
 
 def describe(report: Dict) -> str:
-    """A lesson in plain words, for the classroom tab."""
+    """A lesson in plain words, said by the companion itself (Sir, Dec 16: it should speak
+    as itself about what it has learned). A second read says what changed since the first."""
     held = sum(report.get("held_back", {}).values())
-    bits = [f"Read {report['read']} of {report['statements']} statements"
-            + (f" (part {report['part']} of {report['parts']})" if report.get("parts", 1) > 1 else "")
-            + f", took in {report['taken_in']}" + (f", held back {held}" if held else "") + "."]
+    part = (f" (part {report['part']} of {report['parts']})"
+            if report.get("parts", 1) > 1 else "")
+    known = report.get("known_before", 0)
+    new = report.get("taken_in", 0)
+    if report.get("read_before"):
+        bits = [f"I've read this before{part}. I already knew {known} of its facts"
+                + (f" and learned {new} new" if new else " and learned nothing new this time")
+                + (f"; {held} I'm still not sure of" if held else "") + "."]
+    else:
+        bits = [f"I read {report['read']} of {report['statements']} statements{part} and "
+                f"learned {new}" + (f"; I held back {held}" if held else "") + "."]
+    if report.get("corroborated"):
+        bits.append(f"I worked out {report['corroborated']} of them myself from what I "
+                    f"already knew, which made me surer.")
     if report.get("new_words"):
         bits.append(f"New words: {report['new_words']}.")
     p = report.get("practised") or {}
-    if p.get("questions"):
-        bits.append(f"Practised {p['questions']} questions: worked out {p['worked_out']} "
-                    f"from what it knew, {p['new_to_it']} were new to it.")
+    if p.get("missed_before"):
+        gets = p.get("now_gets", 0)
+        bits.append(f"Of the {p['missed_before']} I couldn't work out last time, "
+                    + (f"I get {gets} now." if gets else
+                       "I still can't work any out from the rest of what I know."))
+    fresh = p.get("questions", 0) - p.get("missed_before", 0)
+    if p.get("questions") and (not report.get("read_before") or fresh > 0):
+        rest = ("were new to me" if not report.get("read_before")
+                else "I couldn't work out from the rest")
+        bits.append(f"I practised {p['questions']} questions and worked out {p['worked_out']} "
+                    f"from what I knew; {p['new_to_it']} {rest}.")
     if report.get("rules"):
-        bits.append(f"Rules it drew itself: {len(report['rules'])}.")
+        bits.append(f"I drew {len(report['rules'])} rule"
+                    f"{'s' if len(report['rules']) != 1 else ''} myself.")
     bits.append(f"Data quality {round(100 * report['quality'])}% "
-                f"(agrees with what it knows {round(100 * report['trust'])}%, "
+                f"(agrees with what I know {round(100 * report['trust'])}%, "
                 f"consistent {round(100 * report['consistency'])}%, "
                 f"readable {round(100 * report['clarity'])}%).")
     return " ".join(bits)

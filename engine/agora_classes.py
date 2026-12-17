@@ -99,6 +99,10 @@ class ClassDesk:
         self._clock = clock
         self.unlocked: Dict[str, float] = {}
         self.finished: Dict[str, float] = {}
+        # The admin account isn't held to credits, achievements or unlocks (Sir, Dec 16:
+        # "my admin account shouldn't be subject to the points unlocking"); the app
+        # marks it, as it does for add-ons.
+        self.admin = False
         self.starter_given = False
         self._load()
         if not self.starter_given and starter_credits > 0 and self.ledger is not None:
@@ -136,7 +140,7 @@ class ClassDesk:
     def missing(self, class_id: str) -> str:
         """What the owner still needs before this class can be unlocked, in words."""
         need = self.packs[class_id].get("requirements", {}).get("achievement")
-        if not need:
+        if not need or self.admin:
             return ""
         try:
             from engine.offline_ai_achievements import AchievementType
@@ -155,7 +159,8 @@ class ClassDesk:
                         "description": p.get("description", ""),
                         "cost": int(p.get("cost", 0)), "domain": p.get("domain", ""),
                         "minutes": int(p.get("duration_minutes", 0)),
-                        "unlocked": cid in self.unlocked, "finished": cid in self.finished,
+                        "unlocked": self.admin or cid in self.unlocked,
+                        "finished": cid in self.finished,
                         "needs": self.missing(cid)})
         return out
 
@@ -163,7 +168,7 @@ class ClassDesk:
         p = self.packs.get(class_id)
         if p is None:
             return False, "That class isn't offered."
-        if class_id in self.unlocked:
+        if class_id in self.unlocked or self.admin:
             return True, f"{p['name']} is already yours."
         need = self.missing(class_id)
         if need:
@@ -182,7 +187,7 @@ class ClassDesk:
         """Read the next lesson of a class on a still copy of the map (safe away from the
         conversation with a snapshot as base). Raises ValueError when it can't be taken."""
         p = self.packs.get(class_id)
-        if p is None or class_id not in self.unlocked:
+        if p is None or (class_id not in self.unlocked and not self.admin):
             raise ValueError("Unlock this class first.")
         ok, why = verify(p)
         if not ok:

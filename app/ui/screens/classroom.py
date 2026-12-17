@@ -186,6 +186,9 @@ class ClassroomScreen(Screen):
             self.body.remove_widget(self.own_box)
 
     def refresh(self):
+        desk = self.desk()
+        if desk is not None:
+            desk.admin = self.is_admin()            # admin: every class open, no credits
         self.connect_btn.opacity = 0 if self.classroom() is not None else 1
         self.connect_btn.disabled = self.classroom() is not None
         self.connect_btn.height = 0 if self.classroom() is not None else dp(44)
@@ -204,7 +207,8 @@ class ClassroomScreen(Screen):
             self.credits_label.text = ""
         else:
             items = desk.catalog()
-            self.credits_label.text = f"{desk.balance()} credits"
+            self.credits_label.text = ("Admin: every class open" if desk.admin
+                                       else f"{desk.balance()} credits")
         for c in items:
             card = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(96),
                              padding=[dp(10), dp(6)], spacing=dp(2))

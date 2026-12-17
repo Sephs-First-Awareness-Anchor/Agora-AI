@@ -65,6 +65,16 @@ class Grounding:
     def how(self) -> str:
         return " -> ".join([self.word] + [p.split(":", 1)[1] for p in self.path])
 
+    def close(self) -> bool:
+        """Near enough to trust as the word's meaning. Hirst and St-Onge allowed a
+        relation path to turn sideways only once, and Budanitsky and Hirst found the
+        is-a line the most reliable: a chain of like-words wanders ('polite' -> refined
+        -> polished -> smooth; 'rude' -> raw -> unfair). So at most one step to a like
+        or opposite word, and at most two steps in all (Sir, Dec 17: lessons and talk
+        were learning junk meanings from such chains)."""
+        sideways = sum(1 for p in self.path if p.startswith(("like:", "opposite:")))
+        return sideways <= 1 and len(self.path) <= 2
+
 
 class WordGrounder:
     """Finds where a word the map lacks belongs on the map, by way of the word pack."""
@@ -177,9 +187,30 @@ class WordGrounder:
             frontier = nxt
         return hits
 
+    def is_kind_of(self, word: str, others: Iterable[str], depth: int = 3,
+                   pos: Optional[str] = None) -> bool:
+        """Whether the pack's kind lines alone lead from word to one of others ('a baby'
+        to 'child', 'a kettle' to 'pot'); like-words don't count, since a pencil is
+        like a pen without being one."""
+        want = {self.lemma(o) for o in others if o} | {o for o in others if o}
+        frontier, seen = [self.lemma(word)], {self.lemma(word)}
+        for _ in range(depth):
+            nxt = []
+            for x in frontier:
+                for y, _, _ in self._neighbours(x, pos, only="kind"):
+                    if y in want:
+                        return True
+                    if y not in seen:
+                        seen.add(y)
+                        nxt.append(y)
+            frontier = nxt
+        return False
+
     def ground(self, word: str, fits: Callable[[str], bool], depth: int = 4,
-               pos: Optional[str] = None) -> Optional[Grounding]:
+               pos: Optional[str] = None, close: bool = False) -> Optional[Grounding]:
         hits = self.grounds(word, fits, depth, pos)
+        if close:
+            hits = [h for h in hits if h.close()]
         return hits[0] if hits else None
 
     def pole(self, word: str, poles: Dict[str, Callable[[str], bool]], depth: int = 4,

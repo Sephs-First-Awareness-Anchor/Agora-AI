@@ -68,10 +68,33 @@ _WORD = r"([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*)?)"
 _TEACH_PATTERNS = [
     (re.compile(r"\b(?:say|pronounce)\s+(my|your)\s+name\s+(?:like|as)\s+" + _WORD, re.I), None),
     (re.compile(r"\b(my|your)\s+name\s+is\s+(?:pronounced|said)\s+(?:like\s+|as\s+)?" + _WORD, re.I), None),
-    # "it's pronounced Sunny", and "that's pronounced sunny" (Sir's log, Dec 16), "it's said ..."
+    # "it's pronounced Sunny", "that's pronounced sunny" (Sir's log, Dec 16): whose name
+    # "it" is, is read from the sound itself (see _closest_name), not assumed
     (re.compile(r"\b(?:it|that)(?:'?s|\s+is)\s+(?:pronounced|said)\s+(?:like\s+|as\s+)?" + _WORD, re.I),
-     "my"),
+     "it"),
 ]
+
+
+def _name_closeness(heard: str, name: str) -> float:
+    """How near a heard spelling is to a name, 0 to 1: the same sound code counts most
+    (Soundex, as above), then how many letters the two share in order."""
+    if not heard or not name:
+        return 0.0
+    from difflib import SequenceMatcher
+    a, b = heard.lower().replace(" ", ""), name.lower().replace(" ", "")
+    letters = SequenceMatcher(None, a, b).ratio()
+    return max(letters, 0.8 + 0.2 * letters if sounds_like(heard, name) else 0.0)
+
+
+def _closest_name(spelling: str, owner_name: str, ai_name: str) -> Optional[str]:
+    """Which name 'it' is, when the owner says only "it's pronounced X": the one X sounds
+    closest to, if it is close at all. Neither close: nothing is learned."""
+    scores = {"user_name": _name_closeness(spelling, owner_name),
+              "ai_name": _name_closeness(spelling, ai_name)}
+    best = max(scores, key=scores.get)
+    if scores[best] < 0.5 or abs(scores["user_name"] - scores["ai_name"]) < 0.05:
+        return None
+    return best
 
 # Introductions: only learned when the heard word sounds like the typed name.
 _INTRO_PATTERN = re.compile(r"\b(?:my\s+name\s+is|my\s+name's|call\s+me|i\s+am|i'm)\s+([A-Za-z][A-Za-z'\-]*)", re.I)
@@ -115,6 +138,11 @@ def find_pronunciation_lesson(text: str, owner_name: str, ai_name: str
         spelling = _clean_spelling(raw)
         if not spelling:
             continue
+        if whose == "it":
+            target = _closest_name(spelling, owner_name, ai_name)
+            if target is None:
+                continue
+            return target, spelling, True
         target = "ai_name" if whose == "your" else "user_name"
         return target, spelling, True
 

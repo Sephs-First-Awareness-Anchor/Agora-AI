@@ -527,6 +527,10 @@ class OfflineAI:
             born = getattr(self.onboarding_profile, "birth_record", None) or {}
             self.map_talk.nature = dict(born.get("normalized_traits") or {})
             self.map_talk.mind = self.mind
+            # its organs as they are now (the runtime sets sense_state), so asked "can you
+            # hear me" it looks at its microphone, not at a line (agora_selfmodel)
+            self.map_talk.body = lambda: (self.sense_state() if callable(
+                getattr(self, "sense_state", None)) else None)
             self.response_composer.map_talk = self.map_talk
         except Exception as e:
             logger.error(f"[OFFLINE AI] Map talk unavailable: {e}")

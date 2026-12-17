@@ -61,6 +61,8 @@ class MapTalk:
         self.nature: dict = {}                 # birth traits, set by the core before talk
         self.mind = None                       # the mind hub, for what the owner said
         self.gender = "unset"                  # set only in the admin voice lab
+        self.self_model = None                 # Agora's record of itself, on first talk
+        self.body = None                       # live state of its organs, set by the core
 
     # ------------------------------------------------------------------ setup
     def _language(self):
@@ -89,6 +91,12 @@ class MapTalk:
             from engine.agora_self import SelfView
             self.imagination = Imagination(self.L)
             self.self_view = SelfView(self.L, self.senses, self.nature, self.mind)
+            # what Agora can do, has done and has learned, and the one place questions
+            # about itself are answered from (engine/agora_selfmodel.py, Sir, Dec 17)
+            from engine.agora_selfmodel import SelfModel
+            self.self_model = SelfModel(self.data_dir, self.L,
+                                        **({"clock": self._clock} if self._clock else {}))
+            self.self_model.body = lambda: self.body() if callable(self.body) else None
         return self.L
 
     _clock = None                              # tests may set a clock before the first turn
@@ -168,7 +176,8 @@ class MapTalk:
             self.self_view.mind = self.mind
             self.self_view.nature = self.nature
             self.self_view.gender = self.gender
-            said = self.self_view.answer(text) or self.imagination.answer(low)
+            said = self.self_view.answer(text) or self.self_model.answer(text) \
+                or self.imagination.answer(low)
             if said:
                 self.last_turn, self.last_was_sense = self.turn, True
                 return said

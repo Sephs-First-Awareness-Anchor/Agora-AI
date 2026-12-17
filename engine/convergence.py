@@ -64,16 +64,26 @@ class Converger:
     def lookup(self, word: str) -> List[str]:
         lex = self.g.lexicon
         if word in lex:
-            return list(lex[word])
+            return self._own_first(word, lex[word])
         for end, rep in _SUFFIXES:
             if word.endswith(end) and len(word) > len(end) + 2:
                 base = word[: -len(end)] + rep
                 if base in lex:
-                    return list(lex[base])
+                    return self._own_first(base, lex[base])
                 if end in ("ed", "ing") and len(base) > 2 and base[-1] == base[-2]:
                     if base[:-1] in lex:            # dropped -> dropp -> drop
-                        return list(lex[base[:-1]])
+                        return self._own_first(base[:-1], lex[base[:-1]])
         return []
+
+    def _own_first(self, word: str, senses) -> List[str]:
+        """A word's own senses before the ones it only shares: 'food' is the food first
+        and only then one of the words for edible; 'small', once it has a sense of its
+        own, is that before it is one of the words for size."""
+        words = self.g.words
+        own = lambda c: c == word.replace(" ", "_") or c == f"word_{word.replace(' ', '_')}" \
+            or (words.get(c) or [""])[0] in (word, word + "s", word + "es")
+        cs = list(senses)
+        return [c for c in cs if own(c)] + [c for c in cs if not own(c)]
 
     def words(self, text: str) -> List[Tuple[str, List[str]]]:
         """Longest phrases first (up to four words), then single words."""

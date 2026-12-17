@@ -391,6 +391,12 @@ class OfflineAIRuntime:
     ):
         self.ai = ai
         self.ui = ui_adapter
+        if ai is not None:
+            # its organs as they are now, for its sense of itself (agora_selfmodel)
+            try:
+                ai.sense_state = self.sense_state
+            except Exception:
+                pass
         self.mode = interaction_mode
         
         # State machine
@@ -2054,6 +2060,44 @@ class OfflineAIRuntime:
         self.disable_listening(discard=True)
         self.on_response_ready(reply)
         return True
+
+    def sense_state(self) -> Dict[str, Dict[str, Any]]:
+        """How each of Agora's organs is doing right now, for its sense of itself
+        (engine/agora_selfmodel.py): on or off, and why, read off the camera and the
+        microphone as they are. States only; nothing seen or heard."""
+        out: Dict[str, Dict[str, Any]] = {}
+        vision = self.vision
+        if vision is None:
+            out["see"] = {"on": False, "why": "this build has no camera"}
+        else:
+            try:
+                cam = (vision.get_summary() or {}).get("camera", {})
+                active = bool(vision.is_active())
+            except Exception:
+                cam, active = {}, False
+            seen = {"on": active, "why": "" if active else (
+                cam.get("problem") or f"the camera is {str(cam.get('state', 'off')).lower()}")}
+            last = getattr(self.scene, "last", None)
+            if active and last is not None and \
+                    time.time() - (getattr(last, "timestamp", 0) or 0) <= LIVE_FRAME_SECONDS:
+                seen["faces"] = int(getattr(last, "face_count", 0) or 0)
+            out["see"] = seen
+        audio = self.audio
+        if audio is None:
+            out["hear"] = {"on": False, "why": "the microphone isn't set up"}
+            out["speak"] = {"on": False, "why": "the voice isn't set up"}
+        else:
+            def _problem(name):
+                p = getattr(audio, name, None)
+                try:
+                    return p() if callable(p) else p
+                except Exception:
+                    return None
+            heard = _problem("listen_problem")
+            spoke = _problem("speak_problem")
+            out["hear"] = {"on": not heard, "why": str(heard or "")}
+            out["speak"] = {"on": not spoke, "why": str(spoke or "")}
+        return out
 
     def senses_status(self) -> List[str]:
         """How the camera and microphone are doing, in plain lines, for the exported log
