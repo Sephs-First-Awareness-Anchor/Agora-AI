@@ -259,7 +259,9 @@ OTHER_FAVORITE_FRAMES = ["{Value}, I'll remember that's {owner} favorite {thing}
 # they know it was kept; told only "one thing" or "something", it asks what it is, and
 # the answer is said back the same way (engine/agora_mind.py _store and _fill). One way
 # for every relation, not a line per kind of statement (Sir, Dec 17).
-KEPT_FRAMES = ["{Fact}, got it.", "Okay, {fact}. I'll remember that."]
+# The opening nod is the Agora's own (agora_wording opener: 'Got it,' becomes its 'Right,'
+# or 'Gotcha,'), like every other line it hands back, so it isn't a fixed 'okay'.
+KEPT_FRAMES = ["{Fact}, got it.", "Got it, {fact}. I'll remember that."]
 WAITING_FRAMES = {"thing": ["What's the {stand}?", "What is it? I'm listening."],
                   "": ["What is it? I'm listening.", "Oh? Tell me."]}
 REASON_FRAMES = ["{Fact}. I'll remember that.",
@@ -267,6 +269,7 @@ REASON_FRAMES = ["{Fact}. I'll remember that.",
 FOOD_CHECK_FRAMES = ["{Facts}. Is that a food? I'm still learning what's food.",
                      "{Facts}, right? Is that something you eat?"]
 NAME_CURIOSITY_FRAMES = ["Who's {word}?", "Who's {word}? Tell me about them."]
+RECENT_BASES = 8            # stock lines remembered as said lately (novelty pressure)
 REACTION_GAP = 3               # replies between borrowed reactions, so it never becomes a tic
 
 # A new name that acts like something it knows: "Max barked" after Deeni barked.
@@ -787,6 +790,10 @@ class LearnedResponseComposer:
         self.ai_name = (ai_name or "").lower()
         self._just_learned: Optional[Dict[str, str]] = None
         self._reaction_at = -REACTION_GAP          # when it last borrowed the owner's reaction
+        # the stock lines it said lately, as the lines themselves: what it finally says is
+        # in its own wording ('Right, Tester!'), so the said text alone can't tell that
+        # 'Right.' was just said and the novelty pressure missed it
+        self._recent_bases: List[str] = []
         # What the owner said lately, handed back in their own terms, and the
         # last question about itself it answered (for "why", "care to share").
         self._heard: deque = deque(maxlen=4)
@@ -1504,7 +1511,8 @@ class LearnedResponseComposer:
                 weight *= 0.5 + curiosity
                 if any(f in ("social", "emotional") for f in _families(intent)):
                     weight *= 0.2
-            if v.text in recent:
+            base = (v.slots or {}).get("_base", v.text)
+            if v.text in recent or base in self._recent_bases:
                 weight *= 0.15          # novelty pressure
             if has_content and v.move == "seed_line":
                 weight *= 0.1           # a stock line only when it has nothing of its own
@@ -1540,6 +1548,7 @@ class LearnedResponseComposer:
             text = chosen.text if (chosen.slots or {}).get("_own") \
                 else self.wording.say(chosen.text, user_name or "friend")
             self.wording.said(_base_intents(intent)[0], base, text)
+            self._recent_bases = (self._recent_bases + [base])[-RECENT_BASES:]
             chosen = Variant(chosen.move, text, chosen.topic, chosen.slots)
         else:
             if chosen.move == "reflection":

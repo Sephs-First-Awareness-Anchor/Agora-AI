@@ -156,9 +156,13 @@ class OwnWording:
     def nod(self, leading: bool = False) -> str:
         """Its own favourites most often; one it just used steps back for a while.
         leading: only ones that can start a sentence ('Right, you fixed the sink')."""
-        pool = [(a, s / (1.0 + 1.5 * self._recent_acks.count(a)))
-                for a, s in self.acks.items()
-                if a != self._last_ack and s > 0 and (not leading or a in LEADS)]
+        # a nod said in the last three steps out, the way people vary 'okay' and 'got
+        # it'; older ones only weigh less (Sir, Dec 12: stock lines not leaned on)
+        fresh = [(a, s / (1.0 + 1.5 * self._recent_acks.count(a)))
+                 for a, s in self.acks.items()
+                 if s > 0 and (not leading or a in LEADS)]
+        pool = [(a, w) for a, w in fresh if a not in self._recent_acks[-3:]] or \
+            [(a, w) for a, w in fresh if a != self._last_ack]
         if not pool:
             pool = list(self.acks.items())
         top = sorted(pool, key=lambda kv: kv[1], reverse=True)[:4]

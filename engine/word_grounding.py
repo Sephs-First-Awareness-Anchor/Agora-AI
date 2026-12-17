@@ -206,6 +206,29 @@ class WordGrounder:
             frontier = nxt
         return False
 
+    def _lines(self, word: str, pos: Optional[str], col: int) -> Set[str]:
+        e = self.pack.entry(self.lemma(word))
+        out: Set[str] = set()
+        for sn in (self._senses(e) if e else []):
+            if pos is None or sn[0] == pos:
+                out |= set(sn[col])
+        return out
+
+    def opposed_words(self, word: str, pos: Optional[str] = "a") -> Set[str]:
+        """The words opposite to this one, directly or through a like-word on either
+        side, the way WordNet's adjective clusters hold them (Gross and Miller 1990:
+        'big' is opposite 'little' directly, and 'small' through little's like-words)."""
+        likes = lambda w: self._lines(w, pos, 2)
+        opp = lambda w: self._lines(w, pos, 3)
+        near = {word} | likes(word)
+        far: Set[str] = set()
+        for w in near:
+            far |= opp(w)
+        out = set(far)
+        for w in far:
+            out |= likes(w)
+        return out - near
+
     def ground(self, word: str, fits: Callable[[str], bool], depth: int = 4,
                pos: Optional[str] = None, close: bool = False) -> Optional[Grounding]:
         hits = self.grounds(word, fits, depth, pos)

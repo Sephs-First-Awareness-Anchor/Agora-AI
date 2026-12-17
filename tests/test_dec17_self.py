@@ -34,6 +34,11 @@ Bug roster:
   S7 names' sounds   "it's pronounced X" is the owner's or Agora's name by which X sounds
                      like, and teaches nothing when it sounds like neither
   S8 lessons in talk what it learned comes up when the talk comes near it, once a day
+  S9 talk's reading  (Sir, Dec 17: "fix that layer") the owner's plain statement is read by
+                     the same reader as a lesson: 'a kitten is small' is learned, small and
+                     big are their own senses and opposite, so 'is a kitten big?' is no;
+                     'is a mug warm?' asks about warm, not hot; 'my kitten is small' is the
+                     owner's own and not a fact about kittens
 """
 
 import os
@@ -198,6 +203,29 @@ class Dec17SelfTest(unittest.TestCase):
                 mt.self_model.told(got[1])
                 again = mt.self_model.share("my friend made a promise to me")
                 check("S8 lessons in talk", again is None or again[1] != got[1], "same fact twice in a day")
+
+        # S9 talk's reading
+        with tempfile.TemporaryDirectory() as root:
+            mt = MapTalk(os.path.join(root, "map"))
+            L = mt._language()
+            hear = lambda t: L.hear(t)[0]
+            m1, m2 = hear("a kitten is small"), hear("a mansion is big")
+            check("S9 talk's reading", m1.act == "tell" and m1.learned and m2.learned
+                  and m1.learned[0][2] != m2.learned[0][2], f"{m1.learned} {m2.learned}")
+            a = hear("is a kitten big?")
+            check("S9 talk's reading", a.act == "ask" and a.yes is False, f"kitten big: {a.act} {a.yes}")
+            a = hear("is a mansion big?")
+            check("S9 talk's reading", a.act == "ask" and a.yes is True, f"mansion big: {a.act} {a.yes}")
+            hear("a mug is warm")
+            a = hear("is a mug warm?")
+            check("S9 talk's reading", a.yes is True and L.word(a.other) == "warm",
+                  f"mug warm: {a.yes} {a.other}")
+            hear("a pencil is made of wood")
+            check("S9 talk's reading", not L.g.holds("pen", "made_of", "wood"),
+                  "a pencil's wood was given to pens")
+            m = hear("my kitten is small")
+            check("S9 talk's reading", not m.learned or all(f[0] != "word_kitten" for f in m.learned),
+                  f"the owner's kitten taught kittens: {m.learned}")
 
         if failed:
             self.fail("Bug roster:\n  " + "\n  ".join(failed))

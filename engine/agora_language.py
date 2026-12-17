@@ -345,8 +345,46 @@ class Language:
         self.asked_shape = None
         self.last_shape = None
         m = self._hear_inner(text)
+        if m.act in ("unclear", "gap") and not m.learned:
+            told = self._read_told(text)
+            if told is not None:
+                m = told
         self._notice_shape(text, m)
         return m
+
+    def _read_told(self, text: str) -> Optional["Meaning"]:
+        """A plain statement the owner makes that talk's own reading couldn't learn from
+        ('a kitten is small', 'a pencil is made of wood'), read the way a lesson is read,
+        by the one statement reader (engine/agora_statements.py), and kept as the owner's
+        word. Not a question, and not the owner's own things ('my kitten is small' is a
+        fact about their kitten, which the mind keeps, not about kittens)."""
+        if getattr(self, "_reading_told", False):
+            return None                                 # the reader asked talk to coin a word
+        toks = self._tokens(text.lower())
+        if not toks or text.rstrip().endswith("?") or toks[0] in QUESTION_OPENERS:
+            return None
+        first = next((t for t in toks if t not in ("so", "and", "well", "oh", "okay", "ok")), "")
+        if first in ("my", "your", "our", "his", "her", "their", "i", "you", "we", "he",
+                     "she", "they", "it", "this", "that", "these", "those", "there", "here"):
+            return None
+        from engine.agora_statements import BROAD, StatementReader
+        self._reading_told = True
+        try:
+            facts = StatementReader()._statement(self, text, [])
+        except Exception:
+            facts = []
+        finally:
+            self._reading_told = False
+        facts = [f for f in facts if not (f[1] == "is_a" and f[2] in BROAD)
+                 and f[0] in self.g.concepts and f[2] in self.g.concepts]
+        if not facts:
+            return None
+        learned = []
+        for s_, r, o, yes in facts:
+            self._link(s_, r, o, 4.0 if yes else 0.0, 4.0, "told")
+            learned.append((s_, r, o))
+        self.last_thing = facts[0][0]
+        return Meaning("tell", "kind_of", facts[0][0], learned=learned)
 
     # ------------------------------------------------------------------ sentence shapes
     def _raw(self, text: str) -> List[str]:
@@ -487,6 +525,8 @@ class Language:
                 return m
         # words off the map that the word pack knows are tied to the map through it
         unknown = self._through_pack(unknown, toks)
+        if not asking:
+            self._own_senses_in(text)
         # the word being defined comes before 'is'; otherwise 'a' brings a new thing into
         # the talk ('my aunt gave me a bonnick'), so that word goes first
         cut = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
@@ -872,6 +912,89 @@ class Language:
             learned.append((concept, "force", str(dims["force"])))
         return Meaning("report", "breaks", thing, concept, yes=broke, learned=learned)
 
+    def own_senses(self, word: str, senses: List[str]) -> List[str]:
+        """A word's senses, each its own. The starting map keeps some words together on
+        one line (size: big, large, small, tiny; pen: pencil, marker; hot: warm), which
+        is enough to recognise them but not to learn by: 'a kitten is small' and 'a
+        mansion is big' would both be 'has size'. So the first time a lesson or the owner
+        says something of a word by such a line, the word gets a sense of its own: under the
+        line's sense when it names the kind of thing it is (small is a size; the pack's
+        kind lines say a baby is a young one), and beside it otherwise (a pencil is like
+        a pen, and a kind of whatever a pen is a kind of). Coverage before compression
+        (Sir's foundational spec): finer senses first, merged later only on evidence."""
+        g = self.g
+        if not senses:
+            return []
+        head = lambda c: (g.words.get(c) or [""])[0]
+        lem = self.grounder.lemma(word) if " " not in word else word
+        own = [c for c in senses if c.startswith("word_") or head(c) in (word, lem)
+               or c == word.replace(" ", "_") or self.grounder.lemma(head(c)) == lem]
+        sort_of = lambda c: "quality" if g.concepts[c].sort in ("quality", "state") else "other"
+        mine_sorts = {sort_of(c) for c in own}
+        # 'kind' is the kind of a thing (its own line) and also one of the words for
+        # right: the second sense, a describing one, still gets a sense of its own
+        rest = [c for c in senses if c not in own and sort_of(c) not in mine_sorts]
+        if not rest:
+            return own + [c for c in senses if c not in own]
+        shared = [c for c in rest if sort_of(c) == sort_of(rest[0])]
+        c0 = shared[0]
+        stem = lem.replace(" ", "_")
+        mine = f"word_{stem}" if f"word_{stem}" not in g.concepts or \
+            sort_of(f"word_{stem}") == sort_of(c0) else f"word_{stem}_{g.concepts[c0].sort}"
+        if mine not in g.concepts:
+            sort = g.concepts[c0].sort
+            self._add(mine, set(g.concepts[c0].families) or {"Existence"}, {}, sort,
+                   g.home.get(c0, "Existence"))
+            self._name(lem, mine, coined=False,
+                    how=f"{word} (a sense of its own, one of the words for {head(c0) or c0})")
+            pos = "a" if sort in ("quality", "state") else "n"
+            names_kind = (sort in ("quality", "state") and "a" not in self.grounder._pos(head(c0))) \
+                or self.grounder.is_kind_of(lem, g.words.get(c0, [])[:8], pos=pos)
+            if sort in ("quality", "state"):
+                self._oppose(mine, lem)
+            if names_kind:
+                self._link(mine, "is_a", c0, 1.0, 1.0, "pack")
+            else:
+                for c in shared:
+                    self._link(mine, "similar_to", c, 1.0, 1.0, "pack")
+                for e in g.edges(c0, "is_a"):
+                    if e.f >= 0.5 and e.dst != mine:
+                        self._link(mine, "is_a", e.dst, 1.0, 1.0, "pack")
+        return own + [mine] + [c for c in senses if c not in shared and c not in own]
+
+    def _oppose(self, mine: str, word: str) -> None:
+        """A describing word with a sense of its own knows its opposites among the senses
+        the map already has ('small' and 'big' once both are its own), from the word
+        pack's opposite lines, so 'is a kitten big?' is answered from 'a kitten is small'."""
+        g = self.g
+        try:
+            opposed = self.grounder.opposed_words(word, "a")
+        except Exception:
+            return
+        for y in sorted(opposed):
+            for c in self.conv.lookup(y):
+                if c != mine and c in g.concepts and g.concepts[c].sort in ("quality", "state") \
+                        and (g.words.get(c) or [""])[0] == y and g.edge(mine, "opposite_of", c) is None:
+                    self._link(mine, "opposite_of", c, 1.0, 1.0, "pack")
+
+    def _own_senses_in(self, text: str) -> None:
+        """What the owner tells Agora is learned by each word's own sense, as a lesson is:
+        'my kitten is small' is not also 'my kitten is big'. Only the words that carry
+        meaning (things, describing words) and only when something is told, not asked."""
+        g = self.g
+        for phrase, senses in self.conv.words(text):
+            if not senses or phrase in GRAMMAR or phrase in PRONOUNS or len(phrase) < 3:
+                continue
+            if not any(g.concepts[c].sort in ("thing", "agent", "abstract", "place", "quality",
+                                              "state") for c in senses if c in g.concepts):
+                continue
+            if " " not in phrase and not (self.grounder._pos(phrase) & {"n", "a", "s"}):
+                continue
+            try:
+                self.own_senses(phrase, [c for c in senses if c in g.concepts])
+            except Exception:                           # a sense not made is no harm done
+                pass
+
     def _coin(self, stem: str, concept: str, kinds: List[str]) -> None:
         g = self.g
         fams = set()
@@ -1094,7 +1217,9 @@ class Language:
                       or self._opposite(c))]
         # every sense of the words, so 'fragile' reaches the defined quality too
         quals += [c for t in toks[at:] for c in self.conv.lookup(t) if c in g.defs and c not in quals]
-        quals.sort(key=lambda c: c not in g.defs)
+        # the sense of the very word they said comes first once it knows something
+        # ('is a mug warm?' asks about warm, not hot), then a defined quality
+        quals.sort(key=lambda c: ((g.words.get(c) or [""])[0] != lit.get(c), c not in g.defs))
         if quals:
             m = self._quality(thing, quals[0])
             said = lit.get(quals[0])
@@ -1213,21 +1338,31 @@ class Language:
                 reasons.append((act, "too_much_for" if force > res else "not_enough_for", thing))
         return Meaning("ask", "breaks", thing, act, a.yes, a.strength, a.method, reasons)
 
-    def _opposite(self, qual: str) -> Optional[str]:
-        """The defined quality a bare one is the opposite of ('weak' is the opposite of
-        'sturdy'), so a question about the bare one is answered the other way round."""
+    def _opposites(self, qual: str) -> List[str]:
+        """The qualities a bare one is the opposite of ('weak' is the opposite of 'sturdy'),
+        those the map knows something by, so a question about the bare one can be answered
+        the other way round."""
         g = self.g
+        out = []
         for e in list(g.edges(qual, "opposite_of")) + list(g.incoming(qual, "opposite_of")):
             other = e.dst if e.src == qual else e.src
-            if other != qual and (other in g.defs or g.incoming(other, "has_property")):
-                return other
-        return None
+            if other != qual and other not in out and (other in g.defs
+                                                       or g.incoming(other, "has_property")):
+                out.append(other)
+        return out
+
+    def _opposite(self, qual: str) -> Optional[str]:
+        got = self._opposites(qual)
+        return got[0] if got else None
 
     def _quality(self, thing: str, qual: str) -> Meaning:
         a = self._solve(Question("inherit", thing, "has_property", qual))
         if a is None:
-            other = self._opposite(qual)
-            b = self._solve(Question("inherit", thing, "has_property", other)) if other else None
+            b, other = None, None
+            for other in self._opposites(qual):         # the first opposite it knows about
+                b = self._solve(Question("inherit", thing, "has_property", other))
+                if b is not None:
+                    break
             if b is not None:                           # 'is it flimsy': not sturdy
                 why = self._quality_reason(thing, other)
                 return Meaning("ask", "quality", thing, qual, not b.yes, b.strength, b.method,
