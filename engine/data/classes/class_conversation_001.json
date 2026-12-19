@@ -1,0 +1,45 @@
+{
+ "schema": "agora.class_pack.v1",
+ "schema_version": "1.0",
+ "class_id": "class_conversation_001",
+ "name": "Conversational Flow",
+ "description": "Everyday things people talk about: what they are for, what they need, what they are made of.",
+ "domain": "knowledge",
+ "cost": 60,
+ "duration_minutes": 25,
+ "requirements": {
+  "credits": 60
+ },
+ "policy": {
+  "origin": "CLASS",
+  "transferable": false
+ },
+ "statements": [
+  "a kettle is made of metal",
+  "a cup is used for holding liquid",
+  "a plate is made of porcelain",
+  "a spoon is used for eating",
+  "a knife is used for cutting",
+  "a towel is used for drying",
+  "soap is used for washing",
+  "a coat is used for keeping warm",
+  "a blanket is used for keeping warm",
+  "a key is used for opening locks",
+  "a pencil is made of wood",
+  "a candle is made of wax",
+  "a tire is made of rubber",
+  "a window is made of glass",
+  "a bottle is made of glass",
+  "a plant needs water",
+  "a plant needs light",
+  "a dog needs food",
+  "a cat needs food",
+  "a person needs sleep",
+  "a fire needs air",
+  "a phone needs power",
+  "a car needs fuel",
+  "a bike has wheels"
+ ],
+ "pack_hash": "3413442cfd3f7d10c309308f75c723fedd5ef61f77937e67c77b6c0959de3eb3",
+ "signature": "platform_sign_class_conversation_001"
+}

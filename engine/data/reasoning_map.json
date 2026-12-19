@@ -1,0 +1,599 @@
+{
+ "ask_floor": 0.197,
+ "claim_threshold": 0.372,
+ "evaluation": {
+  "blank": {
+   "claim_accuracy": 1.0,
+   "claims": 29,
+   "deep_right": 24,
+   "guess_rate": 0.669,
+   "help_rate": 1.0,
+   "questions": 556,
+   "quiet": 431,
+   "repeats": 0,
+   "round": 0,
+   "score": 27.13,
+   "suggestions": 20,
+   "turns": 1500
+  },
+  "grown": {
+   "claim_accuracy": 0.949,
+   "claims": 314,
+   "deep_right": 76,
+   "guess_rate": 0.482,
+   "help_rate": 1.0,
+   "questions": 114,
+   "quiet": 458,
+   "repeats": 0,
+   "round": 0,
+   "score": 41.9,
+   "suggestions": 20,
+   "turns": 1500
+  }
+ },
+ "explore": 0.08,
+ "pairs": {
+  "abduction>deduction": [
+   1.0,
+   4.0
+  ],
+  "abduction>induction": [
+   2.0,
+   7.0
+  ],
+  "analogy>deduction": [
+   0.0,
+   2.0
+  ],
+  "analogy>induction": [
+   0.0,
+   3.0
+  ],
+  "before_after>induction": [
+   0.0,
+   1.0
+  ],
+  "before_after>needs": [
+   172.0,
+   0.0
+  ],
+  "deduction>deduction": [
+   118.0,
+   6.0
+  ],
+  "deduction>induction": [
+   57.0,
+   70.0
+  ],
+  "deduction>together": [
+   0.0,
+   1.0
+  ],
+  "induction>abduction": [
+   6.0,
+   0.0
+  ],
+  "induction>deduction": [
+   140.0,
+   34.0
+  ],
+  "induction>induction": [
+   79.0,
+   119.0
+  ],
+  "together>deduction": [
+   0.0,
+   15.0
+  ],
+  "together>induction": [
+   0.0,
+   13.0
+  ]
+ },
+ "relations": {
+  "abduction|does": [
+   2.0,
+   11.0
+  ],
+  "abduction|is_a": [
+   11.0,
+   0.0
+  ],
+  "analogy|does": [
+   2.0,
+   15.0
+  ],
+  "analogy|is_a": [
+   0.0,
+   1.0
+  ],
+  "before_after|then": [
+   74.0,
+   28.0
+  ],
+  "before_after|try": [
+   172.0,
+   0.0
+  ],
+  "conflict|lives": [
+   108.0,
+   0.0
+  ],
+  "deduction|does": [
+   654.0,
+   109.0
+  ],
+  "deduction|is_a": [
+   27.0,
+   0.0
+  ],
+  "deduction|likes": [
+   1.0,
+   10.0
+  ],
+  "deduction|then": [
+   0.0,
+   1.0
+  ],
+  "deduction|with": [
+   0.0,
+   34.0
+  ],
+  "gaps|is_a": [
+   253.0,
+   0.0
+  ],
+  "gaps|name": [
+   480.0,
+   0.0
+  ],
+  "induction|does": [
+   706.0,
+   314.0
+  ],
+  "induction|is_a": [
+   6.0,
+   0.0
+  ],
+  "induction|likes": [
+   1.0,
+   73.0
+  ],
+  "induction|then": [
+   0.0,
+   2.0
+  ],
+  "induction|with": [
+   0.0,
+   20.0
+  ],
+  "needs|try": [
+   187.0,
+   0.0
+  ],
+  "together|with": [
+   87.0,
+   108.0
+  ]
+ },
+ "rounds": [
+  {
+   "ask_floor": 0.225,
+   "claim_accuracy": 0.981,
+   "claim_threshold": 0.555,
+   "claims": 156,
+   "deep_right": 59,
+   "guess_rate": 0.754,
+   "help_rate": 1.0,
+   "questions": 411,
+   "quiet": 506,
+   "repeats": 0,
+   "round": 1,
+   "score": 35.64,
+   "suggestions": 23,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.237,
+   "claim_accuracy": 0.979,
+   "claim_threshold": 0.503,
+   "claims": 240,
+   "deep_right": 74,
+   "guess_rate": 0.654,
+   "help_rate": 1.0,
+   "questions": 306,
+   "quiet": 540,
+   "repeats": 0,
+   "round": 2,
+   "score": 37.81,
+   "suggestions": 24,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.219,
+   "claim_accuracy": 0.955,
+   "claim_threshold": 0.491,
+   "claims": 311,
+   "deep_right": 65,
+   "guess_rate": 0.657,
+   "help_rate": 1.0,
+   "questions": 213,
+   "quiet": 475,
+   "repeats": 0,
+   "round": 3,
+   "score": 40.56,
+   "suggestions": 23,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.209,
+   "claim_accuracy": 0.969,
+   "claim_threshold": 0.465,
+   "claims": 323,
+   "deep_right": 97,
+   "guess_rate": 0.655,
+   "help_rate": 1.0,
+   "questions": 197,
+   "quiet": 571,
+   "repeats": 0,
+   "round": 4,
+   "score": 42.75,
+   "suggestions": 24,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.18,
+   "claim_accuracy": 0.967,
+   "claim_threshold": 0.451,
+   "claims": 307,
+   "deep_right": 94,
+   "guess_rate": 0.665,
+   "help_rate": 1.0,
+   "questions": 212,
+   "quiet": 446,
+   "repeats": 0,
+   "round": 5,
+   "score": 41.5,
+   "suggestions": 23,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.19,
+   "claim_accuracy": 0.982,
+   "claim_threshold": 0.375,
+   "claims": 338,
+   "deep_right": 81,
+   "guess_rate": 0.549,
+   "help_rate": 1.0,
+   "questions": 206,
+   "quiet": 428,
+   "repeats": 0,
+   "round": 6,
+   "score": 44.33,
+   "suggestions": 24,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.195,
+   "claim_accuracy": 0.889,
+   "claim_threshold": 0.445,
+   "claims": 386,
+   "deep_right": 90,
+   "guess_rate": 0.507,
+   "help_rate": 1.0,
+   "questions": 144,
+   "quiet": 444,
+   "repeats": 0,
+   "round": 7,
+   "score": 35.31,
+   "suggestions": 22,
+   "turns": 1800
+  },
+  {
+   "ask_floor": 0.197,
+   "claim_accuracy": 0.975,
+   "claim_threshold": 0.372,
+   "claims": 320,
+   "deep_right": 84,
+   "guess_rate": 0.653,
+   "help_rate": 1.0,
+   "questions": 202,
+   "quiet": 494,
+   "repeats": 0,
+   "round": 8,
+   "score": 43.25,
+   "settled": true,
+   "suggestions": 24,
+   "turns": 1800
+  }
+ ],
+ "tracks": {
+  "abduction": {
+   "*": [
+    14.0,
+    12.0
+   ],
+   "seen|news|low": [
+    0.0,
+    2.0
+   ],
+   "talk|news|even": [
+    7.0,
+    2.0
+   ],
+   "talk|news|low": [
+    2.0,
+    4.0
+   ],
+   "talk|news|up": [
+    3.0,
+    1.0
+   ],
+   "talk|question|even": [
+    0.0,
+    1.0
+   ],
+   "talk|question|low": [
+    0.0,
+    1.0
+   ],
+   "talk|question|up": [
+    1.0,
+    0.0
+   ]
+  },
+  "analogy": {
+   "*": [
+    3.0,
+    17.0
+   ],
+   "seen|news|even": [
+    0.0,
+    1.0
+   ],
+   "talk|news|low": [
+    2.0,
+    6.0
+   ],
+   "talk|news|up": [
+    0.0,
+    1.0
+   ],
+   "talk|question|low": [
+    0.0,
+    8.0
+   ]
+  },
+  "before_after": {
+   "*": [
+    247.0,
+    29.0
+   ],
+   "heard|news|low": [
+    2.0,
+    0.0
+   ],
+   "seen|news|low": [
+    8.0,
+    0.0
+   ],
+   "talk|news|even": [
+    2.0,
+    0.0
+   ],
+   "talk|news|low": [
+    203.0,
+    26.0
+   ],
+   "talk|news|up": [
+    19.0,
+    1.0
+   ],
+   "talk|question|low": [
+    8.0,
+    1.0
+   ],
+   "talk|question|up": [
+    4.0,
+    0.0
+   ]
+  },
+  "conflict": {
+   "*": [
+    109.0,
+    1.0
+   ],
+   "talk|news|even": [
+    11.0,
+    0.0
+   ],
+   "talk|news|low": [
+    78.0,
+    0.0
+   ],
+   "talk|news|up": [
+    19.0,
+    0.0
+   ]
+  },
+  "deduction": {
+   "*": [
+    683.0,
+    155.0
+   ],
+   "seen|news|even": [
+    13.0,
+    3.0
+   ],
+   "seen|news|low": [
+    50.0,
+    6.0
+   ],
+   "seen|news|up": [
+    10.0,
+    3.0
+   ],
+   "talk|news|even": [
+    41.0,
+    20.0
+   ],
+   "talk|news|low": [
+    262.0,
+    76.0
+   ],
+   "talk|news|up": [
+    52.0,
+    17.0
+   ],
+   "talk|question|even": [
+    31.0,
+    8.0
+   ],
+   "talk|question|low": [
+    188.0,
+    17.0
+   ],
+   "talk|question|up": [
+    35.0,
+    4.0
+   ]
+  },
+  "gaps": {
+   "*": [
+    734.0,
+    1.0
+   ],
+   "seen|news|even": [
+    29.0,
+    0.0
+   ],
+   "seen|news|low": [
+    14.0,
+    0.0
+   ],
+   "seen|news|up": [
+    7.0,
+    0.0
+   ],
+   "talk|news|even": [
+    198.0,
+    0.0
+   ],
+   "talk|news|low": [
+    400.0,
+    0.0
+   ],
+   "talk|news|up": [
+    85.0,
+    0.0
+   ]
+  },
+  "induction": {
+   "*": [
+    714.0,
+    410.0
+   ],
+   "seen|news|even": [
+    9.0,
+    5.0
+   ],
+   "seen|news|low": [
+    63.0,
+    34.0
+   ],
+   "seen|news|up": [
+    8.0,
+    4.0
+   ],
+   "talk|news|even": [
+    99.0,
+    51.0
+   ],
+   "talk|news|low": [
+    382.0,
+    193.0
+   ],
+   "talk|news|up": [
+    72.0,
+    37.0
+   ],
+   "talk|question|even": [
+    14.0,
+    12.0
+   ],
+   "talk|question|low": [
+    57.0,
+    59.0
+   ],
+   "talk|question|up": [
+    9.0,
+    14.0
+   ]
+  },
+  "needs": {
+   "*": [
+    188.0,
+    1.0
+   ],
+   "heard|news|low": [
+    2.0,
+    0.0
+   ],
+   "seen|news|low": [
+    4.0,
+    0.0
+   ],
+   "talk|news|low": [
+    178.0,
+    0.0
+   ],
+   "talk|question|low": [
+    3.0,
+    0.0
+   ]
+  },
+  "together": {
+   "*": [
+    88.0,
+    109.0
+   ],
+   "seen|news|even": [
+    21.0,
+    9.0
+   ],
+   "seen|news|low": [
+    27.0,
+    27.0
+   ],
+   "seen|news|up": [
+    7.0,
+    6.0
+   ],
+   "talk|news|even": [
+    7.0,
+    13.0
+   ],
+   "talk|news|low": [
+    14.0,
+    25.0
+   ],
+   "talk|news|up": [
+    10.0,
+    12.0
+   ],
+   "talk|question|even": [
+    1.0,
+    6.0
+   ],
+   "talk|question|low": [
+    0.0,
+    7.0
+   ],
+   "talk|question|up": [
+    0.0,
+    3.0
+   ]
+  }
+ },
+ "version": "reasoning-map-v1"
+}

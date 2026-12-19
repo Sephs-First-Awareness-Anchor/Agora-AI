@@ -1,0 +1,950 @@
+{
+ "first_runs": {
+  "template_exam_seed_1": {
+   "turns": 211,
+   "understood": 208,
+   "right": 202,
+   "reasons": 272,
+   "grounded": 272,
+   "own_words": 192
+  },
+  "off_template_probe_1": {
+   "turns": 20,
+   "understood": 11,
+   "right": 11
+  },
+  "off_template_probe_2": {
+   "turns": 15,
+   "understood": 4,
+   "right": 2
+  },
+  "off_template_probe_3": {
+   "turns": 9,
+   "understood": 4,
+   "right": 4
+  },
+  "off_template_probe_4": {
+   "turns": 12,
+   "understood": 12,
+   "right": 12
+  },
+  "pattern_probe": {
+   "turns": 14,
+   "understood": 14,
+   "right": 10
+  },
+  "sense_probe": {
+   "turns": 23,
+   "understood": 20,
+   "right": 19
+  },
+  "gist_probe": {
+   "turns": 17,
+   "understood": 17,
+   "right": 17
+  },
+  "map_probe": {
+   "turns": 18,
+   "understood": 18,
+   "right": 18
+  }
+ },
+ "template_exam": {
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "total": {
+   "turns": 1044,
+   "understood": 1044,
+   "right": 1044,
+   "silent": 0,
+   "reasons": 1379,
+   "grounded": 1379,
+   "own_words": 1044
+  },
+  "by_seed": [
+   {
+    "turns": 210,
+    "understood": 210,
+    "right": 210,
+    "silent": 0,
+    "reasons": 280,
+    "grounded": 280,
+    "own_words": 210
+   },
+   {
+    "turns": 209,
+    "understood": 209,
+    "right": 209,
+    "silent": 0,
+    "reasons": 273,
+    "grounded": 273,
+    "own_words": 209
+   },
+   {
+    "turns": 209,
+    "understood": 209,
+    "right": 209,
+    "silent": 0,
+    "reasons": 276,
+    "grounded": 276,
+    "own_words": 209
+   },
+   {
+    "turns": 208,
+    "understood": 208,
+    "right": 208,
+    "silent": 0,
+    "reasons": 267,
+    "grounded": 267,
+    "own_words": 208
+   },
+   {
+    "turns": 208,
+    "understood": 208,
+    "right": 208,
+    "silent": 0,
+    "reasons": 283,
+    "grounded": 283,
+    "own_words": 208
+   }
+  ],
+  "by_kind_seed_1": {
+   "told": {
+    "turns": 115,
+    "understood": 115,
+    "right": 115,
+    "silent": 0,
+    "reasons": 187,
+    "grounded": 187,
+    "own_words": 115
+   },
+   "lived": {
+    "turns": 36,
+    "understood": 36,
+    "right": 36,
+    "silent": 0,
+    "reasons": 36,
+    "grounded": 36,
+    "own_words": 36
+   },
+   "asked back": {
+    "turns": 39,
+    "understood": 39,
+    "right": 39,
+    "silent": 0,
+    "reasons": 47,
+    "grounded": 47,
+    "own_words": 39
+   },
+   "abstract": {
+    "turns": 20,
+    "understood": 20,
+    "right": 20,
+    "silent": 0,
+    "reasons": 10,
+    "grounded": 10,
+    "own_words": 20
+   }
+  },
+  "sample_seed_1": [
+   {
+    "said": "A pelet is a kind of boot made of stone.",
+    "reply": "Got it: a pelet is a stone boot."
+   },
+   {
+    "said": "Would it shatter if I dropped it?",
+    "reply": "No, a pelet wouldn't shatter if you dropped it, because it is made of stone, stone is sturdy and a drop is not enough to break it."
+   },
+   {
+    "said": "Is it fragile?",
+    "reply": "No, a pelet is not fragile, because it is made of stone and stone is not fragile."
+   },
+   {
+    "said": "What is it made of?",
+    "reply": "A pelet is made of stone."
+   },
+   {
+    "said": "Could I walk in a pelet?",
+    "reply": "No, a pelet is no good for walking in, because walking in needs something flexible, it is made of stone and stone is not flexible."
+   },
+   {
+    "said": "What is a pelet?",
+    "reply": "A pelet is a kind of boot."
+   },
+   {
+    "said": "A fidizo is a kind of cup made of steel.",
+    "reply": "Got it: a fidizo is a steel cup."
+   },
+   {
+    "said": "If I drop my fidizo, will it break?",
+    "reply": "No, a fidizo wouldn't break if you dropped it, because it is made of steel, steel is sturdy and a drop is not enough to break it."
+   },
+   {
+    "said": "Is it transparent?",
+    "reply": "No, a fidizo is not transparent, because it is made of steel."
+   },
+   {
+    "said": "What is a fidizo made of?",
+    "reply": "A fidizo is made of steel."
+   },
+   {
+    "said": "Could a fidizo hold water?",
+    "reply": "Yes, a fidizo is good for holding water."
+   },
+   {
+    "said": "What is a fidizo?",
+    "reply": "A fidizo is a kind of cup."
+   },
+   {
+    "said": "A zumubix is a rubber umbrella.",
+    "reply": "Got it: a zumubix is a rubber umbrella."
+   },
+   {
+    "said": "Could the zumubix crack if I dropped it?",
+    "reply": "No, a zumubix wouldn't crack if you dropped it, because it is made of rubber, rubber is sturdy and a drop is not enough to break it."
+   }
+  ],
+  "sentence_shapes": {
+   "heard": 214,
+   "abstract": 0,
+   "answered_in": 0
+  }
+ },
+ "off_template_probe_1": {
+  "turns": 20,
+  "understood": 20,
+  "right": 20,
+  "misses": [],
+  "rows": [
+   {
+    "said": "My aunt gave me a bonnick. It's a porcelain vase.",
+    "reply": "Got it: a bonnick is a porcelain vase.",
+    "right": true
+   },
+   {
+    "said": "Should I worry if the cat knocks it over?",
+    "reply": "Yes, a bonnick would probably break if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Is it see-through?",
+    "reply": "No, a bonnick is not transparent, because it is made of porcelain.",
+    "right": true
+   },
+   {
+    "said": "What's it made from?",
+    "reply": "A bonnick is made of porcelain.",
+    "right": true
+   },
+   {
+    "said": "Tarvels are boots made of leather.",
+    "reply": "Got it: a tarvel is a leather boot.",
+    "right": true
+   },
+   {
+    "said": "Are tarvels bendy?",
+    "reply": "Yes, a tarvel is bendy, because it is made of leather and leather is flexible.",
+    "right": true
+   },
+   {
+    "said": "Will a tarvel smash if it falls on the floor?",
+    "reply": "No, a tarvel wouldn't smash if you dropped it, because it is made of leather, leather is sturdy and a drop is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Can I wear a tarvel on my feet?",
+    "reply": "Yes, a tarvel is good for walking in, because walking in needs something flexible, it is made of leather and leather is flexible.",
+    "right": true
+   },
+   {
+    "said": "I knocked my glimmet off the table and it broke into pieces.",
+    "reply": "Oh no. So the glimmet breaks when it is dropped. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "So is a glimmet delicate?",
+    "reply": "Yes, a glimmet is probably fragile, because it broke when you dropped it.",
+    "right": true
+   },
+   {
+    "said": "What if I gave it a light tap?",
+    "reply": "No, a glimmet wouldn't break under a light tap, because a light tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "A wendle is a cup but it's made of steel.",
+    "reply": "Got it: a wendle is a steel cup.",
+    "right": true
+   },
+   {
+    "said": "If my toddler throws the wendle, will it break?",
+    "reply": "No, a wendle wouldn't break if you threw it, because it is made of steel, steel is sturdy and a throw is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Can it hold a drink?",
+    "reply": "Yes, a wendle is good for holding water.",
+    "right": true
+   },
+   {
+    "said": "Is a wendle strong?",
+    "reply": "Yes, a wendle is sturdy, because it is made of steel and steel is sturdy.",
+    "right": true
+   },
+   {
+    "said": "Our pact with the neighbours is a sort of agreement. Let's call it a morrow.",
+    "reply": "Got it: I'll call it a morrow.",
+    "right": true
+   },
+   {
+    "said": "Do you think a morrow could survive a betrayal?",
+    "reply": "No, a morrow wouldn't be survive a betrayal, because a betrayal is too much for it.",
+    "right": true
+   },
+   {
+    "said": "A plisk is a paper umbrella.",
+    "reply": "Got it: a plisk is a paper umbrella.",
+    "right": true
+   },
+   {
+    "said": "Would I stay dry under a plisk in the rain?",
+    "reply": "No, a plisk is no good for keeping dry, because keeping dry needs something waterproof, it is made of paper and paper is not waterproof.",
+    "right": true
+   },
+   {
+    "said": "Why not?",
+    "reply": "Because keeping dry needs something waterproof, it is made of paper and paper is not waterproof.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_2": {
+  "turns": 15,
+  "understood": 15,
+  "right": 15,
+  "misses": [],
+  "rows": [
+   {
+    "said": "My grandad left me a stoppel. It is a little jug made of clay.",
+    "reply": "Got it: a stoppel is a clay jug.",
+    "right": true
+   },
+   {
+    "said": "If I bump it on the sink will it crack?",
+    "reply": "No, a stoppel might not crack if you bumped it, because a bump is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Could it carry water?",
+    "reply": "Yes, a stoppel is good for holding water.",
+    "right": true
+   },
+   {
+    "said": "And if it fell off a shelf?",
+    "reply": "Yes, a stoppel would probably break if you dropped it, because it is made of clay, clay is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "A ferrin is a hat made of steel.",
+    "reply": "Got it: a ferrin is a steel hat.",
+    "right": true
+   },
+   {
+    "said": "Would a ferrin keep my head safe?",
+    "reply": "Yes, a ferrin is good for protecting, because protecting needs something hard, it is made of steel, steel is hard, protecting needs something sturdy and steel is sturdy.",
+    "right": true
+   },
+   {
+    "said": "Is it bendy?",
+    "reply": "No, a ferrin is probably not bendy, because it is made of steel.",
+    "right": true
+   },
+   {
+    "said": "What is a ferrin?",
+    "reply": "A ferrin is a kind of hat.",
+    "right": true
+   },
+   {
+    "said": "Yesterday I dropped my quell and nothing happened to it.",
+    "reply": "Good. So the quell can take being dropped. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Is a quell sturdy?",
+    "reply": "Yes, a quell is sturdy, because it held when you dropped it.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I tapped it?",
+    "reply": "No, a quell wouldn't break if you tapped it, because it held when you dropped it and a tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "A drannet is a crystal bowl.",
+    "reply": "Got it: a drannet is a crystal bowl.",
+    "right": true
+   },
+   {
+    "said": "Can light pass through a drannet?",
+    "reply": "Yes, a drannet is good for seeing through.",
+    "right": true
+   },
+   {
+    "said": "Is it tough?",
+    "reply": "No, a drannet is not sturdy, because it is made of crystal and crystal is not sturdy.",
+    "right": true
+   },
+   {
+    "said": "How come?",
+    "reply": "Because it is made of crystal and crystal is not sturdy.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_3": {
+  "turns": 9,
+  "understood": 9,
+  "right": 9,
+  "misses": [],
+  "rows": [
+   {
+    "said": "My cousin sent me a pindle. It's a stoneware tumbler.",
+    "reply": "Got it: a pindle is a tumbler. I don't know the word stoneware yet. What is stoneware?",
+    "right": true
+   },
+   {
+    "said": "Would it shatter if my dog shoved it off the table?",
+    "reply": "Yes, a pindle would probably shatter if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Can I drink from it?",
+    "reply": "Yes, a pindle is good for holding water.",
+    "right": true
+   },
+   {
+    "said": "Is it flimsy?",
+    "reply": "Yes, a pindle is flimsy, because flimsy is the opposite of sturdy, it is made of porcelain and porcelain is not sturdy.",
+    "right": true
+   },
+   {
+    "said": "A garrow is a bucket made of tin.",
+    "reply": "Got it: a garrow is a metal bucket.",
+    "right": true
+   },
+   {
+    "said": "Could it hold rainwater?",
+    "reply": "Yes, a garrow is good for holding water, because holding water needs something waterproof, it is made of metal and metal is waterproof.",
+    "right": true
+   },
+   {
+    "said": "Would it endure a kick?",
+    "reply": "Yes, a garrow would probably be endure if you kicked it, because it is made of metal, metal is sturdy and a kick is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Their bond is a kind of friendship. Let's call it a selvin.",
+    "reply": "Got it: I'll call it a selvin.",
+    "right": true
+   },
+   {
+    "said": "Could a selvin weather a betrayal?",
+    "reply": "Yes, a selvin would break under a betrayal, because a betrayal is too much for it.",
+    "right": true
+   }
+  ]
+ },
+ "off_template_probe_4": {
+  "turns": 12,
+  "understood": 12,
+  "right": 12,
+  "misses": [],
+  "rows": [
+   {
+    "said": "A dravel is a porcelain bowl.",
+    "reply": "Got it: a dravel is a porcelain bowl.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I kicked it?",
+    "reply": "Yes, a dravel would break if you kicked it, because it is made of porcelain, porcelain is fragile and a kick is too much for it.",
+    "right": true
+   },
+   {
+    "said": "I kicked my dravel and nothing happened.",
+    "reply": "Good. So the dravel can take being kicked. So a kick is softer than a hit. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I kicked it again?",
+    "reply": "No, a dravel wouldn't break if you kicked it, because it held when you kicked it.",
+    "right": true
+   },
+   {
+    "said": "What if I hit it?",
+    "reply": "Yes, a dravel would break if you hit it, because it is made of porcelain, porcelain is fragile and a hit is too much for it.",
+    "right": true
+   },
+   {
+    "said": "The tank in my kitchen is made of glass.",
+    "reply": "Got it: a tank is a glass car.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I dropped it?",
+    "reply": "Yes, a tank would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "It is a container for fish.",
+    "reply": "Got it: a tank is a glass container. I had taken it for a car.",
+    "right": true
+   },
+   {
+    "said": "What is a tank?",
+    "reply": "A tank is a kind of container.",
+    "right": true
+   },
+   {
+    "said": "My pitcher is made of clay.",
+    "reply": "Got it: a pitcher is a clay thing.",
+    "right": true
+   },
+   {
+    "said": "Would it break if I dropped it?",
+    "reply": "Yes, a pitcher would probably break if you dropped it, because it is made of clay, clay is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Could it hold water?",
+    "reply": "Yes, a pitcher is good for holding water.",
+    "right": true
+   }
+  ]
+ },
+ "pattern_probe": {
+  "turns": 14,
+  "understood": 14,
+  "right": 14,
+  "misses": [],
+  "rows": [
+   {
+    "said": "If I threw a bottle, would it break?",
+    "reply": "I don't know enough about a bottle to say. What is it made of?",
+    "right": true
+   },
+   {
+    "said": "If I tapped a window, would it crack?",
+    "reply": "No, if you tapped a window, it might not crack, because a tap is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "If I dropped a pillow, would it be fine?",
+    "reply": "Yes, a pillow would be fine if you dropped it, because it is made of cloth, cloth is sturdy and a drop is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "If I threw a pillow, would it be fine?",
+    "reply": "Yes, if you threw a pillow, it would probably be fine, because it is made of cloth, cloth is sturdy and a throw is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "Would a teapot break if you dropped it?",
+    "reply": "Yes, a teapot would probably break if you dropped it, because it is made of porcelain, porcelain is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "If I squeezed a mirror, would it break?",
+    "reply": "Yes, if you squeezed a mirror, it might break, because it is made of glass, glass is fragile and a squeeze is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Huh?",
+    "reply": "Yes, a mirror might break if you squeezed it, because it is made of glass, glass is fragile and a squeeze is too much for it.",
+    "right": true
+   },
+   {
+    "said": "If I hit a brick, would it break?",
+    "reply": "No, if you hit a stone, it wouldn't break, because a hit is not enough to break it.",
+    "right": true
+   },
+   {
+    "said": "When I threw my bottle, it shattered.",
+    "reply": "Oh no. So the bottle breaks when it is thrown. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "When I dropped my teapot, it cracked.",
+    "reply": "Oh no. So the teapot breaks when it is dropped. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "When I tapped my mirror, it splooned.",
+    "reply": "I don't know the word splooned yet. Did the mirror break when you tapped it, or did it hold up?",
+    "right": true
+   },
+   {
+    "said": "It held up.",
+    "reply": "Good. So the mirror can take a tap. I'll remember that.",
+    "right": true
+   },
+   {
+    "said": "Would dropping a window break it?",
+    "reply": "Yes, a window would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "Would tapping a bottle break it?",
+    "reply": "No, tapping a bottle wouldn't break it, because a tap is not enough to break it.",
+    "right": true
+   }
+  ]
+ },
+ "sense_probe": {
+  "turns": 23,
+  "understood": 23,
+  "right": 23,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What do you hear?",
+    "reply": "I haven't heard anything yet.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I haven't seen anything stand out yet.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear music. It's loud, with a beat.",
+    "right": true
+   },
+   {
+    "said": "Was it loud?",
+    "reply": "Yes, it was loud.",
+    "right": true
+   },
+   {
+    "said": "Does it have a beat?",
+    "reply": "Yes, it has a beat.",
+    "right": true
+   },
+   {
+    "said": "Do you hear an alarm?",
+    "reply": "No, I hear music.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see something red and something moving.",
+    "right": true
+   },
+   {
+    "said": "What colour is it?",
+    "reply": "It's red.",
+    "right": true
+   },
+   {
+    "said": "Is anything moving?",
+    "reply": "Yes, something is moving.",
+    "right": true
+   },
+   {
+    "said": "Can you hear anything?",
+    "reply": "It's quiet.",
+    "right": true
+   },
+   {
+    "said": "Is it loud?",
+    "reply": "No, it's quiet.",
+    "right": true
+   },
+   {
+    "said": "Have you heard music before?",
+    "reply": "Yes, I've heard music twice.",
+    "right": true
+   },
+   {
+    "said": "Have you ever heard an alarm?",
+    "reply": "No, I haven't heard an alarm yet.",
+    "right": true
+   },
+   {
+    "said": "What's that sound?",
+    "reply": "I hear an alarm. It's loud.",
+    "right": true
+   },
+   {
+    "said": "Is an alarm dangerous?",
+    "reply": "Yes, an alarm can be dangerous.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "Nothing just now. The last thing I heard was an alarm about 7 minutes ago.",
+    "right": true
+   },
+   {
+    "said": "What did you see earlier?",
+    "reply": "I saw something red and something moving about 8 minutes ago.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see a zib.",
+    "right": true
+   },
+   {
+    "said": "Have you seen a zib before?",
+    "reply": "Yes, I've seen a zib twice.",
+    "right": true
+   },
+   {
+    "said": "Who is talking?",
+    "reply": "I hear talking, but I don't know whose voice it is.",
+    "right": true
+   },
+   {
+    "said": "Would a glass vase break if I dropped it?",
+    "reply": "Yes, a glass vase would probably break if you dropped it, because it is made of glass, glass is fragile and a drop is too much for it.",
+    "right": true
+   },
+   {
+    "said": "What did you hear?",
+    "reply": "I heard talking just now.",
+    "right": true
+   },
+   {
+    "said": "Have you heard music before?",
+    "reply": "Yes, I've heard music twice.",
+    "right": true
+   }
+  ]
+ },
+ "gist_probe": {
+  "turns": 17,
+  "understood": 17,
+  "right": 17,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What does a table look like?",
+    "reply": "I haven't seen one yet, but from what I know I'd picture a table: 4 corners and straight sides, longer one way.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's dark brown, darker at the bottom. I've seen it once.",
+    "right": true
+   },
+   {
+    "said": "Picture the table.",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "Does the mug look like the table?",
+    "reply": "No, not much. The mug is white and the table is brown.",
+    "right": true
+   },
+   {
+    "said": "Which is darker, the mug or the table?",
+    "reply": "The table is darker, from what I saw.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see something brown that looks like the table.",
+    "right": true
+   },
+   {
+    "said": "What does music sound like?",
+    "reply": "When I bring music to mind, it's loud, high and fast, with clear notes. I've heard it 3 times, and it sounds about the same each time.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear the slow, soft kind of music.",
+    "right": true
+   },
+   {
+    "said": "That's jazz.",
+    "reply": "Got it: jazz, a kind of music.",
+    "right": true
+   },
+   {
+    "said": "What do you hear?",
+    "reply": "I hear jazz. It's soft.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of music have you heard?",
+    "reply": "2 so far: jazz, and the rest of the music I've heard.",
+    "right": true
+   },
+   {
+    "said": "Which is louder, music or jazz?",
+    "reply": "Music is louder, from what I heard.",
+    "right": true
+   },
+   {
+    "said": "What does talking sound like?",
+    "reply": "When I bring talking to mind, it's in between, not loud or soft, not fast or slow. I've heard it once.",
+    "right": true
+   },
+   {
+    "said": "That's Ephi.",
+    "reply": "I hear talking, but I don't learn whose voice it is.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "Do you hear jazz?",
+    "reply": "No, I hear talking.",
+    "right": true
+   },
+   {
+    "said": "What does jazz sound like?",
+    "reply": "When I bring jazz to mind, it's soft, low and slow, with clear notes. I've heard it 3 times, and it sounds about the same each time.",
+    "right": true
+   }
+  ]
+ },
+ "map_probe": {
+  "turns": 18,
+  "understood": 18,
+  "right": 18,
+  "misses": [],
+  "rows": [
+   {
+    "said": "What does a chair look like?",
+    "reply": "I haven't seen a chair yet. Going by the mug, the one thing of the same general sort I've seen, I'd guess it looks white, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does a phone look like?",
+    "reply": "I haven't seen a phone yet. Going by the mug, the one thing of the same general sort I've seen, I'd guess it looks white, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does a dog look like?",
+    "reply": "I haven't seen a dog yet. Going by the cat, the one thing of the same general sort I've seen, I'd guess it looks orange, about as light all over.",
+    "right": true
+   },
+   {
+    "said": "What does an alarm sound like?",
+    "reply": "I haven't heard an alarm myself yet, but from what I know it would sound loud and high and fast, with clear notes, around 2400 vibrations a second, near the note D.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "Just one so far. All the tables I've seen are alike enough to be one kind.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "Just one so far. All the tables I've seen are alike enough to be one kind.",
+    "right": true
+   },
+   {
+    "said": "What do you see?",
+    "reply": "I see the white kind of table.",
+    "right": true
+   },
+   {
+    "said": "That's a desk.",
+    "reply": "Got it: a desk, a kind of table.",
+    "right": true
+   },
+   {
+    "said": "How many kinds of tables have you seen?",
+    "reply": "2 so far: the desk, and the rest of the tables I've seen.",
+    "right": true
+   },
+   {
+    "said": "Picture the desk.",
+    "reply": "When I picture the desk, it's white, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   },
+   {
+    "said": "What does the table look like?",
+    "reply": "When I picture the table, it's brown, darker at the bottom. I've seen it 5 times, and there's more than one kind: the desk.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "I haven't heard anything I can tie to the radio yet.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "When I bring the radio to mind, I hear music, loud, high and fast, with clear notes. I heard that with it 3 of the 3 times.",
+    "right": true
+   },
+   {
+    "said": "What does music look like?",
+    "reply": "Music has no look of its own, but I've seen the radio with it.",
+    "right": true
+   },
+   {
+    "said": "Picture the radio.",
+    "reply": "When I picture the radio, it's black, about as light all over. I've seen it 3 times, and it looks about the same each time. I've heard music with it 3 of the 3 times I listened while it was in view.",
+    "right": true
+   },
+   {
+    "said": "What does the table sound like?",
+    "reply": "I haven't heard anything I can tie to the table yet.",
+    "right": true
+   },
+   {
+    "said": "What does the radio sound like?",
+    "reply": "When I bring the radio to mind, I hear music, loud, high and fast, with clear notes. I heard that with it 3 of the 3 times.",
+    "right": true
+   },
+   {
+    "said": "Picture the desk.",
+    "reply": "When I picture the desk, it's white, darker at the bottom. I've seen it twice, and it looks about the same each time.",
+    "right": true
+   }
+  ]
+ },
+ "word_coverage": {
+  "map_words": 2125,
+  "top_500": {
+   "content_words": 464,
+   "map_knows": 261,
+   "share": 0.562
+  },
+  "top_1000": {
+   "content_words": 954,
+   "map_knows": 427,
+   "share": 0.448
+  },
+  "top_2000": {
+   "content_words": 1942,
+   "map_knows": 666,
+   "share": 0.343
+  },
+  "top_4000": {
+   "content_words": 3928,
+   "map_knows": 935,
+   "share": 0.238
+  },
+  "top_8000": {
+   "content_words": 7917,
+   "map_knows": 1231,
+   "share": 0.155
+  }
+ }
+}
