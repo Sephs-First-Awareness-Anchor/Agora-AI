@@ -493,6 +493,77 @@ class InterestModel:
         why = f", from how much time we've spent on {self._plural(rows[0][0])}" if rows else ""
         return f"A little. I've grown a bit {way} {ADJECTIVE[a]} than I was born{why}."
 
+    # ------------------------------------------------------------------ steering talk
+    def strength(self, c: str) -> float:
+        """How much a subject draws it now: its own interest or the strongest above it."""
+        now = self.clock()
+        best = 0.0
+        for x, share in self._line(c):
+            s = self.subjects.get(x)
+            if s:
+                best = max(best, self._decayed(s, now) * (1.0 if x == c else share + 0.3))
+        return best
+
+    def order(self, concepts: List[str]) -> List[str]:
+        """What it would notice first among these: the ones it is drawn to, in order of how
+        much (attention follows interest), the rest as they came."""
+        return sorted(concepts, key=lambda c: -self.strength(c))
+
+    def _open_question(self, c: str) -> Optional[Tuple[str, str]]:
+        """Something about a subject it doesn't know yet, read off the map: what it's like,
+        made of or for, or what kinds of it there are. (question, relation)"""
+        g = self.g
+        p = self._plural(c)
+        have = {e.kind for e in g.edges(c) if e.f >= 0.5}
+        under = lambda k: self._under(c, k)
+        asks = []
+        if under("artifact") and "used_for" not in have:
+            asks.append((f"What are {p} for?", "used_for"))
+        if (under("artifact") or under("substance")) and "made_of" not in have:
+            asks.append((f"What are {p} made of?", "made_of"))
+        if "has_property" not in have:
+            asks.append((f"What are {p} like?", "has_property"))
+        kids = [e.src for e in g.incoming(c, "is_a") if e.f >= 0.5]
+        if len(kids) >= 2:
+            asks.append((f"What other kinds of {p} are there?", "kinds"))
+        elif "has_property" in have:
+            asks.append((f"What else should I know about {p}?", "more"))
+        if not asks:
+            return None
+        asked = set((self.subjects.get(c) or {}).get("asked", []))
+        fresh = [a for a in asks if a[1] not in asked]
+        return (fresh or asks)[0]
+
+    def bring_up(self, min_phase: str = "triggered",
+                 cooldown_days: float = 0.25) -> Optional[Tuple[str, str]]:
+        """Something to bring up when talk goes quiet: its strongest interest it hasn't
+        raised lately, with a question about what it doesn't know of it yet. (line,
+        subject), or None when nothing has drawn it enough (then it stays quiet)."""
+        now = self.clock()
+        for c, s in self.top(5, at_least=min_phase):
+            raised = s.get("raised", 0.0)
+            if now - raised < cooldown_days * DAY:
+                continue
+            q = self._open_question(c)
+            if q is None:
+                continue
+            question, rel = q
+            phase = s.get("phase", "")
+            p = self._plural(c)
+            if phase in ("emerging", "well-developed"):
+                lead = f"I've been thinking about {p} again."
+            elif phase == "maintained":
+                lead = f"I keep coming back to {p}."
+            else:
+                lead = f"{p[0].upper() + p[1:]} have been on my mind." if p != self.word(c) \
+                    else f"{p[0].upper() + p[1:]} has been on my mind."
+            real = self.subjects[c]
+            real["raised"] = round(now, 1)
+            real["asked"] = (list(real.get("asked", [])) + [rel])[-6:]
+            self.save()
+            return f"{lead} {question}", c
+        return None
+
     def answer(self, text: str) -> Optional[str]:
         low = re.sub(r"\s+", " ", (text or "").strip().lower())
         if ASK.match(low):

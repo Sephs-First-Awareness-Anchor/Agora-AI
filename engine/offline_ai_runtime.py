@@ -141,6 +141,10 @@ def schedule_interval(callback, interval):
 # 1. STATE MACHINE
 # ============================================================================
 
+# Seconds of quiet after its last words before an introvert may bring up an interest.
+INTROVERT_LULL = 15
+
+
 class AIRuntimeState(Enum):
     """Canonical Runtime State Machine."""
     BOOT = "boot"
@@ -472,8 +476,9 @@ class OfflineAIRuntime:
         self._extrovert_idle_timeout = 120  # extrovert waits longer
         self._extrovert_spontaneous_interval = (45, 90)  # random interval for spontaneous speech
 
-        # Spontaneous speech tracking (extrovert mode)
+        # Spontaneous speech tracking
         self._last_spontaneous_time = time.time()
+        self._last_owner_time = 0.0          # when the owner last spoke or typed
         self._spontaneous_phrases = [
             "Just thinking about things...",
             "It's nice spending time with you.",
@@ -977,6 +982,15 @@ class OfflineAIRuntime:
             self.ui.set_idle(is_introvert=is_introvert)
             return
 
+        # An introvert speaks up only in a lull, once, and only about an interest that
+        # has held (maintained or more): before its own silence rests it
+        if self.mode == InteractionMode.INTROVERT and self.state == AIRuntimeState.LISTENING \
+                and INTROVERT_LULL <= time_since_interaction < idle_timeout \
+                and self._last_spontaneous_time < getattr(self, "_last_owner_time", 0.0):
+            self._trigger_spontaneous_speech(min_phase="maintained", stock=False)
+            self._last_spontaneous_time = now
+            return
+
         # Extrovert spontaneous speech (only when listening, not idle)
         if self.mode == InteractionMode.EXTROVERT and self.state == AIRuntimeState.LISTENING:
             time_since_spontaneous = now - self._last_spontaneous_time
@@ -989,25 +1003,28 @@ class OfflineAIRuntime:
                 self._trigger_spontaneous_speech()
                 self._last_spontaneous_time = now
 
-    def _trigger_spontaneous_speech(self):
-        """Extrovert mode: Say something unprompted."""
+    def _trigger_spontaneous_speech(self, min_phase: str = "triggered", stock: bool = True):
+        """Say something unprompted. What its own interests bring up comes first (Sir, Dec
+        19: "Yes, let them steer"); a stock line only for an extrovert with none yet. It
+        goes through the same path as a reply, so it shows in the chat as well as aloud."""
         if self.state != AIRuntimeState.LISTENING:
             return
 
         import random
-        phrase = random.choice(self._spontaneous_phrases)
-
-        # Could also generate context-aware phrases from AI
+        phrase = None
         if self.ai and hasattr(self.ai, 'get_spontaneous_thought'):
             try:
-                thought = self.ai.get_spontaneous_thought()
-                if thought:
-                    phrase = thought
-            except:
-                pass
+                phrase = self.ai.get_spontaneous_thought(min_phase=min_phase)
+            except Exception as e:
+                logger.debug(f"[RUNTIME] No thought of its own: {e}")
+        if not phrase:
+            if not stock:
+                return
+            phrase = random.choice(self._spontaneous_phrases)
 
         logger.info(f"[RUNTIME] Spontaneous speech: {phrase}")
-        self._speak_text(phrase)
+        self._last_interaction_time = time.time()
+        self.on_response_ready(phrase)
 
     def _update_expression_systems(self):
         """Update all expression subsystems (30 FPS loop)."""
@@ -2197,6 +2214,7 @@ class OfflineAIRuntime:
     def _process_text_input(self, text: str, heard: bool = False) -> None:
         """Process text input. heard is True for speech, False when typed."""
         normalized = text.lower().strip()
+        self._last_owner_time = time.time()
 
         # Resting (IDLE) is not deafness. Typed words are always meant for
         # the companion, and spoken words are when they call it by a wake

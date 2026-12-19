@@ -120,6 +120,14 @@ class MapTalk:
             return []          # a frame alone still updates what the camera shows now
         try:
             self._language()
+            if seen and self.interests is not None:
+                # what it is drawn to, it notices first (only the first few labels are
+                # taken in, so this is what reaches it at all)
+                keyed = []
+                for label in seen:
+                    c = self.senses._concept_for(label)
+                    keyed.append((self.interests.strength(c[0]) if c else 0.0, label))
+                seen = [label for _, label in sorted(keyed, key=lambda k: -k[0])]
             got = self.senses.observe(seen=seen, sound=sound, frame=frame)
             if got and self.interests is not None:
                 self.interests.touch(got, source="sense", owner=False)
@@ -127,6 +135,25 @@ class MapTalk:
         except Exception as e:                 # the senses must never stop the conversation
             logger.error(f"[MAP TALK] senses: {e}")
             return []
+
+    # ------------------------------------------------------------------ bringing it up
+    def bring_up(self, min_phase: str = "triggered") -> Optional[str]:
+        """What Agora brings up on its own when talk goes quiet: a question about one of
+        its own interests (engine/agora_interests.py). The subject becomes what 'they' and
+        'it' mean next, so "they're soft" answers it."""
+        try:
+            self._language()
+            got = self.interests.bring_up(min_phase=min_phase)
+        except Exception as e:
+            logger.error(f"[MAP TALK] bring up: {e}")
+            return None
+        if not got:
+            return None
+        line, c = got
+        self.L.last_thing = c
+        self.turn += 1
+        self.last_turn, self.last_was_sense = self.turn, False
+        return line
 
     # ------------------------------------------------------------------ is it map talk
     def wants(self, text: str) -> bool:
@@ -159,8 +186,8 @@ class MapTalk:
         it = recent and L.last_thing is not None and any(t in ("it", "they", "them") for t in toks)
         # a kind of living thing is talked about like any other ('is a kitten big', 'a dog
         # is loyal'); someone's own pet or person ('is my dog happy') is the mind's
-        owners = ("my", "our", "your", "his", "her", "their", "its", "i", "you", "we",
-                  "he", "she", "they", "me", "him", "us", "them")
+        owners = ("my", "our", "your", "his", "her", "their", "i", "you", "we",
+                  "he", "she", "me", "him", "us")
         personal = any(t in owners for t in toks)
         alive = not personal and any(c != "referent" and is_under(g, c, "living_thing")
                                      for c in senses)
@@ -195,7 +222,9 @@ class MapTalk:
                 subj_toks, pred = toks[:cop], toks[cop + 1:]
             generic = bool(subj_toks) and (subj_toks[0] in ("a", "an") or (
                 subj_toks[0].endswith("s") and subj_toks[0] not in GRAMMAR_WORDS
-                and (L.conv.lookup(subj_toks[0]) or "n" in L.grounder._pos(subj_toks[0]))))
+                and (L.conv.lookup(subj_toks[0]) or "n" in L.grounder._pos(subj_toks[0])))
+                # 'they are soft', answering what it just asked or talked about
+                or (it and not asking and subj_toks[:1] in (["it"], ["they"])))
             describes = any(g.concepts[c].sort in ("quality", "state") for _, ss in found
                             for c in ss) or any("a" in L.grounder._pos(t) or "s" in
                                                 L.grounder._pos(t) for t in pred) \

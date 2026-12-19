@@ -1790,6 +1790,14 @@ class OfflineAI:
         """Get comprehensive learning report"""
         return self.governor.export_learning_report()
     
+    def get_spontaneous_thought(self, min_phase: str = "triggered") -> Optional[str]:
+        """What it brings up on its own when talk goes quiet: one of its own interests
+        (engine/agora_interests.py, Sir, Dec 19: "Yes, let them steer"), or None."""
+        mt = getattr(self, "map_talk", None)
+        if mt is None:
+            return None
+        return mt.bring_up(min_phase=min_phase)
+
     def proactive_thought(self) -> Optional[str]:
         """
         Generate a proactive thought or question when in extrovert mode.

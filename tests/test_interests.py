@@ -31,6 +31,14 @@ asked what things are made of. The bug roster:
   I8 kept, not said    interests come back after a restart, and the file holds no sentence
                        the owner said
   I9 in the app        talk on the map and a class it reads both touch its interests
+  I10 brings it up     Sir, Dec 19: "Yes, let them steer". When talk goes quiet it brings up
+                       its strongest interest with a question about what it doesn't know of
+                       it yet, not straight after it raised it, and the runtime says it in
+                       the chat; an Agora nothing has drawn yet stays quiet (an introvert)
+  I11 answer feeds it  the owner's answer to that question is read about that subject
+                       ("they are soft") and feeds the interest
+  I12 notices first    among more things than it takes in at once, what it is drawn to is
+                       what it notices
 
 It also prints the first-run table: each Agora's top interests and how its nature moved.
 """
@@ -255,6 +263,55 @@ class InterestsTest(unittest.TestCase):
             check("I9 in the app", len(set(mt.interests.subjects) - before9) > 0 and n0 >= 0,
                   "a class didn't touch its interests")
 
+            # I10 brings it up
+            line = ags["explorer"].bring_up()
+            check("I10 brings it up", bool(line) and "?" in line, repr(line))
+            subj = ags["explorer"].L.last_thing
+            check("I10 brings it up", subj in exp.subjects and exp.subjects[subj].get("raised"),
+                  f"subject {subj!r} not marked raised")
+            again_line = ags["explorer"].bring_up()
+            check("I10 brings it up", again_line != line, f"raised the same thing twice: {line!r}")
+            quiet = ags["analyst"].bring_up(min_phase="maintained")
+            check("I10 brings it up", quiet is None, f"analyst with nothing held said {quiet!r}")
+            import types
+            from engine.offline_ai_runtime import OfflineAIRuntime, AIRuntimeState
+            shown = []
+            rt = types.SimpleNamespace(state=AIRuntimeState.LISTENING,
+                                       ai=types.SimpleNamespace(
+                                           get_spontaneous_thought=lambda **k: "I keep coming back to mice. What are mice like?"),
+                                       _spontaneous_phrases=["stock"],
+                                       on_response_ready=shown.append, _last_interaction_time=0)
+            OfflineAIRuntime._trigger_spontaneous_speech(rt, min_phase="maintained", stock=False)
+            check("I10 brings it up", shown == ["I keep coming back to mice. What are mice like?"],
+                  f"runtime said {shown}")
+            shown.clear()
+            rt.ai = types.SimpleNamespace(get_spontaneous_thought=lambda **k: None)
+            OfflineAIRuntime._trigger_spontaneous_speech(rt, min_phase="maintained", stock=False)
+            check("I10 brings it up", shown == [], f"introvert with nothing to say said {shown}")
+
+            # I11 answer feeds it
+            clocks["explorer"][0] += DAY
+            ex = ags["explorer"]
+            ask = ex.bring_up()
+            c11 = ex.L.last_thing
+            v11 = exp._decayed(exp.subjects[c11], clocks["explorer"][0])
+            w11 = exp.word(c11)
+            said11 = ("they are made of wood" if "made of" in ask else
+                      f"a hamster is a {w11}" if "kinds" in ask else "they are fluffy")
+            reply11 = ex.answer(said11) or ""
+            check("I11 answer feeds it", reply11.startswith("Got it") and
+                  exp._decayed(exp.subjects[c11], clocks["explorer"][0]) > v11,
+                  f"asked {ask!r}, answered {said11!r} -> {reply11!r}")
+
+            # I12 notices first
+            fresh = agora(root, "explorer_fresh", [start]) if False else None
+            labels = ["cup", "chair", "book", "dog"]
+            noticed = ags["explorer"].observe(seen=labels)
+            check("I12 notices first", "dog" in noticed, f"explorer noticed {noticed}")
+            plain = agora(os.path.join(root, "plain"), "builder", [start])
+            got12 = plain.observe(seen=labels)
+            check("I12 notices first", "dog" not in got12, f"nothing drew the builder, yet {got12}")
+
             print("\nFirst run: four personality types, the same two weeks")
             for k in TYPES:
                 top = ", ".join(f"{w} ({p or '-'}, {v:.2f})" for w, p, v in rows[k]["top"])
@@ -262,9 +319,13 @@ class InterestsTest(unittest.TestCase):
                 print(f"  {'':9} nature moved: {rows[k]['drift'] or 'not yet'}")
             print(f"  explorer says: {said}")
             print(f"  explorer, changed: {ch}")
+            print(f"  explorer brings up: {line}")
+            print(f"  explorer, next day: {ask} -> owner {said11!r} -> {reply11}")
+            print(f"  explorer notices among {labels}: {noticed}")
         print("\nROSTER")
         for name in ("I1 seeded by type", "I2 progress", "I3 phases", "I4 fading", "I5 its own",
-                     "I6 nature grows", "I7 says so", "I8 kept, not said", "I9 in the app"):
+                     "I6 nature grows", "I7 says so", "I8 kept, not said", "I9 in the app",
+                     "I10 brings it up", "I11 answer feeds it", "I12 notices first"):
             bad = [f for f in failed if f.startswith(name)]
             print(f"  {name}: {'PASS' if not bad else 'FAIL'}")
             for f in bad:
