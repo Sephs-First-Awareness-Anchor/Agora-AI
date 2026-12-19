@@ -64,6 +64,7 @@ class MapTalk:
         self.gender = "unset"                  # set only in the admin voice lab
         self.self_model = None                 # Agora's record of itself, on first talk
         self.body = None                       # live state of its organs, set by the core
+        self.interests = None                  # what it is drawn to, on first talk
 
     # ------------------------------------------------------------------ setup
     def _language(self):
@@ -98,6 +99,14 @@ class MapTalk:
             self.self_model = SelfModel(self.data_dir, self.L,
                                         **({"clock": self._clock} if self._clock else {}))
             self.self_model.body = lambda: self.body() if callable(self.body) else None
+            # its own interests, grown from its birth nature and shaping it back
+            # (engine/agora_interests.py, Sir, Dec 19)
+            from engine.agora_interests import InterestModel
+            self.interests = InterestModel(self.data_dir, self.L.g, self.nature,
+                                           focus=self.keen.get("focus", ()),
+                                           types=self.keen.get("types", ()),
+                                           word=self.L.word,
+                                           **({"clock": self._clock} if self._clock else {}))
         return self.L
 
     _clock = None                              # tests may set a clock before the first turn
@@ -111,7 +120,10 @@ class MapTalk:
             return []          # a frame alone still updates what the camera shows now
         try:
             self._language()
-            return self.senses.observe(seen=seen, sound=sound, frame=frame)
+            got = self.senses.observe(seen=seen, sound=sound, frame=frame)
+            if got and self.interests is not None:
+                self.interests.touch(got, source="sense", owner=False)
+            return got
         except Exception as e:                 # the senses must never stop the conversation
             logger.error(f"[MAP TALK] senses: {e}")
             return []
@@ -203,11 +215,14 @@ class MapTalk:
             # about Agora itself (its favourite, what it thinks of red), then a scene to
             # imagine or one being imagined, then what it perceives, then the map's reasoning
             self.self_view.mind = self.mind
-            self.self_view.nature = self.nature
+            # the nature it shows now: its birth, moved by its lived interests
+            self.interests.birth = {a: float((self.nature or {}).get(a, 0.0))
+                                    for a in self.interests.birth}
+            self.self_view.nature = self.interests.expressed() if self.nature else self.nature
             self.self_view.gender = self.gender
             self.self_model.name = self.name() if callable(self.name) else (self.name or "")
             said = self.self_view.answer(text) or self.self_model.answer(text) \
-                or self.imagination.answer(low)
+                or self.interests.answer(text) or self.imagination.answer(low)
             if said:
                 self.last_turn, self.last_was_sense = self.turn, True
                 return said
@@ -230,6 +245,14 @@ class MapTalk:
         if m.act == "gap" and m.kind == "new_word":
             return None                        # a name for something: the mind hub's job
         self.last_turn, self.last_was_sense = self.turn, False
+        try:                                   # the turn, as a lived touch on its interests
+            touched = [m.thing] + [o for _, r, o in (m.learned or [])
+                                   if r in ("is_a", "made_of", "used_for")]
+            self.interests.touch(touched, source="talk",
+                                 learned=len(m.learned or []) if m.act == "tell" else 0,
+                                 gap=m.act == "gap")
+        except Exception as e:
+            logger.warning(f"[MAP TALK] interests not touched: {e}")
         if m.act == "tell" and m.learned:
             try:                               # what it was taught, kept as it keeps lessons
                 self.self_model.note_talk(m.learned)

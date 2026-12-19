@@ -519,7 +519,10 @@ class OfflineAI:
             keen = {"visual": gains.get("visual", 1.0), "audio": gains.get("audio", 1.0),
                     "focus": [f for sp in (self.specialization.primary.value,
                                            self.specialization.secondary.value)
-                              for f in FOCUS.get(sp, ())]}
+                              for f in FOCUS.get(sp, ())],
+                    # its personality types, where its interests start (agora_interests)
+                    "types": [self.specialization.primary.value,
+                              self.specialization.secondary.value]}
             self.map_talk = MapTalk(str(self.storage_dir / self.account_id / "map"),
                                     keen=keen)
             # its own nature (the birth temperament) and what the owner has said, for

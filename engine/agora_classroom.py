@@ -654,6 +654,14 @@ class Classroom(StatementReader):
                 me.note_lesson(plan, report)
             except Exception as e:
                 logger.warning(f"[CLASSROOM] self record not kept: {e}")
+        # what the lesson was about, as a lived touch on its interests (agora_interests)
+        likes = getattr(self.mt, "interests", None)
+        if likes is not None:
+            try:
+                likes.touch_facts([[f["s"], f["r"], f["o"], bool(f["yes"])]
+                                   for f in plan.get("take", [])], source="lesson")
+            except Exception as e:
+                logger.warning(f"[CLASSROOM] interests not touched: {e}")
         return report
 
     def learn(self, path: str, name: str = "", text: Optional[str] = None,

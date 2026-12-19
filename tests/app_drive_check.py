@@ -26,6 +26,8 @@ The bug roster:
   C6 opposites          "a mansion is big" makes "is a mansion small" a no
   C7 self               asked what it learned, it answers as I with what it learned
   C8 honest senses      on a device with no camera or battery reading it doesn't invent one
+  C10 own interests    asked what it's interested in, it answers from its own interests
+                        (engine/agora_interests.py), not a stock line
   C9 whole commands     wake and farewell words count as whole commands, not inside other
                         words: "that's interesting" or "I'll do it later" don't send it away,
                         "do you know" doesn't wake it, "hey Poedex, <ask>" wakes it and
@@ -103,6 +105,7 @@ TALK = [
 AFTER_CLASS = [
     ("class_learned", "what did you learn in class?"),
     ("", "do you remember my dog?"),
+    ("interests", "what are you interested in?"),
     ("", "what is a friend?"),
     ("", "good night Poedex"),
 ]
@@ -458,6 +461,9 @@ def judge():
         flag("C8", f"described a view with no camera: {reply('seeing')!r}")
     if not re.search(r"learn|read|class|lesson", reply("class_learned").lower()):
         flag("L4", f"'what did you learn in class?' -> {reply('class_learned')!r}")
+    if not re.search(r"interest|lean|finding out|coming back|caught my attention",
+                     reply("interests").lower()):
+        flag("C10", f"'what are you interested in?' -> {reply('interests')!r}")
     commands()
 
 
@@ -500,7 +506,7 @@ def commands():
         flag("C9", "a summon renamed the companion")
 
 
-ROSTER = ["A1", "H1", "M1", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9",
+ROSTER = ["A1", "H1", "M1", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10",
           "L1", "L2", "L3", "L4", "X1"]
 
 
