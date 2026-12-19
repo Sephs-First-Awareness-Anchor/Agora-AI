@@ -279,11 +279,13 @@ class Language:
 
     def _coined_in(self, tokens: List[str]) -> Optional[str]:
         """The new thing a sentence names. A doing word with a sense of its own ('kick')
-        is not a thing."""
+        is not a thing, and neither is a describing word given its own sense ('loyal' in
+        'is a dog loyal': the dog is what is asked about)."""
         for t in tokens:
             for w, c in self.coined.items():
                 if t in (w, w + "s", w + "es") and not (c in self.g.concepts
-                                                        and self.g.concepts[c].sort == "act"):
+                                                        and self.g.concepts[c].sort in
+                                                        ("act", "quality", "state")):
                     return c
         return None
 
@@ -525,8 +527,12 @@ class Language:
                 return m
         # words off the map that the word pack knows are tied to the map through it
         unknown = self._through_pack(unknown, toks)
-        if not asking:
-            self._own_senses_in(text)
+        # each word by its own sense when told; asked, a word on a line that has already been
+        # split into own senses is read by its own one too ('is a kitten big' once 'a kitten
+        # is small' gave small its own sense: big then knows it is small's opposite, Dec 19
+        # whole-app drive), and so is the thing a question brings in with 'a' when it only
+        # shares another thing's line ('what is a pencil made of' is not about a pen)
+        self._own_senses_in(text, asking=asking)
         # the word being defined comes before 'is'; otherwise 'a' brings a new thing into
         # the talk ('my aunt gave me a bonnick'), so that word goes first
         cut = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
@@ -551,7 +557,13 @@ class Language:
         if not asking and unknown:
             return self._learn_word(text, toks, unknown)
         bare_coined = self._coined_in(toks)
-        if not asking and bare_coined and first not in PRONOUNS and any(t in ("is", "are") for t in toks):
+        cut_at = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
+        coined_at = [i for i, t in enumerate(toks) if bare_coined and (
+            self.coined.get(t) == bare_coined or self.coined.get(t[:-1]) == bare_coined)]
+        # the coined word is the one being defined only when it stands before 'is': in 'a
+        # dog is loyal' loyal describes the dog, it is not a kind of dog
+        if not asking and bare_coined and first not in PRONOUNS and cut_at is not None \
+                and coined_at and min(coined_at) < cut_at:
             rest = [t for t in toks if self.coined.get(t) != bare_coined
                     and self.coined.get(t[:-1]) != bare_coined]
             learned = self._place(bare_coined, rest)
@@ -977,12 +989,34 @@ class Language:
                         and (g.words.get(c) or [""])[0] == y and g.edge(mine, "opposite_of", c) is None:
                     self._link(mine, "opposite_of", c, 1.0, 1.0, "pack")
 
-    def _own_senses_in(self, text: str) -> None:
+    def _split_line(self, senses: List[str]) -> bool:
+        """Has a line these senses share already given one of its words a sense of its own?"""
+        g = self.g
+        for b in senses:
+            if b.startswith("word_") or b not in g.concepts:
+                continue
+            for rel in ("similar_to", "is_a"):
+                if any(e.src.startswith("word_") and e.source == "pack"
+                       for e in g.incoming(b, rel)):
+                    return True
+        return False
+
+    def _own_senses_in(self, text: str, asking: bool = False) -> None:
         """What the owner tells Agora is learned by each word's own sense, as a lesson is:
         'my kitten is small' is not also 'my kitten is big'. Only the words that carry
-        meaning (things, describing words) and only when something is told, not asked."""
+        meaning (things, describing words). Asked, only a word whose line is already split
+        (_split_line), or the thing brought in by 'a'/'an' when its line is another
+        thing's ('a pencil' on the pen line): a question doesn't otherwise change the map."""
         g = self.g
+        toks = self._tokens(text.lower())
+        brought = {toks[i + 1] for i, t in enumerate(toks[:-1]) if t in ("a", "an")}
         for phrase, senses in self.conv.words(text):
+            if asking:
+                in_map = [c for c in senses if c in g.concepts]
+                thing_line = phrase in brought and any(
+                    g.concepts[c].sort in ("thing", "agent") for c in in_map)
+                if not (self._split_line(in_map) or thing_line):
+                    continue
             if not senses or phrase in GRAMMAR or phrase in PRONOUNS or len(phrase) < 3:
                 continue
             if not any(g.concepts[c].sort in ("thing", "agent", "abstract", "place", "quality",
@@ -1465,6 +1499,9 @@ class Language:
                 if force is not None and res is not None:
                     return (f"That's a close call. {self.word(g.materials(m.thing)[0]).capitalize()} "
                             f"might or might not break under {self.np(m.other)}.")
+            if m.thing and m.kind == "quality" and m.other and m.other in g.concepts:
+                # asked what a thing is like, it asks that back, not what it is made of
+                return f"I don't know yet whether {self.np(m.thing)} is {self.word(m.other)}. Is it?"
             if m.thing and m.kind:
                 return f"I don't know enough about {self.np(m.thing)} to say. What is it made of?"
             return "I'm not sure what you mean. Can you tell me more?"
@@ -1485,6 +1522,12 @@ class Language:
                 desc = f"{self.word(mats[0])} {desc}"
             return (f"Got it: {self.np(m.thing)} is {_article(desc)} {desc}. "
                     f"I had taken it for {_article(self.word(old))} {self.word(old)}.")
+        if m.act == "tell" and m.learned and all(r == "has_property" for _, r, _ in m.learned):
+            # told what it is like, it says that back: 'a kitten is small', not 'a kitten is
+            # a small young' built with the kind it already sat under
+            quals = [self.word(q) for _, r, q in m.learned]
+            said = quals[0] if len(quals) == 1 else ", ".join(quals[:-1]) + " and " + quals[-1]
+            return f"Got it: {self.np(m.thing)} is {said}."
         if m.act == "tell":
             kind = next(iter(self._parents(m.thing)), None)
             mats = [e.dst for e in g.edges(m.thing, "made_of")]

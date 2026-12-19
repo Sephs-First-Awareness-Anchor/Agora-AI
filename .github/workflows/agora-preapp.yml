@@ -75,3 +75,9 @@ jobs:
           KIVY_NO_CONSOLELOG: "1"
           KIVY_LOG_LEVEL: warning
         run: xvfb-run -a python tests/meet_flow_check.py
+      - name: Drive the whole app the way the owner uses it
+        env:
+          KIVY_NO_ARGS: "1"
+          KIVY_NO_CONSOLELOG: "1"
+          KIVY_LOG_LEVEL: warning
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" python tests/app_drive_check.py

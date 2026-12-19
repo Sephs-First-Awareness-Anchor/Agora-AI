@@ -42,6 +42,7 @@ CONFUSED = re.compile(r"(what|huh|sorry|come again|what do you mean|i don't unde
 DEFINING = re.compile(r"\b(is|are) (a|an|made)\b|\bmade (of|from)\b|\bcall (it|them)\b")
 FOLLOW_UP = re.compile(r"^(why|why not|how come|what if|and if)\b")
 RECENT = 3                                     # turns a map topic stays the topic
+GRAMMAR_WORDS = {"is", "was", "has", "does", "this", "its", "his", "hers", "yes", "us", "always", "sometimes", "perhaps"}
 
 
 class MapTalk:
@@ -100,6 +101,7 @@ class MapTalk:
         return self.L
 
     _clock = None                              # tests may set a clock before the first turn
+    name = None                                # its own name, set by the core
 
     # ------------------------------------------------------------------ the senses
     def observe(self, seen=None, sound=None, frame=None):
@@ -143,7 +145,14 @@ class MapTalk:
                                             "purpose", "material", "place"))
         things = any(thingish(c) for c in senses)
         it = recent and L.last_thing is not None and any(t in ("it", "they", "them") for t in toks)
-        about = things or it
+        # a kind of living thing is talked about like any other ('is a kitten big', 'a dog
+        # is loyal'); someone's own pet or person ('is my dog happy') is the mind's
+        owners = ("my", "our", "your", "his", "her", "their", "its", "i", "you", "we",
+                  "he", "she", "they", "me", "him", "us", "them")
+        personal = any(t in owners for t in toks)
+        alive = not personal and any(c != "referent" and is_under(g, c, "living_thing")
+                                     for c in senses)
+        about = things or it or alive
         breaking = any(is_under(g, c, "break_apart") or c in HELD for c in senses)
         # what a thing is like: the map's physical properties, not 'good' or 'possible'
         quality = any(g.home.get(c) == "Properties" for c in senses)
@@ -161,6 +170,26 @@ class MapTalk:
             return True                        # what is a zibber: a word it was taught
         if not asking and DEFINING.search(low) and (material or things) and unknown:
             return True                        # a blicket is a glass jug
+        # Talk about a kind of thing in general, told or asked ('a kitten is small', 'dogs
+        # are loyal', 'is a mansion big?'): the statement reader takes it as it takes a
+        # lesson, and what it can't read is passed on (answer() lets 'unclear' go). A kind
+        # is spoken of generally with 'a'/'an' or a bare plural; 'the dog is sleeping' is
+        # one dog now, and nobody's own ('my dog is Deeni') is the mind's.
+        cop = next((i for i, t in enumerate(toks) if t in ("is", "are")), None)
+        if cop is not None and not personal and len(toks) > cop + 1:
+            if asking and cop == 0:
+                subj_toks, pred = toks[1:], toks[1:]
+            else:
+                subj_toks, pred = toks[:cop], toks[cop + 1:]
+            generic = bool(subj_toks) and (subj_toks[0] in ("a", "an") or (
+                subj_toks[0].endswith("s") and subj_toks[0] not in GRAMMAR_WORDS
+                and (L.conv.lookup(subj_toks[0]) or "n" in L.grounder._pos(subj_toks[0]))))
+            describes = any(g.concepts[c].sort in ("quality", "state") for _, ss in found
+                            for c in ss) or any("a" in L.grounder._pos(t) or "s" in
+                                                L.grounder._pos(t) for t in pred) \
+                or (not asking and pred[:1] in (["a"], ["an"]))
+            if generic and describes:
+                return True
         return False
 
     # ------------------------------------------------------------------ answering
@@ -176,6 +205,7 @@ class MapTalk:
             self.self_view.mind = self.mind
             self.self_view.nature = self.nature
             self.self_view.gender = self.gender
+            self.self_model.name = self.name() if callable(self.name) else (self.name or "")
             said = self.self_view.answer(text) or self.self_model.answer(text) \
                 or self.imagination.answer(low)
             if said:
@@ -200,4 +230,9 @@ class MapTalk:
         if m.act == "gap" and m.kind == "new_word":
             return None                        # a name for something: the mind hub's job
         self.last_turn, self.last_was_sense = self.turn, False
+        if m.act == "tell" and m.learned:
+            try:                               # what it was taught, kept as it keeps lessons
+                self.self_model.note_talk(m.learned)
+            except Exception as e:
+                logger.warning(f"[MAP TALK] talk not kept in the self model: {e}")
         return reply

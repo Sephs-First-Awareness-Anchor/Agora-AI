@@ -98,6 +98,19 @@ KNOW = re.compile(
     r"|^do you know (?:anything|much|something) about (?P<x3>.+?)[?.!]*$")
 HOW_KNOW = re.compile(r"^how (?:do|did) you know(?: (?:that|this|it|about (?P<x>.+?)))?[?.!]*$"
                       r"|^where did you (?:learn|hear|get) (?:that|this|it)[?.!]*$")
+# Open questions about Agora as a whole: what it can do, and who or what it is. Answered
+# from its body (ABILITIES and the organs' states now) and its record (say_self), never a
+# stock line: before (Dec 19 whole-app drive) "what can you do?" got "I don't know that one
+# yet" and "tell me something about yourself" got "Huh. That makes sense."
+ABLE = re.compile(r"^what (?:else |all |kinds? of things |things )?(?:can|could) you do"
+                  r"(?: for me)?[?.!]*$"
+                  r"|^what (?:are you able to do|are you capable of|are you good at|do you do)"
+                  r"[?.!]*$")
+ABOUT = re.compile(r"^(?:can you |could you |will you )?(?:tell me |say |share )"
+                   r"(?:something |a (?:little |bit |few things )?(?:more )?|more )?"
+                   r"about (?:yourself|you)[?.!]*$"
+                   r"|^(?:who|what) are you[?.!]*$"
+                   r"|^(?:describe|introduce) yourself[?.!]*$")
 WHEN = {"today": (0, 0), "tonight": (0, 0), "this morning": (0, 0), "yesterday": (1, 1),
         "this week": (0, 6), "lately": (0, 6), "recently": (0, 6)}
 ARTICLES = ("a ", "an ", "the ", "some ", "any ")
@@ -177,6 +190,32 @@ class SelfModel:
               "rules": len(report.get("rules") or []),
               "words": words[:30], "facts": facts}
         self.episodes.append(ep)
+        self.episodes = self.episodes[-MAX_EPISODES:]
+        self.save()
+        return ep
+
+    def note_talk(self, learned: List) -> Optional[Dict]:
+        """What the owner taught it in talk ('a kitten is small'), kept as that day's talk,
+        the way a lesson is kept: the facts as the map holds them, no sentence kept. Before
+        (Dec 19 whole-app drive), told three things and asked "what have you learned
+        today?", it said it had learned nothing without a lesson."""
+        facts = [[s, r, o, True, ""] for s, r, o in learned
+                 if r not in ("was_taken_for", "names")]
+        if not facts:
+            return None
+        now = round(self.clock(), 1)
+        ep = next((e for e in reversed(self.episodes) if e.get("kind") == "talk"
+                   and self._days_ago(e["t"]) == 0), None)
+        if ep is None:
+            ep = {"kind": "talk", "t": now, "name": "what you told me", "class_id": "",
+                  "read_before": False, "learned": 0, "known_before": 0, "rules": 0,
+                  "words": [], "facts": []}
+            self.episodes.append(ep)
+        have = {(f[0], f[1], f[2]) for f in ep["facts"]}
+        new = [f for f in facts if (f[0], f[1], f[2]) not in have]
+        ep["facts"] = (ep["facts"] + new)[-MAX_FACTS:]
+        ep["learned"] = int(ep.get("learned", 0)) + len(new)
+        ep["t"] = now
         self.episodes = self.episodes[-MAX_EPISODES:]
         self.save()
         return ep
@@ -334,10 +373,43 @@ class SelfModel:
         if m:
             x = next((g for g in (m.group("x"), m.group("x2"), m.group("x3")) if g), "")
             return self.say_known(x)
+        if ABLE.match(low):
+            return self.say_abilities()
+        if ABOUT.match(low):
+            return self.say_about()
         m = CAN.match(low)
         if m:
             return self.say_can(m.group("rest"))
         return None
+
+    # what can you do / tell me about yourself
+    def say_abilities(self) -> str:
+        """Each ability it has, said from its body, with an organ that is off now named."""
+        doing = {"hear": "hear you through the microphone",
+                 "see": "see through the camera",
+                 "speak": "talk out loud in the voice I was born with",
+                 "read": "read the classes you give me",
+                 "learn": "learn from what you tell me and what I see and hear"}
+        can, off = [], []
+        for name, phrase in doing.items():
+            state = self._state(name)
+            if state is not None and not state.get("on", True):
+                why = state.get("why") or ""
+                off.append(f"my {ABILITIES[name]['organ'] or name} isn't working right now"
+                           + (f" ({why})" if why else ""))
+            else:
+                can.append(phrase)
+        text = f"I can {self._list(can)}." if can else "Right now I can't do much."
+        if off:
+            text += " " + self._list(off)[0].upper() + self._list(off)[1:] + "."
+        text += f" I understand {ABILITIES['understand']['how']}."
+        return text
+
+    def say_about(self) -> str:
+        """Who it is, from its record: its name, what it knows, what it has read and been
+        taught."""
+        name = getattr(self, "name", "") or ""
+        return (f"I'm {name}. " if name else "") + self.say_self()
 
     # can you ...
     def _ability(self, verb: str) -> Optional[Tuple[str, str]]:
@@ -423,7 +495,10 @@ class SelfModel:
         m = re.search(r"\bfrom (?:the |your |that )?(.+?)(?: class| lesson)?$", tail)
         if m and m.group(1) not in ("class", "classes", "lesson", "lessons", "me", "you"):
             source = m.group(1)
-        eps = self.recall(about=about, days=days, source=source, limit=3)
+        eps = self.recall(about=about, days=days, source=source, limit=6)
+        if re.search(r"\b(?:class|classes|lesson|lessons)\b", tail):
+            eps = [e for e in eps if e.get("kind") != "talk"]   # 'in class': lessons only
+        eps = eps[:3]
         if not eps:
             if days is not None or about or source:
                 last = self.recall(limit=1)
@@ -448,14 +523,24 @@ class SelfModel:
                     f"nothing new, but I'm surer now")
             return head + (f" that {clauses}." if clauses else ".")
         n = ep.get("learned", len(facts))
-        head = f"{when.capitalize()} I read {ep['name']} and learned {n} thing{'s' if n != 1 else ''}"
+        if ep.get("kind") == "talk":
+            head = f"{when.capitalize()} you told me {n} thing{'s' if n != 1 else ''}"
+        else:
+            head = f"{when.capitalize()} I read {ep['name']} and learned {n} thing{'s' if n != 1 else ''}"
         if clauses:
             head += f", like that {clauses}"
         head += "."
         if len(eps) > 1 and not about:
-            others = self._list(sorted({e["name"] for e in eps[1:] if e["name"] != ep["name"]}))
+            others = self._list(sorted({e["name"] for e in eps[1:] if e["name"] != ep["name"]
+                                        and e.get("kind") != "talk"}))
             if others:
                 head += f" I also read {others}."    # ranked by score, not by time
+            talk = next((e for e in eps[1:] if e.get("kind") == "talk"), None)
+            if talk is not None and ep.get("kind") != "talk":
+                f = self._fresh_facts(talk.get("hits") or talk["facts"], 1)
+                if f:
+                    self._told(f)
+                    head += f" You also told me that {self.fact_words(*f[0])}."
         if ep.get("rules"):
             head += f" I drew {ep['rules']} rule{'s' if ep['rules'] != 1 else ''} of my own from it."
         return head

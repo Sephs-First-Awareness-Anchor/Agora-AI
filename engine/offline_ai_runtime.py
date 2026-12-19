@@ -718,6 +718,12 @@ class OfflineAIRuntime:
         self._transition_to(AIRuntimeState.CONSOLIDATING)
         
         farewell = self._get_farewell()
+        # Said in the chat as well as aloud: a typed "good night" got no reply on screen
+        # (Dec 19 whole-app drive), because only on_response_ready showed the words.
+        try:
+            self.ui.set_speaking(farewell)
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Farewell not shown: {e}")
         self._speak_text(farewell, on_complete=self._post_dismiss_consolidation)
         
         return True
@@ -2191,7 +2197,28 @@ class OfflineAIRuntime:
     def _process_text_input(self, text: str, heard: bool = False) -> None:
         """Process text input. heard is True for speech, False when typed."""
         normalized = text.lower().strip()
-        
+
+        # Resting (IDLE) is not deafness. Typed words are always meant for
+        # the companion, and spoken words are when they call it by a wake
+        # phrase or its name ("hey Poedex, what's my battery"): it wakes
+        # quietly and answers what followed, the way assistants with a wake
+        # word take the request in the same breath. A bare call ("hey
+        # Poedex") still summons. Room talk that calls nobody stays unheard.
+        if self.state == AIRuntimeState.IDLE:
+            if self._check_control_phrases(normalized):
+                return
+            rest = self._addressed_rest(text)
+            if heard and rest is None:
+                # An answer to "What is this?" or a name's spelling still
+                # counts after an introvert rested (see _answer_naming).
+                if self._learn_pronunciation(text):
+                    return
+                self._answer_naming(text)
+                return
+            self._wake_quietly()
+            if heard and rest:
+                text, normalized = rest, rest.lower().strip()
+
         if self._learn_pronunciation(text):
             return
         
@@ -2370,24 +2397,120 @@ class OfflineAIRuntime:
             pitch, rate = 1.0, 0.92
         return VoiceParams(pitch=pitch, rate=rate)
 
+    # Words around a command that don't change it ("okay bye Poedex", "thanks,
+    # that's all for now").
+    CONTROL_FILLERS = frozenset({"please", "now", "ok", "okay", "so", "well", "um",
+                                 "uh", "oh", "thanks", "thank", "you", "for", "then",
+                                 "just", "alright", "all", "right"})
+    # Leading sounds before a call ("oh hey Poedex").
+    CALL_LEAD_INS = frozenset({"oh", "um", "uh", "so", "well"})
+    # Farewells said as a whole, beside the configured dismiss phrases.
+    FAREWELLS = frozenset({"go to sleep", "go rest", "good night", "goodnight",
+                           "talk to you later", "see you later", "bye bye",
+                           "see ya", "see you tomorrow", "that's all"})
+
+    @staticmethod
+    def _words(text: str) -> List[str]:
+        return re.findall(r"[a-z0-9']+", (text or "").lower().replace("’", "'"))
+
+    def _addressed_rest(self, text: str) -> Optional[str]:
+        """What follows a call to the companion, or None if nobody called it.
+
+        A call is a wake phrase at the start of what was said ("hey ...",
+        "come on ...") or the companion's own name anywhere as a whole word.
+        Whole words only: "do you know" holds no "ko", "interesting" no "rest".
+        The rest keeps its own spelling, so names said after a call survive.
+        """
+        name = (getattr(self, "ai_name", "") or "").lower()
+        tokens = re.findall(r"[A-Za-z0-9'’]+|[^A-Za-z0-9'’\s]+", text or "")
+        words = [t.lower().replace("’", "'") for t in tokens]
+        is_word = [bool(re.match(r"[a-z0-9']", w)) for w in words]
+        word_at = [i for i, ok in enumerate(is_word) if ok]
+        if not word_at:
+            return None
+        drop = set()
+        k = 0
+        while k < len(word_at) and words[word_at[k]] in OfflineAIRuntime.CALL_LEAD_INS:
+            k += 1
+        called = False
+        for phrase in getattr(self, "wake_phrases", []) or []:
+            ptoks = OfflineAIRuntime._words(phrase)
+            at = word_at[k:k + len(ptoks)]
+            if ptoks and [words[i] for i in at] == ptoks:
+                called = True
+                drop.update(word_at[:k])
+                drop.update(at)
+                break
+        if name:
+            name_toks = OfflineAIRuntime._words(name)
+            for j in range(len(word_at) - len(name_toks) + 1):
+                at = word_at[j:j + len(name_toks)]
+                if [words[i] for i in at] == name_toks:
+                    called = True
+                    drop.update(at)
+        if not called:
+            return None
+        kept = [t for i, t in enumerate(tokens) if i not in drop]
+        rest = ""
+        for t in kept:
+            if re.match(r"[A-Za-z0-9'’]", t):
+                rest = f"{rest} {t}" if rest else t
+            elif rest:
+                rest += t
+        return rest.strip(" ,.!?;:-") or ""
+
+    def _wake_quietly(self) -> None:
+        """Wake from rest to take what was just said, without the summon's intro."""
+        self._transition_to(AIRuntimeState.LISTENING)
+        try:
+            self._request_audio_focus()
+        except Exception as e:
+            logger.debug(f"[RUNTIME] Audio focus on wake: {e}")
+        vision = getattr(self, "vision", None)
+        if vision is not None and not vision.is_active():
+            try:
+                vision.start()
+            except Exception as e:
+                logger.debug(f"[RUNTIME] Vision on wake: {e}")
+        self._last_interaction_time = time.time()
+
     def _check_control_phrases(self, text: str) -> bool:
-        """Check wake/dismiss phrases."""
-        for phrase in self.wake_phrases:
-            if phrase.lower() in text:
-                ai_name = self.ai_name.lower() if self.ai_name else ""
-                if (ai_name and ai_name in text) or self.state == AIRuntimeState.IDLE:
-                    if self.state == AIRuntimeState.IDLE:
-                        self.summon(text)
-                        return True
-        
-        for phrase in self.dismiss_phrases:
-            if phrase.lower() in text:
-                if self.state != AIRuntimeState.IDLE:
+        """Wake and dismiss commands, read as whole words and whole commands.
+
+        Before, any wake or dismiss phrase found inside a sentence counted:
+        "interesting" dismissed the companion ("rest"), "I'll do it later"
+        and "I can't sleep" did too, and "do you know" woke it ("ko"). A call
+        that only calls ("hey Poedex") summons a resting companion; a
+        dismissal is a farewell said on its own, around the name and fillers
+        ("okay bye Poedex", "that's all for now"), never one word inside a
+        longer thought.
+        """
+        state = getattr(self, "state", None)
+        if state == AIRuntimeState.IDLE:
+            rest = OfflineAIRuntime._addressed_rest(self, text)
+            if rest is not None and not [w for w in OfflineAIRuntime._words(rest)
+                                         if w not in OfflineAIRuntime.CONTROL_FILLERS]:
+                self.summon(text)
+                return True
+            return False
+
+        name = OfflineAIRuntime._words(getattr(self, "ai_name", "") or "")
+        words = [w for w in OfflineAIRuntime._words(text) if w not in name]
+        fillers = OfflineAIRuntime.CONTROL_FILLERS
+        farewells = {tuple(OfflineAIRuntime._words(p))
+                     for p in getattr(self, "dismiss_phrases", []) or []}
+        farewells |= {tuple(p.split()) for p in OfflineAIRuntime.FAREWELLS}
+        # A farewell counts when everything said around it is filler:
+        # "okay bye", "that's all for now", "thanks, goodbye".
+        for phrase in farewells:
+            n = len(phrase)
+            for i in range(len(words) - n + 1):
+                if tuple(words[i:i + n]) == phrase and all(
+                        w in fillers for w in words[:i] + words[i + n:]):
                     self.dismiss()
                     return True
-        
         return False
-    
+
     def _process_user_input(self, text: str, heard: bool = False) -> None:
         """Process user input through AI, with what was heard and seen."""
         self._transition_to(AIRuntimeState.THINKING)
@@ -2544,8 +2667,12 @@ class OfflineAIRuntime:
             self._transition_to(AIRuntimeState.LISTENING)
             self.enable_listening()
         else:
-            # Introvert goes to idle immediately (collapses to bubble)
-            self._transition_to(AIRuntimeState.IDLE)
+            # Introvert collapses to its bubble but keeps listening for the
+            # owner's next words; it rests (IDLE) after its own shorter
+            # silence, _introvert_idle_timeout, in _check_idle_timeout. Going
+            # IDLE here dropped every message after the first reply (Dec 19
+            # whole-app drive: one answer, then silence).
+            self._transition_to(AIRuntimeState.LISTENING)
             self.ui.set_idle(is_introvert=True)
             self.enable_listening()
     
@@ -2778,14 +2905,20 @@ class OfflineAIRuntime:
     # ========================================================================
     
     def _extract_ai_name(self, trigger: str) -> str:
-        """Extract AI name."""
+        """The companion's name. Its born name wins: before, any summon took
+        the words after a wake phrase as a new name ("hey I'm tired" renamed
+        it "I'm tired", and "ko" matched inside "know")."""
+        born = getattr(self.ai, 'ai_name', "") if self.ai else ""
+        if born:
+            return born
+        words = trigger.split()
+        lowered = [w.lower() for w in words]
         for phrase in self.wake_phrases:
-            if phrase.lower() in trigger.lower():
-                parts = trigger.lower().split(phrase.lower())
-                if len(parts) > 1 and parts[1].strip():
-                    return parts[1].strip().capitalize()
-        
-        return getattr(self.ai, 'ai_name', "KO") if self.ai else "KO"
+            ptoks = phrase.lower().split()
+            for i in range(len(lowered) - len(ptoks) + 1):
+                if lowered[i:i + len(ptoks)] == ptoks and i + len(ptoks) < len(words):
+                    return " ".join(words[i + len(ptoks):]).strip(" ,.!?").capitalize()
+        return "KO"
     
     def _get_farewell(self) -> str:
         """Get farewell."""

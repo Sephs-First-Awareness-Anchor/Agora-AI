@@ -527,6 +527,8 @@ class OfflineAI:
             born = getattr(self.onboarding_profile, "birth_record", None) or {}
             self.map_talk.nature = dict(born.get("normalized_traits") or {})
             self.map_talk.mind = self.mind
+            # its own name, for "who are you" (agora_selfmodel.say_about)
+            self.map_talk.name = lambda: getattr(self, "ai_name", "") or ""
             # its organs as they are now (the runtime sets sense_state), so asked "can you
             # hear me" it looks at its microphone, not at a line (agora_selfmodel)
             self.map_talk.body = lambda: (self.sense_state() if callable(

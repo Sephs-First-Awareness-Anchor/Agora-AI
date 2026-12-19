@@ -1267,6 +1267,13 @@ class LearnedResponseComposer:
                 return [Variant("knowledge_answer", said, "", {"focus": True, "from_map": "yes"})]
         variants: List[Variant] = []
         fams = _families(intent)
+        # The intent reader can take a statement for a question ('the dog is sleeping' came
+        # back "Good question about Deeni", Dec 19 whole-app drive). The line's own shape is
+        # certain where the intent is a guess, so a line that asks nothing is not answered
+        # as an inquiry.
+        if "inquiry" in fams and not is_question(user_text):
+            fams = [("sharing" if f == "inquiry" else f) for f in fams]
+            fams = list(dict.fromkeys(fams))
         topics = self.topics_in(user_text)
         # Continuity: fall back to the most recent topic if this turn has none
         # Continuity: a greeting may pick up the last topic; news carries its own.
