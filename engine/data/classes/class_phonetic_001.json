@@ -1,0 +1,45 @@
+{
+ "schema": "agora.class_pack.v1",
+ "schema_version": "1.0",
+ "class_id": "class_phonetic_001",
+ "name": "Phonetic Sharpening",
+ "description": "Sounds and music: what is loud or quiet, instruments and what they are made of.",
+ "domain": "audio",
+ "cost": 75,
+ "duration_minutes": 20,
+ "requirements": {
+  "credits": 75
+ },
+ "policy": {
+  "origin": "CLASS",
+  "transferable": false
+ },
+ "statements": [
+  "a drum is loud",
+  "a trumpet is loud",
+  "a whisper is quiet",
+  "a violin is made of wood",
+  "a trumpet is made of brass",
+  "a tuba is made of brass",
+  "a flute is made of metal",
+  "a drum is made of wood and leather",
+  "a piano is a kind of instrument",
+  "a guitar is a kind of instrument",
+  "a harp is a kind of instrument",
+  "a cello is a kind of instrument",
+  "a guitar is made of wood",
+  "a harp is made of wood",
+  "a cello is made of wood",
+  "a piano is made of wood",
+  "a piano is loud",
+  "a bell is loud",
+  "a siren is loud",
+  "thunder is loud",
+  "a lullaby is quiet",
+  "a bell is made of metal",
+  "a library is quiet",
+  "a tuba is loud"
+ ],
+ "pack_hash": "2a979f3b81e78a80fde929889c7e23c40c35ba9dfb6e79ef83ebd3e2a94092eb",
+ "signature": "platform_sign_class_phonetic_001"
+}

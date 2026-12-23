@@ -17,6 +17,7 @@ import logging
 from typing import Optional, Dict, Any
 from pathlib import Path
 from app.license_manager import LicenseManager
+from engine.agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +71,7 @@ class AgoraAuth:
                 'expiry': self.token_expiry,
                 'saved_at': time.time()
             }
-            with open(self.auth_file, 'w') as f:
-                json.dump(data, f, indent=2)
+            write_json(self.auth_file, data, indent=2)
         except Exception as e:
             logger.error(f"[AUTH] Failed to save auth: {e}")
     

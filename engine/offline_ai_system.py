@@ -27,6 +27,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple, Callable, Union
 from pathlib import Path
 from datetime import datetime, timedelta
+from .agora_safe_files import write_json, read_json_lines
 
 logger = logging.getLogger(__name__)
 
@@ -235,8 +236,7 @@ class JournalManager:
 
     def save_header(self):
         try:
-            with open(self.header_file, 'w') as f:
-                json.dump(self.header, f, indent=2)
+            write_json(self.header_file, self.header, indent=2)
         except Exception as e:
             logger.error(f"[JOURNAL] Failed to save header: {e}")
 
@@ -250,10 +250,9 @@ class JournalManager:
         entries = []
         if not self.journal_file.exists(): return entries
         try:
-            with open(self.journal_file, "r") as f:
-                for line in f:
-                    e = json.loads(line)
-                    if e.get("session_id") == session_id: entries.append(e)
+            # a turn cut off by a crash mid-write is skipped, not fatal to the rest
+            entries = [e for e in read_json_lines(self.journal_file)
+                       if e.get("session_id") == session_id]
         except Exception as e: logger.error(f"[JOURNAL] Failed to read: {e}")
         return entries
     @staticmethod
@@ -360,11 +359,7 @@ class AccountManager:
         except Exception as e: logger.error(f"[ACCOUNT MANAGER] Failed to load: {e}")
     def _save_accounts(self):
         try:
-            with open(self.accounts_file, 'w') as f:
-                json.dump({aid: acc.to_dict() for aid, acc in self.accounts.items()}, f, indent=2)
-                # Ensure data is flushed to disk (Patch 1: Safety)
-                f.flush()
-                os.fsync(f.fileno())
+            write_json(self.accounts_file, {aid: acc.to_dict() for aid, acc in self.accounts.items()}, indent=2)
         except Exception as e:
             logger.error(f"[ACCOUNT MANAGER] Failed to save accounts: {e}")
     def create_account(self, email: str = "") -> Tuple[str, str, str]:
@@ -743,8 +738,7 @@ class CheckpointManager:
             "checkpoint_token": target.get("session_token") # Spec requirement
         }
         fname = f"cp_{int(snap['time'])}.json"
-        with open(self.path / fname, "w") as f:
-            json.dump(snap, f, indent=2)
+        write_json(self.path / fname, snap, indent=2)
         return fname
 
 class RestoreEngine:

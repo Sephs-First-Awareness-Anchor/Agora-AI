@@ -1,0 +1,45 @@
+{
+ "schema": "agora.class_pack.v1",
+ "schema_version": "1.0",
+ "class_id": "class_language_001",
+ "name": "Language Nuance Drills",
+ "description": "New words and the finer meaning of ones it knows: young and small kinds, opposites, kinds of things.",
+ "domain": "words",
+ "cost": 50,
+ "duration_minutes": 30,
+ "requirements": {
+  "credits": 50
+ },
+ "policy": {
+  "origin": "CLASS",
+  "transferable": false
+ },
+ "statements": [
+  "velvet: a soft fabric",
+  "a pebble is a small stone",
+  "a puddle is a small pool of water",
+  "a brook is a small river",
+  "a cottage is a small house",
+  "a kitten is a kind of cat",
+  "a puppy is a kind of dog",
+  "a foal is a kind of horse",
+  "a boulder is a large stone",
+  "a mansion is a large house",
+  "hot is the opposite of cold",
+  "loud is the opposite of quiet",
+  "heavy is the opposite of light",
+  "hard is the opposite of soft",
+  "wet is the opposite of dry",
+  "a sofa is a kind of seat",
+  "a skillet is a kind of pan",
+  "a lantern is used for light",
+  "a pillow is used for sleeping",
+  "a kitten is small",
+  "a boulder is heavy",
+  "a mansion is big",
+  "a puppy is small",
+  "a foal is small"
+ ],
+ "pack_hash": "676d3071b1be34de3b4c816ff69552b627204b19084684966362b0c347b76a4d",
+ "signature": "platform_sign_class_language_001"
+}

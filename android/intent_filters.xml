@@ -1,0 +1,11 @@
+<!-- Agora AI: lets Agora be picked as the phone's assistant.
+     Authored by Sunni (Sir) Morningstar and Cael Devo.
+     Inserted inside the main activity. Android lists an app under
+     Settings > Apps > Default apps > Digital assistant app when an activity
+     takes ACTION_ASSIST; holding the side button or the assist gesture then
+     opens Agora's companion screen, listening. Screen reading (a full voice
+     interaction service) is not part of this step. -->
+<intent-filter>
+    <action android:name="android.intent.action.ASSIST" />
+    <category android:name="android.intent.category.DEFAULT" />
+</intent-filter>

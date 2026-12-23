@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 from app.android_device import AndroidFriendlyDevice
+from engine.agora_safe_files import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -202,8 +203,7 @@ class LicenseManager:
             'is_admin': is_admin,
             'has_license': True
         }
-        with open(self.meta_file, 'w') as f:
-            json.dump(meta, f, indent=2)
+        write_json(self.meta_file, meta, indent=2)
         
         self._cached_license = license_data
         logger.info(f"[LICENSE] Generated license for: {user_id} (admin={is_admin})")
